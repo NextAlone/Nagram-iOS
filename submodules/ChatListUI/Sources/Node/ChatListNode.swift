@@ -515,7 +515,8 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                         header: nil,
                         enabledContextActions: .auto,
                         hiddenOffset: threadInfo?.isHidden == true && !revealed,
-                        interaction: nodeInteraction
+                        interaction: nodeInteraction,
+                        nagramPeerRemark: peerEntry.nagramPeerRemark // MARK: NAGRAM
                     ), directionHint: entry.directionHint)
                 case let .peers(filter, isSelecting, _, _, filters, displayAutoremoveTimeout, displayPresence):
                     let itemPeer = peer.chatOrMonoforumMainPeer
@@ -679,6 +680,7 @@ private func mappedInsertEntries(context: AccountContext, nodeInteraction: ChatL
                         context: context,
                         peerMode: .generalSearch(isSavedMessages: false),
                         peer: peerContent,
+                        nagramPeerRemark: peerEntry.nagramPeerRemark, // MARK: NAGRAM
                         status: status,
                         requiresPremiumForMessaging: peerEntry.requiresPremiumForMessaging,
                         enabled: enabled,
@@ -891,7 +893,8 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                             header: nil,
                             enabledContextActions: .auto,
                             hiddenOffset: threadInfo?.isHidden == true && !revealed,
-                            interaction: nodeInteraction
+                            interaction: nodeInteraction,
+                            nagramPeerRemark: peerEntry.nagramPeerRemark // MARK: NAGRAM
                     ), directionHint: entry.directionHint)
                     case let .peers(filter, isSelecting, _, _, filters, displayAutoremoveTimeout, displayPresence):
                         let itemPeer = peer.chatOrMonoforumMainPeer
@@ -1005,6 +1008,7 @@ private func mappedUpdateEntries(context: AccountContext, nodeInteraction: ChatL
                             context: context,
                             peerMode: .generalSearch(isSavedMessages: false),
                             peer: peerContent,
+                            nagramPeerRemark: peerEntry.nagramPeerRemark, // MARK: NAGRAM
                             status: status,
                             requiresPremiumForMessaging: peerEntry.requiresPremiumForMessaging,
                             enabled: enabled,
@@ -2337,9 +2341,10 @@ public final class ChatListNode: ListViewImpl {
             self.statePromise.get(),
             contacts,
             chatListFilters,
-            accountIsPremium
+            accountIsPremium,
+            nagramPeerRemarksSignal(accountPeerId: accountPeerId.toInt64()) // MARK: NAGRAM
         )
-        |> mapToQueue { (hideArchivedFolderByDefault, archiveDisplayState, storageInfo, savedMessagesPeer, updateAndFilter, state, contacts, chatListFilters, accountIsPremiumAndPeer: ChatListNodeAccountPeerState) -> Signal<ChatListNodeListViewTransition, NoError> in
+        |> mapToQueue { (hideArchivedFolderByDefault, archiveDisplayState, storageInfo, savedMessagesPeer, updateAndFilter, state, contacts, chatListFilters, accountIsPremiumAndPeer: ChatListNodeAccountPeerState, peerRemarks: [Int64: String]) -> Signal<ChatListNodeListViewTransition, NoError> in
             let (update, filter) = updateAndFilter
             let (displayArchiveIntro, archiveGroupItem, showArchiveInFolders) = archiveDisplayState
             let accountIsPremium = accountIsPremiumAndPeer.isPremium
@@ -2348,7 +2353,7 @@ public final class ChatListNode: ListViewImpl {
             
             let innerIsMainTab = location == .chatList(groupId: .root) && chatListFilter == nil
             
-            var (rawEntries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: savedMessagesPeer, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, archiveGroupItem: archiveGroupItem, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: innerIsMainTab, showArchiveInFolders: showArchiveInFolders)
+            var (rawEntries, isLoading) = chatListNodeEntriesForView(view: update.list, state: state, savedMessagesPeer: savedMessagesPeer, foundPeers: state.foundPeers, hideArchivedFolderByDefault: hideArchivedFolderByDefault, displayArchiveIntro: displayArchiveIntro, archiveGroupItem: archiveGroupItem, mode: mode, chatListLocation: location, contacts: contacts, accountPeerId: accountPeerId, isMainTab: innerIsMainTab, showArchiveInFolders: showArchiveInFolders, peerRemarks: peerRemarks) // MARK: NAGRAM
             if isSideList, case .savedMessagesChats = location, let parentPeer = accountIsPremiumAndPeer.parentPeer, let allThreadsEntry = chatListSideListAllThreadsEntry(entries: rawEntries, parentPeer: parentPeer) {
                 rawEntries.append(allThreadsEntry)
                 rawEntries.sort()

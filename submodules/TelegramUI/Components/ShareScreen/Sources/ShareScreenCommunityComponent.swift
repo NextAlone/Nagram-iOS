@@ -76,7 +76,7 @@ final class ShareScreenCommunityComponent: Component {
                 self.visibleItems[peer.id] = item
                 let isSelected = model.selection.contains(peer.id)
                 let opensTopics = peer._asPeer().isForumOrMonoForum && !isSelected
-                let title = model.displayPeer(peer).displayTitle(strings: environment.strings, displayOrder: model.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder })
+                let title = model.displayTitle(peer, strings: environment.strings) // MARK: NAGRAM
                 let subtitle = model.communityParticipantCounts[peer.id].map {
                     PeerListItemComponent.Subtitle(text: environment.strings.Conversation_StatusMembers(Int32(clamping: $0)), color: .neutral)
                 }
@@ -86,7 +86,8 @@ final class ShareScreenCommunityComponent: Component {
                     frame = CGRect(x: 10.0 + CGFloat(index % columns) * cellWidth, y: 84.0 + CGFloat(index / columns) * rowHeight, width: cellWidth, height: rowHeight)
                     itemComponent = AnyComponent(ShareScreenPeerComponent(
                         context: model.context, theme: environment.theme, peer: peer,
-                        title: model.selection.topicPeers[peer.id]?.compactDisplayTitle ?? model.displayPeer(peer).compactDisplayTitle, avatarPeer: model.displayPeer(peer), topicData: model.selection.topicData[peer.id], communityChats: model.selection.topicPeers[peer.id].map { [$0] } ?? [],
+                        // MARK: NAGRAM
+                        title: model.compactDisplayTitle(model.selection.topicPeers[peer.id] ?? peer), avatarPeer: model.displayPeer(peer), topicData: model.selection.topicData[peer.id], communityChats: model.selection.topicPeers[peer.id].map { [$0] } ?? [],
                         selected: isSelected, online: false, requirement: model.messagingRequirement(for: peer),
                         action: { component.select(peer) }
                     ))

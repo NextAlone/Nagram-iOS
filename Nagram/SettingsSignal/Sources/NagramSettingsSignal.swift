@@ -40,6 +40,31 @@ public func nagramStringSignal(_ key: String, defaultValue: String) -> Signal<St
     return (initial |> then(changes)) |> distinctUntilChanged
 }
 
+private func nagramPeerRemarkChanges<T: Equatable>(accountPeerId: Int64, read: @escaping () -> T) -> Signal<T, NoError> {
+    return Signal { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: .nagramPeerRemarksDidChange, object: nil, queue: .main) { notification in
+            if notification.userInfo?["accountPeerId"] as? Int64 == accountPeerId {
+                subscriber.putNext(read())
+            }
+        }
+        subscriber.putNext(read())
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+    }
+    |> distinctUntilChanged
+}
+
+public func nagramPeerRemarksSignal(accountPeerId: Int64) -> Signal<[Int64: String], NoError> {
+    return nagramPeerRemarkChanges(accountPeerId: accountPeerId) {
+        NagramSettings.shared.peerRemarks(accountPeerId: accountPeerId)
+    }
+}
+
+public func nagramPeerRemarkSignal(accountPeerId: Int64, peerId: Int64) -> Signal<String?, NoError> {
+    return nagramPeerRemarkChanges(accountPeerId: accountPeerId) {
+        NagramSettings.shared.peerRemark(accountPeerId: accountPeerId, peerId: peerId)
+    }
+}
+
 public func nagramProfilePaneSettingsSignal() -> Signal<[NagramProfilePaneScope: NagramProfilePaneSettings], NoError> {
     func settings() -> [NagramProfilePaneScope: NagramProfilePaneSettings] {
         return Dictionary(uniqueKeysWithValues: NagramProfilePaneScope.allCases.map { ($0, NagramSettings.shared.profilePaneSettings(for: $0)) })

@@ -15,6 +15,7 @@ import AlertComponent
 import WalletContext
 import WalletSendScreen
 import NagramSettingsUI // MARK: NAGRAM
+import NagramStrings // MARK: NAGRAM
 
 extension PeerInfoScreenNode {
     func performButtonAction(key: PeerInfoHeaderButtonKey, buttonNode: PeerInfoHeaderButtonNode?, gesture: ContextGesture?) {
@@ -448,6 +449,17 @@ extension PeerInfoScreenNode {
                         nagramPresentChatFolderPicker(context: self.context, peerId: chatPeer.id, present: { [weak self] controller in
                             self?.controller?.present(controller, in: .window(.root))
                         })
+                    })))
+                }
+
+                // MARK: NAGRAM
+                if let openEditor = strongSelf.headerNode.openPeerRemarkEditor {
+                    let title = ngI18n(strongSelf.headerNode.peerRemark == nil ? "Nagram.PeerRemark.Set" : "Nagram.PeerRemark.Edit", presentationData.strings.baseLanguageCode)
+                    items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+                    }, action: { _, completion in
+                        completion(.dismissWithoutContent)
+                        openEditor()
                     })))
                 }
                 

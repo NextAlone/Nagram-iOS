@@ -747,7 +747,7 @@ public final class ChatTitleComponent: Component {
                                 titleSegments = [AnimatedTextComponent.Item(
                                     id: AnyHashable(0),
                                     isUnbreakable: true,
-                                    content: .text(EnginePeer(peer).displayTitle(strings: component.strings, displayOrder: component.nameDisplayOrder))
+                                    content: .text(peerView.nagramPeerRemark ?? EnginePeer(peer).displayTitle(strings: component.strings, displayOrder: component.nameDisplayOrder)) // MARK: NAGRAM
                                 )]
                             }
                         }
@@ -1136,7 +1136,7 @@ public final class ChatTitleComponent: Component {
                                 }
                             } else if let channel = peer as? TelegramChannel {
                                 if channel.isForumOrMonoForum, customTitle != nil {
-                                    let string = NSAttributedString(string: EnginePeer(peer).displayTitle(strings: component.strings, displayOrder: component.nameDisplayOrder), font: subtitleFont, textColor: component.theme.chat.inputPanel.inputControlColor)
+                                    let string = NSAttributedString(string: peerView.nagramPeerRemark ?? EnginePeer(peer).displayTitle(strings: component.strings, displayOrder: component.nameDisplayOrder), font: subtitleFont, textColor: component.theme.chat.inputPanel.inputControlColor) // MARK: NAGRAM
                                     state = .info(string, .generic)
                                 } else if let cachedChannelData = peerView.cachedData as? CachedChannelData, let memberCount = onlineMemberCount.total ?? cachedChannelData.participantsSummary.memberCount {
                                     if memberCount == 0 {

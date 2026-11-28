@@ -489,6 +489,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     let addMemberDisposable = MetaDisposable()
     let preloadHistoryDisposable = MetaDisposable()
     let nagramProfileSettingsDisposable = MetaDisposable() // MARK: NAGRAM
+    private var peerRemarkDisposable: Disposable? // MARK: NAGRAM
     // MARK: NAGRAM — an explicit media, gift or story link can open a hidden tab for this visit.
     private var profilePaneSettingsByScope: [NagramProfilePaneScope: NagramProfilePaneSettings] = [:]
     private var temporarilyRevealedPane: PeerInfoPaneKey?
@@ -1836,6 +1837,19 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                 strongSelf.containerLayoutUpdated(layout: layout, navigationHeight: navigationHeight, transition: animated ? .animated(duration: 0.35, curve: .slide) : .immediate, additive: false)
             }
         }
+
+        // MARK: NAGRAM — A forum topic and Saved Messages can have their own profile titles.
+        if chatLocation == .peer(id: peerId), peerId.namespace == Namespaces.Peer.CloudGroup || peerId.namespace == Namespaces.Peer.CloudChannel {
+            self.headerNode.openPeerRemarkEditor = { [weak self] in
+                guard let self, !self.state.isEditing, let peer = self.data?.peer else { return }
+                self.controller?.push(nagramPeerRemarkController(context: self.context, peer: peer))
+            }
+            self.peerRemarkDisposable = (nagramPeerRemarkSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64())
+            |> deliverOnMainQueue).startStrict(next: { [weak self] remark in
+                self?.headerNode.peerRemark = remark
+                self?.requestLayout()
+            })
+        }
         
         self.performNavigationButtonAction = { [weak self] key, source, gesture in
             guard let strongSelf = self else {
@@ -2963,6 +2977,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         self.addMemberDisposable.dispose()
         self.preloadHistoryDisposable.dispose()
         self.nagramProfileSettingsDisposable.dispose() // MARK: NAGRAM
+        self.peerRemarkDisposable?.dispose() // MARK: NAGRAM
         self.nagramTabEntriesDisposable?.dispose() // MARK: NAGRAM
         self.shareThemePreloadDisposable.dispose()
         self.resolvePeerByNameDisposable?.dispose()
@@ -5912,6 +5927,14 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             return
         }
         self.validLayout = (layout, navigationHeight)
+
+        // MARK: NAGRAM — The regular header is hidden in management. Keep its navigation title on the actual name.
+        if self.headerNode.openPeerRemarkEditor != nil, let navigationItem = self.controller?.navigationItem {
+            let title = self.state.isEditing ? self.data?.peer?.debugDisplayTitle : nil
+            if navigationItem.title != title {
+                navigationItem.title = title
+            }
+        }
         
         self.headerNode.customNavigationContentNode = self.paneContainerNode.currentPane?.node.navigationContentNode
         

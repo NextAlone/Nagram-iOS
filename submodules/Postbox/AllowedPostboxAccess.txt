@@ -24,7 +24,6 @@ submodules/ChatImportUI/Sources/ChatImportActivityScreen.swift
 submodules/ChatListSearchRecentPeersNode/Sources/ChatListSearchRecentPeersNode.swift
 submodules/ChatListUI/Sources/ChatListController.swift
 submodules/ChatListUI/Sources/ChatListFilterPresetController.swift
-submodules/ChatListUI/Sources/ChatListSearchContainerNode.swift
 submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift
 submodules/ChatListUI/Sources/ChatListSearchMediaNode.swift
 submodules/ChatListUI/Sources/Node/ChatListItem.swift

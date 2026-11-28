@@ -1341,9 +1341,10 @@ public final class Transaction {
         self.postbox?.reindexUnreadCounters(currentTransaction: self)
     }
     
-    public func searchPeers(query: String, predicate: ChatListFilterPredicate?) -> [RenderedPeer] {
+    // MARK: NAGRAM
+    public func searchPeers(query: String, predicate: ChatListFilterPredicate?, additionalMatchingPeerIds: Set<Int64> = []) -> [RenderedPeer] {
         assert(!self.disposed)
-        return self.postbox?.searchPeers(transaction: self, query: query, predicate: predicate) ?? []
+        return self.postbox?.searchPeers(transaction: self, query: query, predicate: predicate, additionalMatchingPeerIds: additionalMatchingPeerIds) ?? []
     }
 
     public func clearTimestampBasedAttribute(id: MessageId, tag: UInt16) {
@@ -4010,11 +4011,12 @@ final class PostboxImpl {
         } |> switchToLatest
     }
     
-    fileprivate func searchPeers(transaction: Transaction, query: String, predicate: ChatListFilterPredicate?) -> [RenderedPeer] {
+    // MARK: NAGRAM
+    fileprivate func searchPeers(transaction: Transaction, query: String, predicate: ChatListFilterPredicate?, additionalMatchingPeerIds: Set<Int64>) -> [RenderedPeer] {
         var peerIds = Set<PeerId>()
         var chatPeers: [RenderedPeer] = []
         
-        var (chatPeerIds, contactPeerIds) = self.peerNameIndexTable.matchingPeerIds(tokens: (regular: stringIndexTokens(query, transliteration: .none), transliterated: stringIndexTokens(query, transliteration: .transliterated)), categories: [.chats, .contacts], chatListIndexTable: self.chatListIndexTable, contactTable: self.contactsTable)
+        var (chatPeerIds, contactPeerIds) = self.peerNameIndexTable.matchingPeerIds(tokens: (regular: stringIndexTokens(query, transliteration: .none), transliterated: stringIndexTokens(query, transliteration: .transliterated)), categories: [.chats, .contacts], chatListIndexTable: self.chatListIndexTable, contactTable: self.contactsTable, additionalMatchingPeerIds: additionalMatchingPeerIds)
         
         var additionalChatPeerIds: [PeerId] = []
         for peerId in chatPeerIds {

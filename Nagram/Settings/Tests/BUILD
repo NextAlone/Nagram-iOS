@@ -5,3 +5,9 @@ swift_test(
     srcs = ["ProfilePaneSettingsTests.swift"],
     deps = ["//Nagram/Settings:NagramSettings"],
 )
+
+swift_test(
+    name = "PeerRemarkTests",
+    srcs = ["PeerRemarkTests.swift"],
+    deps = ["//Nagram/Settings:NagramSettings"],
+)

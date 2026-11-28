@@ -228,6 +228,7 @@ public class ContactsPeerItem: ItemListItem, ListViewItemWithHeader {
     let peerMode: ContactsPeerItemPeerMode
     let aliasHandling: ContactsPeerItemAliasHandling
     public let peer: ContactsPeerItemPeer
+    let nagramPeerRemark: String? // MARK: NAGRAM
     let status: ContactsPeerItemStatus
     let badge: ContactsPeerItemBadge?
     let rightLabelText: LabelText?
@@ -289,6 +290,7 @@ public class ContactsPeerItem: ItemListItem, ListViewItemWithHeader {
         peerMode: ContactsPeerItemPeerMode,
         aliasHandling: ContactsPeerItemAliasHandling = .treatSelfAsSaved,
         peer: ContactsPeerItemPeer,
+        nagramPeerRemark: String? = nil, // MARK: NAGRAM
         status: ContactsPeerItemStatus,
         badge: ContactsPeerItemBadge? = nil,
         rightLabelText: LabelText? = nil,
@@ -331,6 +333,7 @@ public class ContactsPeerItem: ItemListItem, ListViewItemWithHeader {
         self.peerMode = peerMode
         self.aliasHandling = aliasHandling
         self.peer = peer
+        self.nagramPeerRemark = nagramPeerRemark // MARK: NAGRAM
         self.status = status
         self.badge = badge
         self.rightLabelText = rightLabelText
@@ -386,12 +389,14 @@ public class ContactsPeerItem: ItemListItem, ListViewItemWithHeader {
                                 }
                         }
                     } else if case let .legacyGroup(group) = peer {
-                        if !group.title.isEmpty {
-                            letter = String(group.title.prefix(1)).uppercased()
+                        let title = nagramPeerRemark ?? group.title // MARK: NAGRAM
+                        if !title.isEmpty {
+                            letter = String(title.prefix(1)).uppercased()
                         }
                     } else if case let .channel(channel) = peer {
-                        if !channel.title.isEmpty {
-                            letter = String(channel.title.prefix(1)).uppercased()
+                        let title = nagramPeerRemark ?? channel.title // MARK: NAGRAM
+                        if !title.isEmpty {
+                            letter = String(title.prefix(1)).uppercased()
                         }
                     }
                 case let .deviceContact(_, contact):
@@ -1023,9 +1028,9 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
                             titleAttributedString = NSAttributedString(string: item.presentationData.strings.User_DeletedAccount, font: titleBoldFont, textColor: textColor)
                         }
                     } else if case let .legacyGroup(group) = peer {
-                        titleAttributedString = NSAttributedString(string: group.title, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor)
+                        titleAttributedString = NSAttributedString(string: item.nagramPeerRemark ?? group.title, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor) // MARK: NAGRAM
                     } else if case let .channel(channel) = peer {
-                        titleAttributedString = NSAttributedString(string: channel.title, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor)
+                        titleAttributedString = NSAttributedString(string: item.nagramPeerRemark ?? channel.title, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor) // MARK: NAGRAM
                     } else if case let .community(community) = peer {
                         titleAttributedString = NSAttributedString(string: community.title, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor)
                     }

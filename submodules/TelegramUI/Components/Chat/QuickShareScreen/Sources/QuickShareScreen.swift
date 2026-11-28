@@ -8,6 +8,7 @@ import TelegramCore
 import TextFormat
 import TelegramPresentationData
 import MultilineTextComponent
+import NagramSettings // MARK: NAGRAM
 import AccountContext
 import ViewControllerComponent
 import AvatarNode
@@ -545,7 +546,8 @@ private final class ItemComponent: Component {
             
             let size = CGSize(width: 60.0, height: 60.0)
             
-            var title = component.peer.compactDisplayTitle
+            // MARK: NAGRAM
+            var title = NagramSettings.shared.peerRemark(accountPeerId: component.context.account.peerId.toInt64(), peerId: component.peer.id.toInt64()) ?? component.peer.compactDisplayTitle
             var overrideImage: AvatarNodeImageOverride?
             if component.peer.id == component.context.account.peerId {
                 overrideImage = .savedMessagesIcon

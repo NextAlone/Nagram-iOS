@@ -313,6 +313,12 @@
 "Nagram.AutoTranslate.CurrentChat" = "自動翻訳を有効化";
 "Nagram.RegexFilters.Delete" = "ルールを削除";
 "Nagram.RegexFilters.DeleteConfirm" = "この正規表現フィルタールールを削除しますか？";
+"Nagram.PeerRemark.Set" = "自分用の名前を設定";
+"Nagram.PeerRemark.Edit" = "自分用の名前を変更";
+"Nagram.PeerRemark.Placeholder" = "自分用の名前";
+"Nagram.PeerRemark.OriginalName" = "Telegram 上の名前：%@";
+"Nagram.PeerRemark.Remove" = "自分用の名前を削除";
+
 "Nagram.Common.Save" = "保存";
 "Nagram.Section.Stickers" = "ステッカー";
 "Nagram.StickerSize" = "ステッカーサイズ";

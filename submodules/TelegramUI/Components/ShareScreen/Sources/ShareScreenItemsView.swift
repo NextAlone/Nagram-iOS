@@ -84,9 +84,9 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
             let title: String
             if story { title = strings.Share_RepostToStory }
             else if peer?.id == model.context.account.peerId { title = strings.DialogList_SavedMessages }
-            else if communityChats.count == 1 { title = communityChats[0].compactDisplayTitle }
+            else if communityChats.count == 1 { title = model.compactDisplayTitle(communityChats[0]) } // MARK: NAGRAM
             else if communityChats.count > 1 { title = strings.FolderLinkPreview_TextAddChatsCount(Int32(clamping: communityChats.count)) }
-            else { title = peer.map { model.displayPeer($0).compactDisplayTitle } ?? "" }
+            else { title = peer.map(model.compactDisplayTitle) ?? "" } // MARK: NAGRAM
             var online = false
             if let peer, let presence = model.presences[peer.id], case let .present(until) = presence.status {
                 online = until > Int32(Date().timeIntervalSince1970)
@@ -158,9 +158,10 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
                     subtitle = nil
                     presence = nil
                 }
+                let title = peer.id == model.context.account.peerId ? strings.DialogList_SavedMessages : model.displayTitle(peer, strings: strings) // MARK: NAGRAM
                 let _ = item.update(transition: itemTransition, component: AnyComponent(ShareScreenRestrictedRowComponent(content: AnyComponent(PeerListItemComponent(
                     context: model.context, theme: theme, strings: strings, style: .share, sideInset: 12.0,
-                    title: peer.id == model.context.account.peerId ? strings.DialogList_SavedMessages : model.displayPeer(peer).displayTitle(strings: strings, displayOrder: model.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder }),
+                    title: title,
                     titleColor: peer.id.namespace == Namespaces.Peer.SecretChat ? theme.chatList.secretTitleColor : nil,
                     peer: peer, avatarPeer: model.displayPeer(peer), avatarOverrideImage: peer.id == model.context.account.peerId ? .savedMessagesIcon : nil, subtitle: subtitle, subtitleAccessory: .none, presence: presence,
                     rightAccessory: (isCommunity || peer._asPeer().isForumOrMonoForum) && !model.selection.contains(peer.id) ? .disclosure : .none,
@@ -171,7 +172,7 @@ final class ShareScreenItemsView: UIView, UIScrollViewDelegate {
                     if view.superview == nil { self.addSubview(view) }
                     itemTransition.setFrame(view: view, frame: frame)
                     view.isAccessibilityElement = true
-                    view.accessibilityLabel = peer.displayTitle(strings: strings, displayOrder: model.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder })
+                    view.accessibilityLabel = title // MARK: NAGRAM
                     view.accessibilityTraits = model.selection.contains(peer.id) ? [.button, .selected] : .button
 
                 }
