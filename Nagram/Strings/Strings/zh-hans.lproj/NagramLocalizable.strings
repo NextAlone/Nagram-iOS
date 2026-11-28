@@ -318,7 +318,6 @@
 "Nagram.PeerRemark.Placeholder" = "备注名";
 "Nagram.PeerRemark.OriginalName" = "实际名称：%@";
 "Nagram.PeerRemark.Remove" = "移除备注名";
-
 "Nagram.Common.Save" = "保存";
 "Nagram.Section.Stickers" = "贴纸";
 "Nagram.StickerSize" = "贴纸尺寸";

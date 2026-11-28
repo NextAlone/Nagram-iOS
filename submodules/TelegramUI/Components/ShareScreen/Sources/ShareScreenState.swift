@@ -81,12 +81,12 @@ final class ShareScreenState {
 
     func compactDisplayTitle(_ peer: EnginePeer) -> String {
         let peer = self.displayPeer(peer)
-        return self.peerRemarks[peer.id.toInt64()] ?? peer.compactDisplayTitle
+        return peer.nagramPeerRemark(in: self.peerRemarks) ?? peer.compactDisplayTitle
     }
 
     func displayTitle(_ peer: EnginePeer, strings: PresentationStrings) -> String {
         let peer = self.displayPeer(peer)
-        return self.peerRemarks[peer.id.toInt64()] ?? peer.displayTitle(strings: strings, displayOrder: self.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder })
+        return peer.nagramPeerRemark(in: self.peerRemarks) ?? peer.displayTitle(strings: strings, displayOrder: self.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder })
     }
 
     func displayPeer(_ peer: EnginePeer) -> EnginePeer {
@@ -411,6 +411,7 @@ final class ShareScreenState {
     struct Topic {
         let id: Int64
         let peer: EnginePeer
+        // MARK: NAGRAM — Resolve peer names in the view so remark edits also update cached topics.
         let data: MessageHistoryThreadData?
     }
 

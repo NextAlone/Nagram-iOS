@@ -538,13 +538,8 @@ extension ChatControllerImpl {
                 // MARK: NAGRAM — Observe only the displayed peer, including a channel's direct-message inbox.
                 let titlePeerView = peerView.get()
                 |> mapToSignal { view -> Signal<(PeerView, String?), NoError> in
-                    let peer = peerViewMainPeer(view)
-                    guard peer is TelegramGroup || peer is TelegramChannel else {
+                    guard let peer = peerViewMainPeer(view), let peerId = EnginePeer(peer).nagramPeerRemarkId else {
                         return .single((view, nil))
-                    }
-                    var peerId = view.peerId
-                    if let channel = peer as? TelegramChannel, channel.isMonoForum, let linkedId = channel.linkedMonoforumId, view.peers[linkedId] != nil {
-                        peerId = linkedId
                     }
                     return nagramPeerRemarkSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64())
                     |> map { (view, $0) }
@@ -1477,7 +1472,7 @@ extension ChatControllerImpl {
                     managingBot,
                     globalPrivacySettings,
                     canStopIncomingStreamingMessage,
-                    nagramPeerRemarkSignal(accountPeerId: context.account.peerId.toInt64(), peerId: (savedMessagesPeerId ?? peerId).toInt64()) // MARK: NAGRAM
+                    nagramPeerRemarkSignal(engine: context.engine, accountPeerId: context.account.peerId, peerId: savedMessagesPeerId ?? peerId) // MARK: NAGRAM
                 )
                 |> deliverOnMainQueue).startStrict(next: { [weak self] peerView, messageAndTopic, savedMessagesPeer, onlineMemberCount, hasScheduledMessages, hasSearchTags, hasSavedChats, isPremiumRequiredForMessaging, managingBot, globalPrivacySettings, canStopIncomingStreamingMessage, peerRemark in
                     guard let strongSelf = self else {

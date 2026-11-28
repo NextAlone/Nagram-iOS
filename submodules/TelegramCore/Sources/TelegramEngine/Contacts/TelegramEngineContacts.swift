@@ -1,5 +1,4 @@
 import Foundation
-import NagramSettings // MARK: NAGRAM
 import SwiftSignalKit
 import Postbox
 
@@ -62,10 +61,9 @@ public extension TelegramEngine {
         }
 
         // MARK: NAGRAM
-        public func searchLocalPeers(query: String, scope: TelegramSearchPeersScope = .everywhere, predicate: ChatListFilterPredicate? = nil, matchingRemarkIds: Set<Int64>? = nil) -> Signal<[EngineRenderedPeer], NoError> {
+        public func searchLocalPeers(query: String, scope: TelegramSearchPeersScope = .everywhere, predicate: ChatListFilterPredicate? = nil, matchingRemarkIds: Set<Int64> = []) -> Signal<[EngineRenderedPeer], NoError> {
             return self.account.postbox.transaction { transaction -> [RenderedPeer] in
-                let ids = matchingRemarkIds ?? nagramMatchingPeerRemarkIds(remarks: NagramSettings.shared.peerRemarks(accountPeerId: self.account.peerId.toInt64()), query: query)
-                return transaction.searchPeers(query: query, predicate: predicate, additionalMatchingPeerIds: ids)
+                return transaction.searchPeers(query: query, predicate: predicate, additionalMatchingPeerIds: matchingRemarkIds)
             }
             |> map { peers in
                 switch scope {

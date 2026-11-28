@@ -318,7 +318,6 @@
 "Nagram.PeerRemark.Placeholder" = "Personal name";
 "Nagram.PeerRemark.OriginalName" = "Telegram name: %@";
 "Nagram.PeerRemark.Remove" = "Remove Personal Name";
-
 "Nagram.Common.Save" = "Save";
 "Nagram.Section.Stickers" = "Stickers";
 "Nagram.StickerSize" = "Sticker Size";

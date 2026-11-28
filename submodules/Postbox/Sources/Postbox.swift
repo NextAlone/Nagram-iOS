@@ -2200,6 +2200,15 @@ final class PostboxImpl {
         postboxLog("(Postbox initialization took \((CFAbsoluteTimeGetCurrent() - startTime) * 1000.0) ms")
         
         let _ = self.transaction({ transaction -> Void in
+            // MARK: NAGRAM — Older inbox entries can still be indexed under their own title.
+            if self.metadataTable.beginAssociatedPeerNameIndexRepairIfNeeded() {
+                self.reverseAssociatedPeerTable.forEachAssociation { target, sources in
+                    guard let targetPeer = self.peerTable.get(target) else { return }
+                    for source in sources {
+                        self.peerNameIndexTable.markPeerNameUpdated(peerId: source, name: targetPeer.indexName)
+                    }
+                }
+            }
             let reindexUnreadVersion: Int32 = 2
             if self.messageHistoryMetadataTable.getShouldReindexUnreadCountsState() != reindexUnreadVersion {
                 self.messageHistoryMetadataTable.setShouldReindexUnreadCounts(value: true)
@@ -2995,22 +3004,13 @@ final class PostboxImpl {
             if let updatedPeer = update(currentPeer, peer) {
                 self.peerTable.set(updatedPeer)
                 self.currentUpdatedPeers[updatedPeer.id] = updatedPeer
-                var previousIndexNameWasEmpty = true
-                
-                if let currentPeer = currentPeer {
-                    if !currentPeer.indexName.isEmpty {
-                        previousIndexNameWasEmpty = false
-                    }
-                }
-                
-                let indexNameIsEmpty = updatedPeer.indexName.isEmpty
-                
-                if !previousIndexNameWasEmpty || !indexNameIsEmpty {
-                    if currentPeer?.indexName != updatedPeer.indexName {
-                        self.peerNameIndexTable.markPeerNameUpdated(peerId: peer.id, name: updatedPeer.indexName)
-                        for reverseAssociatedPeerId in self.reverseAssociatedPeerTable.get(peerId: peer.id) {
-                            self.peerNameIndexTable.markPeerNameUpdated(peerId: reverseAssociatedPeerId, name: updatedPeer.indexName)
-                        }
+                // MARK: NAGRAM — Relinking an inbox also changes the name in the search index.
+                let hasIndexName = currentPeer?.indexName.isEmpty == false || !updatedPeer.indexName.isEmpty
+                let nameChanged = hasIndexName && currentPeer?.indexName != updatedPeer.indexName
+                if currentPeer?.associatedPeerId != updatedPeer.associatedPeerId || nameChanged {
+                    self.peerNameIndexTable.markPeerNameUpdated(peerId: peer.id, name: updatedPeer.indexName)
+                    for reverseAssociatedPeerId in self.reverseAssociatedPeerTable.get(peerId: peer.id) {
+                        self.peerNameIndexTable.markPeerNameUpdated(peerId: reverseAssociatedPeerId, name: updatedPeer.indexName)
                     }
                 }
             }
@@ -4016,7 +4016,14 @@ final class PostboxImpl {
         var peerIds = Set<PeerId>()
         var chatPeers: [RenderedPeer] = []
         
-        var (chatPeerIds, contactPeerIds) = self.peerNameIndexTable.matchingPeerIds(tokens: (regular: stringIndexTokens(query, transliteration: .none), transliterated: stringIndexTokens(query, transliteration: .transliterated)), categories: [.chats, .contacts], chatListIndexTable: self.chatListIndexTable, contactTable: self.contactsTable, additionalMatchingPeerIds: additionalMatchingPeerIds)
+        // MARK: NAGRAM — An inbox can be in the chat list even when its named channel is absent.
+        var remarkCandidates = additionalMatchingPeerIds
+        for peerId in additionalMatchingPeerIds {
+            for associatedId in self.reverseAssociatedPeerTable.get(peerId: PeerId(peerId)) {
+                remarkCandidates.insert(associatedId.toInt64())
+            }
+        }
+        var (chatPeerIds, contactPeerIds) = self.peerNameIndexTable.matchingPeerIds(tokens: (regular: stringIndexTokens(query, transliteration: .none), transliterated: stringIndexTokens(query, transliteration: .transliterated)), categories: [.chats, .contacts], chatListIndexTable: self.chatListIndexTable, contactTable: self.contactsTable, additionalMatchingPeerIds: remarkCandidates)
         
         var additionalChatPeerIds: [PeerId] = []
         for peerId in chatPeerIds {
@@ -4053,7 +4060,8 @@ final class PostboxImpl {
             contactPeerIds = contactPeerIds.filter(filterImpl)
         }
         
-        for peerId in chatPeerIds {
+        // MARK: NAGRAM — A remark and a native name can both include the same associated chat.
+        for peerId in chatPeerIds where !peerIds.contains(peerId) {
             if let peer = self.peerTable.get(peerId) {
                 var peers = SimpleDictionary<PeerId, Peer>()
                 peers[peer.id] = peer

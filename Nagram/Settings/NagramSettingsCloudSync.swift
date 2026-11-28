@@ -150,6 +150,7 @@ enum NagramSettingsSyncKeys {
 
     private static let syncedPrefixes: [String] = [
         NagramPeerRemarkStore.keyPrefix,
+        NagramPeerRemarkStore.legacyKeyPrefix,
         "nagram.chatListStartupSpecificFolder.",
         "nagram.recentChatFolders.",
         "nagram.profilePanes.byType.",
@@ -292,11 +293,19 @@ final class NagramSettingsCloudSync {
 
     private func reconcilePeerRemarks(account: Int64) {
         let key = NagramSettingsSyncKeys.cloudKey(for: NagramPeerRemarkStore.keyPrefix + String(account))
-        let changed = NagramPeerRemarkStore.shared.reconcile(account: account, read: {
+        let legacyKey = NagramSettingsSyncKeys.cloudKey(for: NagramPeerRemarkStore.legacyKeyPrefix + String(account))
+        let legacy = self.store.object(forKey: legacyKey)
+        let isFirstUpgrade = legacy != nil && self.store.object(forKey: key) == nil
+        let changed = NagramPeerRemarkStore.shared.reconcile(account: account, legacy: legacy, read: {
             self.store.object(forKey: key)
         }, write: { value in
             self.store.set(value, forKey: key)
         })
+        // An older installation may publish again. Import those edits without
+        // repeatedly deleting its key or allowing it to overwrite the new snapshot.
+        if isFirstUpgrade && self.store.object(forKey: key) != nil {
+            self.store.removeObject(forKey: legacyKey)
+        }
         if changed {
             NagramPeerRemarkStore.notify(account: account)
         }

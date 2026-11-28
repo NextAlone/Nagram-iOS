@@ -184,6 +184,10 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     // MARK: NAGRAM
     var peerRemark: String?
     var openPeerRemarkEditor: (() -> Void)?
+    var isGroupOrChannelProfile: Bool {
+        guard case let .peer(id) = self.chatLocation else { return false }
+        return id.namespace == Namespaces.Peer.CloudGroup || id.namespace == Namespaces.Peer.CloudChannel
+    }
     var standardTitle: ComponentView<Empty>?
     
     let titleCredibilityIconView: ComponentHostView<Empty>
@@ -463,9 +467,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.avatarClippingNode.addSubnode(self.avatarListNode)
         
         self.regularContentNode.addSubnode(self.avatarListNode.listContainerNode.controlsClippingOffsetNode)
-        // MARK: NAGRAM — The name's hit area follows the visible regular or expanded title.
-        self.titleNodeRawContainer.isHidden = true
-        self.regularContentNode.addSubnode(self.titleNodeRawContainer)
         self.regularContentNode.addSubnode(self.titleNodeContainer)
         self.regularContentNode.addSubnode(self.subtitleNodeContainer)
         self.regularContentNode.addSubnode(self.subtitleNodeRawContainer)
@@ -553,8 +554,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     override func didLoad() {
         super.didLoad()
         
-        // MARK: NAGRAM
-        self.titleNodeRawContainer.view.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(self.handlePeerRemarkLongPress(_:))))
         let usernameGestureRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.handleUsernameLongPress(_:)))
         self.usernameNodeRawContainer.view.addGestureRecognizer(usernameGestureRecognizer)
         
@@ -563,10 +562,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     }
     
     // MARK: NAGRAM
-    @objc private func handlePeerRemarkLongPress(_ recognizer: UILongPressGestureRecognizer) {
-        if recognizer.state == .began {
-            self.openPeerRemarkEditor?()
+    func isTouchOnPeerRemarkTitle(_ touch: UITouch) -> Bool {
+        guard self.openPeerRemarkEditor != nil, self.state?.isEditing == false, !self.isSearching,
+              self.customNavigationContentNode == nil, !self.titleNode.isHidden,
+              let title = self.titleNode.stateNode(forKey: self.isAvatarExpanded ? TitleNodeStateExpanded : TitleNodeStateRegular) else {
+            return false
         }
+        return title.bounds.contains(touch.location(in: title.view))
     }
 
     @objc private func handleUsernameLongPress(_ gestureRecognizer: UILongPressGestureRecognizer) {
@@ -833,8 +835,8 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         self.editingContentNode.alpha = state.isEditing ? 1.0 : 0.0
         
-        // MARK: NAGRAM
-        let editingAvatarTop = state.isEditing && self.openPeerRemarkEditor != nil ? max(statusBarHeight + 22.0, navigationHeight + 4.0) : statusBarHeight + 22.0
+        // MARK: NAGRAM — Leave room for the actual chat name in the management navigation bar.
+        let editingAvatarTop = state.isEditing && self.isGroupOrChannelProfile ? max(statusBarHeight + 22.0, navigationHeight + 4.0) : statusBarHeight + 22.0
         let editingContentHeight = self.editingContentNode.update(width: width, leftInset: sideInsets.sectionLeft, rightInset: sideInsets.sectionRight, avatarTop: editingAvatarTop, presentedInFormSheet: presentedInFormSheet, peer: state.isEditing ? peer : nil, threadData: threadData, chatLocation: self.chatLocation, cachedData: cachedData, isContact: isContact, isSettings: isSettings || isMyProfile, presentationData: presentationData, transition: transition)
         transition.updateFrame(node: self.editingContentNode, frame: CGRect(origin: CGPoint(x: 0.0, y: -contentOffset), size: CGSize(width: width, height: editingContentHeight)))
         
@@ -2261,6 +2263,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
             
             let rawTitleFrame = titleFrame.offsetBy(dx: self.isAvatarExpanded ? titleExpandedHorizontalOffset : titleHorizontalOffset * titleScale, dy: 0.0)
+            self.titleNodeRawContainer.frame = rawTitleFrame
             transition.updateFrame(node: self.titleNode, frame: CGRect(origin: CGPoint(), size: CGSize()))
             let rawSubtitleFrame = subtitleFrame
             self.subtitleNodeRawContainer.frame = rawSubtitleFrame
@@ -2308,15 +2311,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
         
-        // MARK: NAGRAM
-        if self.openPeerRemarkEditor != nil, peer != nil, !state.isEditing, !isSearching, self.customNavigationContentNode == nil,
-           let title = self.titleNode.stateNode(forKey: self.isAvatarExpanded ? TitleNodeStateExpanded : TitleNodeStateRegular) {
-            self.titleNodeRawContainer.frame = title.view.convert(title.bounds, to: self.regularContentNode.view)
-            self.titleNodeRawContainer.isHidden = false
-        } else {
-            self.titleNodeRawContainer.isHidden = true
-        }
-
         if displayStandardTitle {
             self.titleNode.isHidden = true
             
@@ -3078,10 +3072,6 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 }
             default:
                 break
-            }
-            // MARK: NAGRAM — Keep badge actions ahead of the name gesture.
-            if !self.titleNodeRawContainer.isHidden, self.titleNodeRawContainer.bounds.contains(self.view.convert(point, to: self.titleNodeRawContainer.view)) {
-                return self.titleNodeRawContainer.view
             }
         }
         

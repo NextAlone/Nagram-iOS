@@ -7349,7 +7349,7 @@ private final class ChatListLocationContext {
                 onlineMemberCount,
                 containerNode.currentItemState,
                 parentController.updatedPresentationData.1,
-                nagramPeerRemarkSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64()) // MARK: NAGRAM
+                nagramPeerRemarkSignal(engine: context.engine, accountPeerId: context.account.peerId, peerId: peerId) // MARK: NAGRAM
             )
             |> deliverOnMainQueue).startStrict(next: { [weak self] peerView, onlineMemberCount, stateAndFilterId, presentationData, peerRemark in
                 guard let self else {
@@ -7391,7 +7391,7 @@ private final class ChatListLocationContext {
                 if isSavedMessages {
                     customTitle = presentationData.strings.Conversation_SavedMessages
                 } else if let mainPeer, mainPeer.id != peerId {
-                    customTitle = peerRemarks[mainPeer.id.toInt64()] ?? mainPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) // MARK: NAGRAM
+                    customTitle = mainPeer.nagramPeerRemark(in: peerRemarks) ?? mainPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) // MARK: NAGRAM
                 } else {
                     customTitle = nil
                 }
@@ -7403,7 +7403,7 @@ private final class ChatListLocationContext {
                     dateTimeFormat: presentationData.dateTimeFormat,
                     nameDisplayOrder: presentationData.nameDisplayOrder,
                     displayBackground: self.parentController?.isSideList ?? false,
-                    content: .peer(peerView: ChatTitleContent.PeerData(peerView: peerView, nagramPeerRemark: peerRemarks[peerId.toInt64()]), customTitle: customTitle, customSubtitle: isSavedMessages ? nil : presentationData.strings.Chat_SideList_DirectMessages, onlineMemberCount: (nil, nil), isScheduledMessages: false, isMuted: nil, customMessageCount: nil, hidePeerStatus: isSavedMessages, isEnabled: true), // MARK: NAGRAM
+                    content: .peer(peerView: ChatTitleContent.PeerData(peerView: peerView, nagramPeerRemark: mainPeer?.nagramPeerRemark(in: peerRemarks)), customTitle: customTitle, customSubtitle: isSavedMessages ? nil : presentationData.strings.Chat_SideList_DirectMessages, onlineMemberCount: (nil, nil), isScheduledMessages: false, isMuted: nil, customMessageCount: nil, hidePeerStatus: isSavedMessages, isEnabled: true), // MARK: NAGRAM
                     activities: nil,
                     networkState: nil,
                     tapped: { [weak self] in

@@ -155,6 +155,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
     private let searchQuery = Promise<String?>(nil)
     private var searchOptionsValue: ChatListSearchOptions?
     private var peerRemarks: [Int64: String] = [:] // MARK: NAGRAM
+    private var selectedFilterPeer: EnginePeer? // MARK: NAGRAM
     private let searchOptions = Promise<ChatListSearchOptions?>(nil)
     
     private var presentationData: PresentationData
@@ -517,7 +518,14 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
             }
         }
         // MARK: NAGRAM — Suggestions also refresh when a remark changes but the same chat still matches.
-        self.suggestedFiltersDisposable.set((combineLatest(suggestedFilterInputs, nagramPeerRemarksSignal(accountPeerId: context.account.peerId.toInt64()))
+        let selectedFilterPeer = self.searchOptions.get()
+        |> map { $0?.peer?.0 }
+        |> distinctUntilChanged
+        |> mapToSignal { id -> Signal<EnginePeer?, NoError> in
+            guard let id else { return .single(nil) }
+            return context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
+        }
+        let suggestedFilters = combineLatest(suggestedFilterInputs, nagramPeerRemarksSignal(accountPeerId: context.account.peerId.toInt64()))
         |> map { inputs, peerRemarks -> ([ChatListSearchFilter], Bool, [Int64: String]) in
             let (matchingPeers, dates, selectedFilter, searchQuery, accountPeer) = inputs
             var suggestedFilters: [ChatListSearchFilter] = []
@@ -555,7 +563,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                         isGroup = false
                     }
                     
-                    var title = peerRemarks[peer.id.toInt64()] ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) // MARK: NAGRAM
+                    var title = peer.nagramPeerRemark(in: peerRemarks) ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) // MARK: NAGRAM
                     var compactDisplayTitle = peer.compactDisplayTitle
                     if peer.id == accountPeer?.id {
                         title = presentationData.strings.DialogList_SavedMessages
@@ -567,14 +575,19 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
             }
             return (suggestedFilters, searchQuery?.hasPrefix("#") ?? false, peerRemarks)
         }
-        |> deliverOnMainQueue).startStrict(next: { [weak self] filters, hasPublicPosts, peerRemarks in
+        self.suggestedFiltersDisposable.set((combineLatest(suggestedFilters, selectedFilterPeer)
+        |> deliverOnMainQueue).startStrict(next: { [weak self] result, selectedFilterPeer in
             guard let strongSelf = self else {
                 return
             }
             // MARK: NAGRAM — Keep the selected filter token in sync as well as the suggestions.
-            let previousRemarks = strongSelf.peerRemarks
+            let (filters, hasPublicPosts, peerRemarks) = result
+            let previousPeer = strongSelf.selectedFilterPeer
+            let previousRemark = previousPeer?.nagramPeerRemark(in: strongSelf.peerRemarks)
+            strongSelf.selectedFilterPeer = selectedFilterPeer
             strongSelf.peerRemarks = peerRemarks
-            if let (peerId, _, _) = strongSelf.searchOptionsValue?.peer, previousRemarks[peerId.toInt64()] != peerRemarks[peerId.toInt64()] {
+            if let selectedFilterPeer, strongSelf.searchOptionsValue?.peer?.0 == selectedFilterPeer.id,
+               previousPeer != selectedFilterPeer || previousRemark != selectedFilterPeer.nagramPeerRemark(in: peerRemarks) {
                 strongSelf.updateSearchOptions(strongSelf.searchOptionsValue)
             }
             var filteredFilters: [ChatListSearchFilter] = []
@@ -730,7 +743,12 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
             } else {
                 image = UIImage(bundleImageName: "Chat List/Search/User")
             }
-            tokens.append(SearchBarToken(id: ChatListTokenId.peer.rawValue, icon: image, title: self.peerRemarks[peerId.toInt64()] ?? peerName, permanent: false)) // MARK: NAGRAM
+            // MARK: NAGRAM — The token keeps filtering the inbox while its display name follows the channel.
+            var title = peerName
+            if let peer = self.selectedFilterPeer, peer.id == peerId, peer.nagramPeerRemarkId != nil {
+                title = peer.nagramPeerRemark(in: self.peerRemarks) ?? peer.compactDisplayTitle
+            }
+            tokens.append(SearchBarToken(id: ChatListTokenId.peer.rawValue, icon: image, title: title, permanent: false))
         }
         
         if let (_, _, dateTitle) = options?.date {
@@ -1641,17 +1659,17 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                 } else {
                     // MARK: NAGRAM
                     if displayPeers.count == 1, let peer = displayPeers.first {
-                        var peerName = peer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : (strongSelf.peerRemarks[peer.id.toInt64()] ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
+                        var peerName = peer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : (peer.nagramPeerRemark(in: strongSelf.peerRemarks) ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
                         peerName = peerName.replacingOccurrences(of: "**", with: "")
                         text = messages.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string : presentationData.strings.Conversation_ForwardTooltip_Chat_Many(peerName).string
                     } else if displayPeers.count == 2, let firstPeer = displayPeers.first, let secondPeer = displayPeers.last {
-                        var firstPeerName = firstPeer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : (strongSelf.peerRemarks[firstPeer.id.toInt64()] ?? firstPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
+                        var firstPeerName = firstPeer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : (firstPeer.nagramPeerRemark(in: strongSelf.peerRemarks) ?? firstPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
                         firstPeerName = firstPeerName.replacingOccurrences(of: "**", with: "")
-                        var secondPeerName = secondPeer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : (strongSelf.peerRemarks[secondPeer.id.toInt64()] ?? secondPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
+                        var secondPeerName = secondPeer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : (secondPeer.nagramPeerRemark(in: strongSelf.peerRemarks) ?? secondPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
                         secondPeerName = secondPeerName.replacingOccurrences(of: "**", with: "")
                         text = messages.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_TwoChats_One(firstPeerName, secondPeerName).string : presentationData.strings.Conversation_ForwardTooltip_TwoChats_Many(firstPeerName, secondPeerName).string
                     } else if let peer = displayPeers.first {
-                        var peerName = (strongSelf.peerRemarks[peer.id.toInt64()] ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
+                        var peerName = (peer.nagramPeerRemark(in: strongSelf.peerRemarks) ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder))
                         peerName = peerName.replacingOccurrences(of: "**", with: "")
                         text = messages.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_ManyChats_One(peerName, "\(displayPeers.count - 1)").string : presentationData.strings.Conversation_ForwardTooltip_ManyChats_Many(peerName, "\(displayPeers.count - 1)").string
                     } else {

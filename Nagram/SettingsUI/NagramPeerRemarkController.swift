@@ -66,11 +66,11 @@ public func nagramPeerRemarkController(context: AccountContext, peer: EnginePeer
         draft.set(text)
     }, save: {
         if let editedText {
-            NagramSettings.shared.setPeerRemark(editedText, accountPeerId: accountId, peerId: peerId)
+            NagramSettings.shared.setPeerRemark(editedText, accountPeerId: accountId, peerId: peerId, checkChannelMigration: peer.id.namespace == Namespaces.Peer.CloudChannel)
         }
         editor?.dismiss()
     }, remove: {
-        NagramSettings.shared.setPeerRemark(nil, accountPeerId: accountId, peerId: peerId)
+        NagramSettings.shared.setPeerRemark(nil, accountPeerId: accountId, peerId: peerId, checkChannelMigration: peer.id.namespace == Namespaces.Peer.CloudChannel)
         editor?.dismiss()
     })
 

@@ -33,6 +33,14 @@ final class ReverseAssociatedPeerTable: Table {
         self.sharedKey.setInt64(0, value: peerId.toInt64())
         return self.sharedKey
     }
+
+    // MARK: NAGRAM — Visit only peers that share another peer's name.
+    func forEachAssociation(_ body: (PeerId, Set<PeerId>) -> Void) {
+        self.valueBox.scanInt64(self.table, values: { target, value in
+            body(PeerId(target), readPeerIds(value))
+            return true
+        })
+    }
     
     func get(peerId: PeerId) -> Set<PeerId> {
         if let cached = self.cachedAssociations[peerId] {

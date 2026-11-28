@@ -486,7 +486,7 @@ private func communityChatPreviewSignal(context: AccountContext, peerId: EngineP
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)),
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: peerId)),
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()),
-        nagramPeerRemarkSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64()) // MARK: NAGRAM
+        nagramPeerRemarkSignal(engine: context.engine, accountPeerId: context.account.peerId, peerId: peerId) // MARK: NAGRAM
     )
     |> map { viewData, readCounters, peer, notificationSettings, globalNotificationSettings, peerRemark -> (EnginePeer.Id, CommunityChatPreviewData) in
         let (view, _, _) = viewData

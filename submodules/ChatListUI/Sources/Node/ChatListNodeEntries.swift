@@ -5,6 +5,7 @@ import TelegramPresentationData
 import MergeLists
 import AccountContext
 import NagramSettings
+import NagramSettingsSignal // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
 
 enum ChatListNodeEntryId: Hashable {
@@ -891,7 +892,7 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
             messages: updatedMessages,
             readState: updatedCombinedReadState,
             nagramIgnoreUnreadBadge: nagramIgnoreUnreadBadge,
-            nagramPeerRemark: threadInfo == nil ? entry.renderedPeer.chatOrMonoforumMainPeer.flatMap { peerRemarks[$0.id.toInt64()] } : nil, // MARK: NAGRAM
+            nagramPeerRemark: threadInfo == nil ? entry.renderedPeer.peer?.nagramPeerRemark(in: peerRemarks) : nil, // MARK: NAGRAM
             nagramSuppressActivateInput: nagramSuppressActivateInput,
             isRemovedFromTotalUnreadCount: entry.isMuted,
             draftState: draftState,
@@ -954,7 +955,7 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
                         presentationData: state.presentationData,
                         messages: [],
                         readState: nil,
-                        nagramPeerRemark: renderedPeer.chatOrMonoforumMainPeer.flatMap { peerRemarks[$0.id.toInt64()] },
+                        nagramPeerRemark: renderedPeer.peer?.nagramPeerRemark(in: peerRemarks),
                         isRemovedFromTotalUnreadCount: false,
                         draftState: nil,
                         mediaDraftContentType: nil,
@@ -1051,7 +1052,7 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
                         messages: nagramFilteredMessages,
                         readState: item.item.readCounters,
                         nagramIgnoreUnreadBadge: nagramIgnoreUnreadBadge,
-                        nagramPeerRemark: item.item.renderedPeer.chatOrMonoforumMainPeer.flatMap { peerRemarks[$0.id.toInt64()] }, // MARK: NAGRAM
+                        nagramPeerRemark: item.item.renderedPeer.peer?.nagramPeerRemark(in: peerRemarks), // MARK: NAGRAM
                         nagramSuppressActivateInput: !item.item.messages.isEmpty && nagramFilteredMessages.isEmpty, // MARK: NAGRAM
                         isRemovedFromTotalUnreadCount: item.item.isMuted,
                         draftState: draftState,

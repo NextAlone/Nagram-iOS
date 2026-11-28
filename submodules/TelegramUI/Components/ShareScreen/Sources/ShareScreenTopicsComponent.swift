@@ -111,6 +111,7 @@ final class ShareScreenTopicsComponent: Component {
                     let titleSize = button.title.update(
                         transition: .immediate,
                         component: AnyComponent(MultilineTextComponent(
+                            // MARK: NAGRAM
                             text: .plain(NSAttributedString(string: title, font: Font.regular(11.0), textColor: environment.theme.list.itemPrimaryTextColor)),
                             horizontalAlignment: .center,
                             truncationType: .end,
@@ -129,6 +130,7 @@ final class ShareScreenTopicsComponent: Component {
                     }
                 } else {
                     button.title.view?.isHidden = true
+                    // MARK: NAGRAM
                     let _ = button.icon.update(transition: ComponentTransition.immediate.withUserData(PeerListItemComponent.TransitionHint(synchronousLoad: synchronousLoad && isNew)), component: AnyComponent(ShareScreenPeerComponent(context: model.context, theme: environment.theme, peer: topic.peer, title: title, isStory: false, selected: false, online: false, action: {})), environment: {}, containerSize: button.bounds.size)
                     if let view = button.icon.view {
                         if view.superview == nil { button.addSubview(view) }

@@ -1839,15 +1839,34 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         }
 
         // MARK: NAGRAM — A forum topic and Saved Messages can have their own profile titles.
-        if chatLocation == .peer(id: peerId), peerId.namespace == Namespaces.Peer.CloudGroup || peerId.namespace == Namespaces.Peer.CloudChannel {
-            self.headerNode.openPeerRemarkEditor = { [weak self] in
-                guard let self, !self.state.isEditing, let peer = self.data?.peer else { return }
-                self.controller?.push(nagramPeerRemarkController(context: self.context, peer: peer))
+        if self.headerNode.isGroupOrChannelProfile {
+            let editorTarget: Signal<(id: EnginePeer.Id?, peer: EnginePeer?), NoError> = context.account.viewTracker.peerView(peerId)
+            |> map { view in
+                guard let peer = view.peers[peerId], let id = EnginePeer(peer).nagramPeerRemarkId else {
+                    return (id: nil, peer: nil)
+                }
+                return (id: id, peer: view.peers[id].map(EnginePeer.init))
             }
-            self.peerRemarkDisposable = (nagramPeerRemarkSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64())
-            |> deliverOnMainQueue).startStrict(next: { [weak self] remark in
-                self?.headerNode.peerRemark = remark
-                self?.requestLayout()
+            let accountId = context.account.peerId.toInt64()
+            let editorState = editorTarget
+            |> distinctUntilChanged(isEqual: { $0.id == $1.id && $0.peer == $1.peer })
+            |> mapToSignal { target -> Signal<(EnginePeer?, String?), NoError> in
+                guard let id = target.id else { return .single((nil, nil)) }
+                let remark: Signal<String?, NoError> = nagramPeerRemarkSignal(accountPeerId: accountId, peerId: id.toInt64())
+                return remark |> map { (name: String?) -> (EnginePeer?, String?) in (target.peer, name) }
+            }
+            self.peerRemarkDisposable = (editorState |> deliverOnMainQueue).startStrict(next: { [weak self] editorPeer, remark in
+                guard let self else { return }
+                if let editorPeer {
+                    self.headerNode.openPeerRemarkEditor = { [weak self] in
+                        guard let self, !self.state.isEditing else { return }
+                        self.controller?.push(nagramPeerRemarkController(context: self.context, peer: editorPeer))
+                    }
+                } else {
+                    self.headerNode.openPeerRemarkEditor = nil
+                }
+                self.headerNode.peerRemark = remark
+                self.requestLayout()
             })
         }
         
@@ -3004,6 +3023,12 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     
     override func didLoad() {
         super.didLoad()
+
+        // MARK: NAGRAM — The header and scroll view are siblings. Observe both without changing the touch target.
+        let peerRemarkGesture = UILongPressGestureRecognizer(target: self, action: #selector(self.handlePeerRemarkLongPress(_:)))
+        peerRemarkGesture.delegate = self.wrappedGestureRecognizerDelegate
+        peerRemarkGesture.delaysTouchesEnded = false
+        self.view.addGestureRecognizer(peerRemarkGesture)
                 
         self.view.disablesInteractiveTransitionGestureRecognizerNow = { [weak self] in
             if let strongSelf = self {
@@ -5929,7 +5954,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         self.validLayout = (layout, navigationHeight)
 
         // MARK: NAGRAM — The regular header is hidden in management. Keep its navigation title on the actual name.
-        if self.headerNode.openPeerRemarkEditor != nil, let navigationItem = self.controller?.navigationItem {
+        if self.headerNode.isGroupOrChannelProfile, let navigationItem = self.controller?.navigationItem {
             let title = self.state.isEditing ? self.data?.peer?.debugDisplayTitle : nil
             if navigationItem.title != title {
                 navigationItem.title = title
@@ -6867,6 +6892,23 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         } else {
             galleryController.presentationArguments = arguments
             self.context.sharedContext.mainWindow?.present(galleryController, on: .root)
+        }
+    }
+}
+
+// MARK: NAGRAM
+extension PeerInfoScreenNode: ASGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard self.headerNode.isTouchOnPeerRemarkTitle(touch), let target = touch.view else {
+            return false
+        }
+        // A badge or a navigation button drawn over the name keeps its own gestures.
+        return target.isDescendant(of: self.scrollNode.view) || target.isDescendant(of: self.headerNode.avatarListNode.view)
+    }
+
+    @objc private func handlePeerRemarkLongPress(_ recognizer: UILongPressGestureRecognizer) {
+        if recognizer.state == .began {
+            self.headerNode.openPeerRemarkEditor?()
         }
     }
 }

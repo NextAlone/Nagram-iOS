@@ -13,6 +13,7 @@ swift_library(
     deps = [
         "//Nagram/Settings:NagramSettings",
         "//submodules/SSignalKit/SwiftSignalKit",
+        "//submodules/TelegramCore:TelegramCore",
     ],
     visibility = [
         "//visibility:public",

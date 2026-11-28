@@ -189,6 +189,11 @@ final class PeerNameIndexTable: Table {
         if !self.entryUpdates.isEmpty {
             let sharedBuffer = WriteBuffer()
             for (peerId, entryUpdate) in self.entryUpdates {
+                // MARK: NAGRAM — Resolve the linked name after all peers in this transaction have been written.
+                if entryUpdate.updatedName != nil, let associatedId = self.peerTable.get(peerId)?.associatedPeerId,
+                   let associatedPeer = self.peerTable.get(associatedId) {
+                    entryUpdate.updateName(associatedPeer.indexName)
+                }
                 if let updatedCategories = entryUpdate.updatedCategories {
                     let wasEmpty = entryUpdate.initialCategories.isEmpty
                     if updatedCategories.isEmpty != wasEmpty {

@@ -15,11 +15,12 @@ import TopMessageReactions
 import ChatMessagePaymentAlertController
 // MARK: NAGRAM
 import NagramSettings
+import NagramSettingsSignal
 
 extension ChatControllerImpl {
     // MARK: NAGRAM — Used by both the Forward picker and the message share sheet.
     func forwardDestinationName(_ peer: EnginePeer, presentationData: PresentationData) -> String {
-        return NagramSettings.shared.peerRemark(accountPeerId: self.context.account.peerId.toInt64(), peerId: peer.id.toInt64())
+        return peer.nagramPeerRemark(accountPeerId: self.context.account.peerId)
             ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
     }
 

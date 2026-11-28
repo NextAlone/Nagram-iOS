@@ -11,7 +11,7 @@ import AppBundle
 import ViewControllerComponent
 import AccountContext
 import MultilineTextComponent
-import NagramSettings // MARK: NAGRAM
+import NagramSettingsSignal // MARK: NAGRAM
 import AvatarNode
 import Markdown
 import LottieComponent
@@ -230,7 +230,7 @@ private final class QuickShareToastScreenComponent: Component {
                 animationName = "anim_savedmessages"
             } else {
                 // MARK: NAGRAM
-                let title = NagramSettings.shared.peerRemark(accountPeerId: component.context.account.peerId.toInt64(), peerId: component.peer.id.toInt64()) ?? component.peer.compactDisplayTitle
+                let title = component.peer.nagramPeerRemark(accountPeerId: component.context.account.peerId) ?? component.peer.compactDisplayTitle
                 tooltipText = environment.strings.Conversation_ForwardTooltip_Chat_One(title).string
             }
             
