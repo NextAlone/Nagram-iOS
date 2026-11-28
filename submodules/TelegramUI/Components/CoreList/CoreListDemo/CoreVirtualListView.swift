@@ -609,6 +609,9 @@ public final class CoreVirtualListView: UIView {
     /// shrinks, to what the current offset still needs (`retireHoldSlack()`), so release — which
     /// happens at finger-down — never moves content under the finger. Folded into `loadedEdgeRange`.
     private var holdSlack: (min: CGFloat, max: CGFloat) = (0, 0)
+    // MARK: NAGRAM — set by `buildWindow` when a held anchor whose hold yields to the newest edge was let
+    // go because holding it would open a gap under the newest row; the caller then ends the hold.
+    private var heldAnchorYieldedToNewestEdge = false
 
     public var isHoldingScrollTarget: Bool { heldRow != nil }
 
@@ -1720,10 +1723,14 @@ public final class CoreVirtualListView: UIView {
                                     pinsLoadedTop: pinsLoadedTop,
                                     pinSlackBaseline: pinSlackBaseline,
                                     holdsAnchor: resolvedAnchor.isHeld,
+                                    yieldsHeldAnchorToNewestEdge: resolvedAnchor.isHeld && heldRow?.hold.yieldsToNewestEdge == true, // MARK: NAGRAM
                                     sourceWindow: oldWindow,
                                     survivorMapNewToOld: survivorMapNewToOld,
                                     moveReuseNewToOld: moveReuseNewToOld)
-            if resolvedAnchor.isHeld {
+            if resolvedAnchor.isHeld && heldAnchorYieldedToNewestEdge { // MARK: NAGRAM
+                heldRow = nil
+                holdSlack = (0, 0)
+            } else if resolvedAnchor.isHeld {
                 // Before `render()` and the settle clamp below: both read `loadedEdgeRange`, which must
                 // already carry the room this placement needs.
                 holdSlack = heldWindowSlack(newWindow)
@@ -3373,9 +3380,12 @@ public final class CoreVirtualListView: UIView {
                              pinsLoadedTop: Bool = false,
                              pinSlackBaseline: CGFloat? = nil,
                              holdsAnchor: Bool = false,
+                             yieldsHeldAnchorToNewestEdge: Bool = false, // MARK: NAGRAM
                              sourceWindow: Window?,
                              survivorMapNewToOld: [Int: Int]? = nil,
                              moveReuseNewToOld: [Int: Int]? = nil) -> Window {
+        var holdsAnchor = holdsAnchor // MARK: NAGRAM — a yielding hold can be let go below.
+        heldAnchorYieldedToNewestEdge = false
         let width = contentWidth
         let itemX = viewportInsets.left
         let view = viewForItem(at: index,
@@ -3492,6 +3502,17 @@ public final class CoreVirtualListView: UIView {
         // edge, moving everything by the slack. Zero on every scroll and full-replace pass, which reset
         // it before building. `heldWindowSlack` measures against its own edge without this addend, or
         // the slack would feed itself.
+        // MARK: NAGRAM — A hold that yields to the newest edge (the unread line) armed off that edge only
+        // because the rows under it measured taller at the landing than they settle (a sticker's first
+        // layout). Holding it now would leave the newest row floating above the input panel with the
+        // slack as empty space, until the next drag. Let it go instead: the window then aligns onto the
+        // newest edge exactly as an unheld one does, and the caller ends the hold.
+        if holdsAnchor, yieldsHeldAnchorToNewestEdge, window.startIndex == 0,
+           window.minY > viewportInsets.top + pinSlack + 0.5 {
+            holdsAnchor = false
+            holdSlack = (0, 0)
+            heldAnchorYieldedToNewestEdge = true
+        }
         topEdge = viewportInsets.top + pinSlack + holdSlack.min
         if pinsLoadedTop, window.startIndex == 0 {
             translate(&window, by: topEdge - window.minY)

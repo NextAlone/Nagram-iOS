@@ -237,6 +237,28 @@ final class ScrollHoldTests: XCTestCase {
         XCTAssertEqual(try y(fixture, ids[8]), 350, accuracy: 1e-6)
     }
 
+    // MARK: NAGRAM
+    /// The unread line over one message whose first layout was taller than it settles (a sticker): row 0
+    /// measures 300pt at the landing, so row 3's `.bottom` landing (minY 350) is off the newest edge and
+    /// arms. Row 0 then settles at 50pt. Held, row 3 would stay at 350 and row 0 float at 250…300 over a
+    /// 250pt gap above the input panel; the yielding hold lets go instead and the stack rests on the
+    /// newest edge, as it would have had row 0 measured 50pt at the landing.
+    func testAYieldingHoldLetsGoWhenTheRowsUnderItShrinkAwayFromTheNewestEdge() throws {
+        let (fixture, ids) = self.fixture(resizable: [0])
+        var items = fixture.listView.items
+        items[0] = ContentResizableItem(id: ids[0], contentHeight: 300)
+        fixture.listView.applyChanges(items: items, transition: .easeInOut(duration: 0))
+        hold(fixture, index: 3, edge: .bottomInset, yieldsToNewestEdge: true)
+        XCTAssertEqual(try y(fixture, ids[3]), 350, accuracy: 1e-6)
+        XCTAssertTrue(fixture.listView.isHoldingScrollTarget)
+        items[0] = ContentResizableItem(id: ids[0], contentHeight: 50)
+        fixture.listView.applyChanges(items: items, transition: .easeInOut(duration: 0))
+        XCTAssertEqual(try y(fixture, ids[0]), 0, accuracy: 1e-6, "on the newest edge")
+        XCTAssertEqual(try y(fixture, ids[3]), 150, accuracy: 1e-6)
+        XCTAssertFalse(fixture.listView.isHoldingScrollTarget)
+        XCTAssertEqual(try XCTUnwrap(fixture.declaredEdges.min), 0, accuracy: 1e-6, "no slack left")
+    }
+
     // MARK: - Insets and size
 
     /// The pinned-message bar: a bottom-inset change is never compensated today, so a row aligned to
