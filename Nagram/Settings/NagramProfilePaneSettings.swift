@@ -96,11 +96,7 @@ public extension NagramSettings {
         if let stored = defaults.dictionary(forKey: scope.settingsKey) as? [String: [String]] {
             return NagramProfilePaneSettings(order: stored["order"] ?? [], hidden: stored["hidden"] ?? [])
         }
-        // A type inherits the previous global preferences until the first edit of that type.
-        func legacyIds(_ key: String) -> [String] {
-            return (defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init)
-        }
-        return NagramProfilePaneSettings(order: legacyIds("nagram.profilePanes.order"), hidden: legacyIds("nagram.profilePanes.hidden"))
+        return NagramProfilePaneSettings()
     }
 
     func setProfilePaneHidden(_ hidden: Bool, for pane: NagramProfilePane, in scope: NagramProfilePaneScope, defaults: UserDefaults = NagramDemoMode.userDefaults) {

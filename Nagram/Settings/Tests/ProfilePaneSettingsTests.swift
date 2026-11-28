@@ -15,33 +15,29 @@ final class ProfilePaneSettingsTests: XCTestCase {
         self.defaults.removePersistentDomain(forName: self.suiteName)
     }
 
-    func testScopedEditInheritsLegacyOrderAndVisibilityWithoutChangingOtherTypes() {
+    func testScopedEditDoesNotChangeOtherTypes() {
         let panes: [NagramProfilePane] = [.media, .files, .links]
-        self.defaults.set("links,media,files", forKey: "nagram.profilePanes.order")
-        self.defaults.set("files", forKey: "nagram.profilePanes.hidden")
 
         for scope in NagramProfilePaneScope.allCases {
             let state = self.settings.profilePaneSettings(for: scope, defaults: self.defaults)
-            XCTAssertEqual(state.ordered(panes), [.links, .media, .files])
-            XCTAssertTrue(state.isHidden(.files))
+            XCTAssertEqual(state.ordered(panes), panes)
+            XCTAssertFalse(state.isHidden(.files))
         }
 
-        self.settings.setProfilePaneHidden(false, for: .files, in: .channel, defaults: self.defaults)
-        self.defaults.set("media,links,files", forKey: "nagram.profilePanes.order")
+        self.settings.setProfilePaneHidden(true, for: .files, in: .channel, defaults: self.defaults)
         self.settings.setProfilePaneOrder([.files, .links, .media], in: .bot, defaults: self.defaults)
 
         let channel = self.settings.profilePaneSettings(for: .channel, defaults: self.defaults)
-        XCTAssertEqual(channel.ordered(panes), [.links, .media, .files])
-        XCTAssertFalse(channel.isHidden(.files))
+        XCTAssertEqual(channel.ordered(panes), panes)
+        XCTAssertTrue(channel.isHidden(.files))
 
         let bot = self.settings.profilePaneSettings(for: .bot, defaults: self.defaults)
         XCTAssertEqual(bot.ordered(panes), [.files, .links, .media])
-        XCTAssertTrue(bot.isHidden(.files))
+        XCTAssertFalse(bot.isHidden(.files))
 
         let user = self.settings.profilePaneSettings(for: .user, defaults: self.defaults)
-        XCTAssertEqual(user.ordered(panes), [.media, .links, .files])
-        XCTAssertTrue(user.isHidden(.files))
-        XCTAssertEqual(self.defaults.string(forKey: "nagram.profilePanes.hidden"), "files")
+        XCTAssertEqual(user.ordered(panes), panes)
+        XCTAssertFalse(user.isHidden(.files))
     }
 
     func testMainPaneWarningReflectsTheFirstVisibleTabAfterServerChange() {
