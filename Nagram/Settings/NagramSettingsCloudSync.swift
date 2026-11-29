@@ -151,6 +151,8 @@ enum NagramSettingsSyncKeys {
     ]
 
     private static let syncedPrefixes: [String] = [
+        NagramPeerRemarkStore.keyPrefix,
+        NagramPeerRemarkStore.legacyKeyPrefix,
         "nagram.chatListStartupSpecificFolder.",
         "nagram.recentChatFolders.",
         "nagram.profilePanes.byType.",
@@ -284,13 +286,44 @@ final class NagramSettingsCloudSync {
         self.removeCloudValue(forKey: key)
     }
 
+    func syncPeerRemarks(account: Int64) {
+        guard Self.isEnabled() else { return }
+        self.start()
+        self.reconcilePeerRemarks(account: account)
+        _ = self.store.synchronize()
+    }
+
+    private func reconcilePeerRemarks(account: Int64) {
+        let key = NagramSettingsSyncKeys.cloudKey(for: NagramPeerRemarkStore.keyPrefix + String(account))
+        let legacyKey = NagramSettingsSyncKeys.cloudKey(for: NagramPeerRemarkStore.legacyKeyPrefix + String(account))
+        let legacy = self.store.object(forKey: legacyKey)
+        let isFirstUpgrade = legacy != nil && self.store.object(forKey: key) == nil
+        let changed = NagramPeerRemarkStore.shared.reconcile(account: account, legacy: legacy, read: {
+            self.store.object(forKey: key)
+        }, write: { value in
+            self.store.set(value, forKey: key)
+        })
+        // An older installation may publish again. Import those edits without
+        // repeatedly deleting its key or allowing it to overwrite the new snapshot.
+        if isFirstUpgrade && self.store.object(forKey: key) != nil {
+            self.store.removeObject(forKey: legacyKey)
+        }
+        if changed {
+            NagramPeerRemarkStore.notify(account: account)
+        }
+    }
+
     private func mergeInitialValues() {
         let cloudValues = self.store.dictionaryRepresentation
         for (cloudKey, value) in cloudValues {
             guard let localKey = NagramSettingsSyncKeys.localKey(fromCloudKey: cloudKey) else {
                 continue
             }
-            self.applyCloudValue(value, forKey: localKey)
+            if let account = NagramPeerRemarkStore.accountId(forKey: localKey) {
+                self.reconcilePeerRemarks(account: account)
+            } else {
+                self.applyCloudValue(value, forKey: localKey)
+            }
         }
 
         let localValues = UserDefaults.standard.dictionaryRepresentation()
@@ -300,7 +333,11 @@ final class NagramSettingsCloudSync {
             }
             let cloudKey = NagramSettingsSyncKeys.cloudKey(for: localKey)
             if self.store.object(forKey: cloudKey) == nil {
-                self.store.set(self.cloudCompatibleValue(value), forKey: cloudKey)
+                if let account = NagramPeerRemarkStore.accountId(forKey: localKey) {
+                    self.reconcilePeerRemarks(account: account)
+                } else {
+                    self.store.set(self.cloudCompatibleValue(value), forKey: cloudKey)
+                }
             }
         }
         _ = self.store.synchronize()
@@ -320,7 +357,9 @@ final class NagramSettingsCloudSync {
             guard let localKey = NagramSettingsSyncKeys.localKey(fromCloudKey: cloudKey) else {
                 continue
             }
-            if let value = self.store.object(forKey: cloudKey) {
+            if let account = NagramPeerRemarkStore.accountId(forKey: localKey) {
+                self.reconcilePeerRemarks(account: account)
+            } else if let value = self.store.object(forKey: cloudKey) {
                 self.applyCloudValue(value, forKey: localKey)
             } else {
                 self.applyCloudRemoval(forKey: localKey)

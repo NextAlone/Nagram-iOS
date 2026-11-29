@@ -5,6 +5,7 @@ import TelegramPresentationData
 import MergeLists
 import AccountContext
 import NagramSettings
+import NagramSettingsSignal // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
 
 enum ChatListNodeEntryId: Hashable {
@@ -103,6 +104,7 @@ enum ChatListNodeEntry: Comparable, Identifiable {
         var messages: [EngineMessage]
         var readState: EnginePeerReadCounters?
         var nagramIgnoreUnreadBadge: Bool // MARK: NAGRAM
+        var nagramPeerRemark: String? // MARK: NAGRAM
         var nagramSuppressActivateInput: Bool // MARK: NAGRAM
         var isRemovedFromTotalUnreadCount: Bool
         var draftState: ChatListItemContent.DraftState?
@@ -135,6 +137,7 @@ enum ChatListNodeEntry: Comparable, Identifiable {
             messages: [EngineMessage],
             readState: EnginePeerReadCounters?,
             nagramIgnoreUnreadBadge: Bool = false, // MARK: NAGRAM
+            nagramPeerRemark: String? = nil, // MARK: NAGRAM
             nagramSuppressActivateInput: Bool = false, // MARK: NAGRAM
             isRemovedFromTotalUnreadCount: Bool,
             draftState: ChatListItemContent.DraftState?,
@@ -166,6 +169,7 @@ enum ChatListNodeEntry: Comparable, Identifiable {
             self.messages = messages
             self.readState = readState
             self.nagramIgnoreUnreadBadge = nagramIgnoreUnreadBadge // MARK: NAGRAM
+            self.nagramPeerRemark = nagramPeerRemark // MARK: NAGRAM
             self.nagramSuppressActivateInput = nagramSuppressActivateInput // MARK: NAGRAM
             self.isRemovedFromTotalUnreadCount = isRemovedFromTotalUnreadCount
             self.draftState = draftState
@@ -210,6 +214,9 @@ enum ChatListNodeEntry: Comparable, Identifiable {
                 return false
             }
             if lhs.nagramIgnoreUnreadBadge != rhs.nagramIgnoreUnreadBadge { // MARK: NAGRAM
+                return false
+            }
+            if lhs.nagramPeerRemark != rhs.nagramPeerRemark { // MARK: NAGRAM
                 return false
             }
             if lhs.nagramSuppressActivateInput != rhs.nagramSuppressActivateInput { // MARK: NAGRAM
@@ -713,7 +720,7 @@ private func nagramShouldIgnoreRegexFilteredUnreadBadge(messages: [EngineMessage
     return hiddenUnreadCount > 0 && hiddenUnreadCount >= readState.count
 }
 
-func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, savedMessagesPeer: EnginePeer?, foundPeers: [(EnginePeer, EnginePeer?)], hideArchivedFolderByDefault: Bool, displayArchiveIntro: Bool, archiveGroupItem: EngineChatList.GroupItem?, mode: ChatListNodeMode, chatListLocation: ChatListControllerLocation, contacts: [ChatListContactPeer], accountPeerId: EnginePeer.Id, isMainTab: Bool, showArchiveInFolders: Bool) -> (entries: [ChatListNodeEntry], loading: Bool) {
+func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, savedMessagesPeer: EnginePeer?, foundPeers: [(EnginePeer, EnginePeer?)], hideArchivedFolderByDefault: Bool, displayArchiveIntro: Bool, archiveGroupItem: EngineChatList.GroupItem?, mode: ChatListNodeMode, chatListLocation: ChatListControllerLocation, contacts: [ChatListContactPeer], accountPeerId: EnginePeer.Id, isMainTab: Bool, showArchiveInFolders: Bool, peerRemarks: [Int64: String]) -> (entries: [ChatListNodeEntry], loading: Bool) { // MARK: NAGRAM
     var groupItems = view.groupItems
     let hasArchiveGroup = { () -> Bool in
         return groupItems.contains(where: { $0.id == .archive })
@@ -885,6 +892,7 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
             messages: updatedMessages,
             readState: updatedCombinedReadState,
             nagramIgnoreUnreadBadge: nagramIgnoreUnreadBadge,
+            nagramPeerRemark: threadInfo == nil ? entry.renderedPeer.peer?.nagramPeerRemark(in: peerRemarks) : nil, // MARK: NAGRAM
             nagramSuppressActivateInput: nagramSuppressActivateInput,
             isRemovedFromTotalUnreadCount: entry.isMuted,
             draftState: draftState,
@@ -939,16 +947,19 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
                         peers[chatPeer.id] = chatPeer
                     }
                     
+                    // MARK: NAGRAM — Selecting a peer from search adds it above the other forwarding destinations.
+                    let renderedPeer = EngineRenderedPeer(peerId: peer.0.id, peers: peers, associatedMedia: [:])
                     let messageIndex = EngineMessage.Index(id: EngineMessage.Id(peerId: peer.0.id, namespace: 0, id: 0), timestamp: 1)
                     result.append(.PeerEntry(ChatListNodeEntry.PeerEntryData(
                         index: .chatList(EngineChatList.Item.Index.ChatList(pinningIndex: foundPinningIndex, messageIndex: messageIndex)),
                         presentationData: state.presentationData,
                         messages: [],
                         readState: nil,
+                        nagramPeerRemark: renderedPeer.peer?.nagramPeerRemark(in: peerRemarks),
                         isRemovedFromTotalUnreadCount: false,
                         draftState: nil,
                         mediaDraftContentType: nil,
-                        peer: EngineRenderedPeer(peerId: peer.0.id, peers: peers, associatedMedia: [:]),
+                        peer: renderedPeer,
                         threadInfo: nil,
                         presence: nil,
                         hasUnseenMentions: false,
@@ -1041,6 +1052,7 @@ func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNodeState, 
                         messages: nagramFilteredMessages,
                         readState: item.item.readCounters,
                         nagramIgnoreUnreadBadge: nagramIgnoreUnreadBadge,
+                        nagramPeerRemark: item.item.renderedPeer.peer?.nagramPeerRemark(in: peerRemarks), // MARK: NAGRAM
                         nagramSuppressActivateInput: !item.item.messages.isEmpty && nagramFilteredMessages.isEmpty, // MARK: NAGRAM
                         isRemovedFromTotalUnreadCount: item.item.isMuted,
                         draftState: draftState,
@@ -1170,6 +1182,7 @@ func chatListSideListAllThreadsEntry(entries: [ChatListNodeEntry], parentPeer: E
         return nil
     }
     data.index = .chatList(EngineChatList.Item.Index.ChatList.absoluteUpperBound.predecessor)
+    data.nagramPeerRemark = nil // MARK: NAGRAM — “All Messages” has its own title.
     data.peer = parentPeer
     data.avatarPeer = nil
     data.readState = nil

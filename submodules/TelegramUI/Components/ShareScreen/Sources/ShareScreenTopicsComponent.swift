@@ -93,7 +93,8 @@ final class ShareScreenTopicsComponent: Component {
                 }
                 button.frame = CGRect(x: 10.0 + CGFloat(index % columns) * width, y: 84.0 + CGFloat(index / columns) * 100.0, width: width, height: 100.0)
                 button.action = { [weak model] in model?.selectTopic(topic) }
-                button.accessibilityLabel = topic.title
+                let title = topic.data?.info.title ?? model.compactDisplayTitle(topic.peer) // MARK: NAGRAM
+                button.accessibilityLabel = title
                 if let data = topic.data {
                     let content: EmojiStatusComponent.Content
                     if let fileId = data.info.icon {
@@ -110,7 +111,8 @@ final class ShareScreenTopicsComponent: Component {
                     let titleSize = button.title.update(
                         transition: .immediate,
                         component: AnyComponent(MultilineTextComponent(
-                            text: .plain(NSAttributedString(string: topic.title, font: Font.regular(11.0), textColor: environment.theme.list.itemPrimaryTextColor)),
+                            // MARK: NAGRAM
+                            text: .plain(NSAttributedString(string: title, font: Font.regular(11.0), textColor: environment.theme.list.itemPrimaryTextColor)),
                             horizontalAlignment: .center,
                             truncationType: .end,
                             maximumNumberOfLines: 2
@@ -128,7 +130,8 @@ final class ShareScreenTopicsComponent: Component {
                     }
                 } else {
                     button.title.view?.isHidden = true
-                    let _ = button.icon.update(transition: ComponentTransition.immediate.withUserData(PeerListItemComponent.TransitionHint(synchronousLoad: synchronousLoad && isNew)), component: AnyComponent(ShareScreenPeerComponent(context: model.context, theme: environment.theme, peer: topic.peer, title: topic.title, isStory: false, selected: false, online: false, action: {})), environment: {}, containerSize: button.bounds.size)
+                    // MARK: NAGRAM
+                    let _ = button.icon.update(transition: ComponentTransition.immediate.withUserData(PeerListItemComponent.TransitionHint(synchronousLoad: synchronousLoad && isNew)), component: AnyComponent(ShareScreenPeerComponent(context: model.context, theme: environment.theme, peer: topic.peer, title: title, isStory: false, selected: false, online: false, action: {})), environment: {}, containerSize: button.bounds.size)
                     if let view = button.icon.view {
                         if view.superview == nil { button.addSubview(view) }
                         view.frame = button.bounds

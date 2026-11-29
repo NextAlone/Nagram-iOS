@@ -43,6 +43,7 @@ import TextFormat
 import NagramFlippedList
 import NagramSearchLink
 import NagramSettings
+import NagramSettingsSignal
 import NagramStrings
 
 // MARK: NAGRAM
@@ -146,6 +147,7 @@ private enum ChatListRecentEntry: Comparable, Identifiable {
 
     func item(
         context: AccountContext,
+        peerRemarks: [Int64: String], // MARK: NAGRAM
         presentationData: ChatListPresentationData,
         filter: ChatListNodePeersFilter,
         key: ChatListSearchPaneKey,
@@ -350,6 +352,7 @@ private enum ChatListRecentEntry: Comparable, Identifiable {
                     context: context,
                     peerMode: peerMode,
                     peer: .peer(peer: primaryPeer, chatPeer: chatPeer),
+                    nagramPeerRemark: primaryPeer.nagramPeerRemark(in: peerRemarks), // MARK: NAGRAM
                     status: status,
                     badge: badge,
                     requiresPremiumForMessaging: requiresPremiumForMessaging,
@@ -742,6 +745,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
 
     public func item(
         context: AccountContext,
+        peerRemarks: [Int64: String] = [:], // MARK: NAGRAM
         presentationData: PresentationData,
         enableHeaders: Bool,
         filter: ChatListNodePeersFilter,
@@ -875,7 +879,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                     header = ChatListSearchItemHeader(type: headerType, theme: theme, strings: strings, actionTitle: nil, action: nil)
                 }
 
-                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: false), peer: .peer(peer: primaryPeer, chatPeer: chatPeer), status: .none, badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), buttonAction: buttonAction, index: nil, header: header, action: { contactPeer in
+                // MARK: NAGRAM
+                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: false), peer: .peer(peer: primaryPeer, chatPeer: chatPeer), nagramPeerRemark: primaryPeer.nagramPeerRemark(in: peerRemarks), status: .none, badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), buttonAction: buttonAction, index: nil, header: header, action: { contactPeer in
                     if case let .peer(maybePeer, maybeChatPeer) = contactPeer, let peer = maybePeer, let chatPeer = maybeChatPeer {
                         interaction.peerSelected(chatPeer, peer, nil, nil, false)
                     } else {
@@ -928,7 +933,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                     toggleExpandGlobalResults()
                 })
 
-                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: false), peer: .peer(peer: peer.peer, chatPeer: peer.peer), status: .addressName(suffixString), badge: nil, requiresPremiumForMessaging: false, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), index: nil, header: header, searchQuery: nil, isAd: true, action: { _ in
+                // MARK: NAGRAM
+                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: false), peer: .peer(peer: peer.peer, chatPeer: peer.peer), nagramPeerRemark: peer.peer.nagramPeerRemark(in: peerRemarks), status: .addressName(suffixString), badge: nil, requiresPremiumForMessaging: false, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), index: nil, header: header, searchQuery: nil, isAd: true, action: { _ in
                     interaction.peerSelected(peer.peer, nil, nil, nil, false)
                     context.engine.messages.markAdAction(opaqueId: peer.opaqueId, media: false, fullscreen: false)
                 }, disabledAction: { _ in
@@ -1049,7 +1055,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                     )
                 }
 
-                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: isSavedMessages), aliasHandling: isSelf ? .standard : .treatSelfAsSaved, peer: .peer(peer: primaryPeer, chatPeer: chatPeer), status: status, badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), buttonAction: buttonAction, index: nil, header: header, isSideListStyle: filter.contains(.onlyLocationResults), action: { contactPeer in
+                // MARK: NAGRAM
+                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: isSavedMessages), aliasHandling: isSelf ? .standard : .treatSelfAsSaved, peer: .peer(peer: primaryPeer, chatPeer: chatPeer), nagramPeerRemark: primaryPeer.nagramPeerRemark(in: peerRemarks), status: status, badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), buttonAction: buttonAction, index: nil, header: header, isSideListStyle: filter.contains(.onlyLocationResults), action: { contactPeer in
                     if case let .peer(maybePeer, maybeChatPeer) = contactPeer, let peer = maybePeer, let chatPeer = maybeChatPeer {
                         interaction.peerSelected(chatPeer, peer, nil, nil, false)
                     } else {
@@ -1139,7 +1146,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                     isSavedMessages = true
                 }
 
-                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: isSavedMessages), peer: .peer(peer: peer.peer, chatPeer: peer.peer), status: .addressName(suffixString), badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), index: nil, header: header, searchQuery: query, isAd: false, action: { _ in
+                // MARK: NAGRAM
+                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: isSavedMessages), peer: .peer(peer: peer.peer, chatPeer: peer.peer), nagramPeerRemark: peer.peer.nagramPeerRemark(in: peerRemarks), status: .addressName(suffixString), badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), index: nil, header: header, searchQuery: query, isAd: false, action: { _ in
                     interaction.peerSelected(peer.peer, nil, nil, nil, false)
                 }, disabledAction: { _ in
                     interaction.disabledPeerSelected(peer.peer, nil, requiresPremiumForMessaging ? .premiumRequired : .generic)
@@ -1159,6 +1167,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                 }, adButtonAction: { _ in
                 })
             case let .message(message, peer, readState, threadInfo, presentationData, _, selected, displayCustomHeader, orderingKey, _, section, allPaused, storyStats, requiresPremiumForMessaging, searchScope):
+                // MARK: NAGRAM
+                let peerRemark = peer.peer?.nagramPeerRemark(in: peerRemarks)
                 let header: ChatListSearchItemHeader
                 switch orderingKey {
                 case .downloading:
@@ -1191,7 +1201,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                             headerType = .text(presentationData.strings.ChatList_HeaderPublicPosts, 0)
                         } else {
                             if case let .forum(peerId) = location, let peer = peer.peer, peer.id == peerId {
-                                headerType = .messages(location: peer.compactDisplayTitle)
+                                headerType = .messages(location: peerRemark ?? peer.compactDisplayTitle) // MARK: NAGRAM
                             }
                             if communityId == nil, !filter.contains(.onlyLocationResults), case .generic = section {
                                 let filterTitle: String
@@ -1283,7 +1293,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
                         requiresPremiumForMessaging: requiresPremiumForMessaging,
                         displayAsTopicList: false,
                         tags: []
-                    )), editing: false, hasActiveRevealControls: false, selected: false, header: tagMask == nil ? header : nil, enabledContextActions: nil, hiddenOffset: false, interaction: interaction, hideCommunityAvatarBadge: communityId != nil)
+                    )), editing: false, hasActiveRevealControls: false, selected: false, header: tagMask == nil ? header : nil, enabledContextActions: nil, hiddenOffset: false, interaction: interaction, hideCommunityAvatarBadge: communityId != nil, nagramPeerRemark: peerRemark) // MARK: NAGRAM
                 }
             case let .messagePlaceholder(_, presentationData, searchScope):
                 var actionTitle: String?
@@ -1395,6 +1405,7 @@ private func chatListSearchContainerPreparedRecentTransition(
     from fromEntries: [ChatListRecentEntry],
     to toEntries: [ChatListRecentEntry],
     forceUpdateAll: Bool,
+    peerRemarks: [Int64: String], // MARK: NAGRAM
     context: AccountContext,
     presentationData: ChatListPresentationData,
     filter: ChatListNodePeersFilter,
@@ -1415,8 +1426,8 @@ private func chatListSearchContainerPreparedRecentTransition(
     let (deleteIndices, indicesAndItems, updateIndices) = mergeListsStableWithUpdates(leftList: fromEntries, rightList: toEntries, allUpdated: forceUpdateAll)
 
     let deletions = deleteIndices.map { ListViewDeleteItem(index: $0, directionHint: nil) }
-    let insertions = indicesAndItems.map { ListViewInsertItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, presentationData: presentationData, filter: filter, key: key, peerSelected: peerSelected, disabledPeerSelected: disabledPeerSelected, peerContextAction: peerContextAction, clearRecentlySearchedPeers: clearRecentlySearchedPeers, deletePeer: deletePeer, animationCache: animationCache, animationRenderer: animationRenderer, openStories: openStories, isChannelsTabExpanded: isChannelsTabExpanded, toggleChannelsTabExpanded: toggleChannelsTabExpanded, openTopAppsInfo: openTopAppsInfo), directionHint: nil) }
-    let updates = updateIndices.map { ListViewUpdateItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, presentationData: presentationData, filter: filter, key: key, peerSelected: peerSelected, disabledPeerSelected: disabledPeerSelected, peerContextAction: peerContextAction, clearRecentlySearchedPeers: clearRecentlySearchedPeers, deletePeer: deletePeer, animationCache: animationCache, animationRenderer: animationRenderer, openStories: openStories, isChannelsTabExpanded: isChannelsTabExpanded, toggleChannelsTabExpanded: toggleChannelsTabExpanded, openTopAppsInfo: openTopAppsInfo), directionHint: nil) }
+    let insertions = indicesAndItems.map { ListViewInsertItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, peerRemarks: peerRemarks, presentationData: presentationData, filter: filter, key: key, peerSelected: peerSelected, disabledPeerSelected: disabledPeerSelected, peerContextAction: peerContextAction, clearRecentlySearchedPeers: clearRecentlySearchedPeers, deletePeer: deletePeer, animationCache: animationCache, animationRenderer: animationRenderer, openStories: openStories, isChannelsTabExpanded: isChannelsTabExpanded, toggleChannelsTabExpanded: toggleChannelsTabExpanded, openTopAppsInfo: openTopAppsInfo), directionHint: nil) }
+    let updates = updateIndices.map { ListViewUpdateItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, peerRemarks: peerRemarks, presentationData: presentationData, filter: filter, key: key, peerSelected: peerSelected, disabledPeerSelected: disabledPeerSelected, peerContextAction: peerContextAction, clearRecentlySearchedPeers: clearRecentlySearchedPeers, deletePeer: deletePeer, animationCache: animationCache, animationRenderer: animationRenderer, openStories: openStories, isChannelsTabExpanded: isChannelsTabExpanded, toggleChannelsTabExpanded: toggleChannelsTabExpanded, openTopAppsInfo: openTopAppsInfo), directionHint: nil) }
 
     return ChatListSearchContainerRecentTransition(deletions: deletions, insertions: insertions, updates: updates, isEmpty: isEmpty)
 }
@@ -1424,6 +1435,8 @@ private func chatListSearchContainerPreparedRecentTransition(
 public func chatListSearchContainerPreparedTransition(
     from fromEntries: [ChatListSearchEntry],
     to toEntries: [ChatListSearchEntry],
+    peerRemarks: [Int64: String] = [:], // MARK: NAGRAM
+    forceUpdateAll: Bool = false,
     displayingResults: Bool,
     isEmpty: Bool,
     isLoading: Bool,
@@ -1455,11 +1468,11 @@ public func chatListSearchContainerPreparedTransition(
     openMessagesFilter: @escaping (ASDisplayNode) -> Void,
     switchMessagesFilter: @escaping (TelegramSearchPeersScope) -> Void
 ) -> ChatListSearchContainerTransition {
-    let (deleteIndices, indicesAndItems, updateIndices) = mergeListsStableWithUpdates(leftList: fromEntries, rightList: toEntries)
+    let (deleteIndices, indicesAndItems, updateIndices) = mergeListsStableWithUpdates(leftList: fromEntries, rightList: toEntries, allUpdated: forceUpdateAll)
 
     let deletions = deleteIndices.map { ListViewDeleteItem(index: $0, directionHint: nil) }
-    let insertions = indicesAndItems.map { ListViewInsertItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, presentationData: presentationData, enableHeaders: enableHeaders, filter: filter, requestPeerType: requestPeerType, location: location, communityId: communityId, key: key, tagMask: tagMask, interaction: interaction, listInteraction: listInteraction, peerContextAction: peerContextAction, toggleExpandLocalResults: toggleExpandLocalResults, toggleExpandGlobalResults: toggleExpandGlobalResults, searchPeer: searchPeer, searchQuery: searchQuery, searchOptions: searchOptions, messageContextAction: messageContextAction, openClearRecentlyDownloaded: openClearRecentlyDownloaded, toggleAllPaused: toggleAllPaused, openStories: openStories, openPublicPosts: openPublicPosts, openMessagesFilter: openMessagesFilter, switchMessagesFilter: switchMessagesFilter), directionHint: nil) }
-    let updates = updateIndices.map { ListViewUpdateItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, presentationData: presentationData, enableHeaders: enableHeaders, filter: filter, requestPeerType: requestPeerType, location: location, communityId: communityId, key: key, tagMask: tagMask, interaction: interaction, listInteraction: listInteraction, peerContextAction: peerContextAction, toggleExpandLocalResults: toggleExpandLocalResults, toggleExpandGlobalResults: toggleExpandGlobalResults, searchPeer: searchPeer, searchQuery: searchQuery, searchOptions: searchOptions, messageContextAction: messageContextAction, openClearRecentlyDownloaded: openClearRecentlyDownloaded, toggleAllPaused: toggleAllPaused, openStories: openStories, openPublicPosts: openPublicPosts, openMessagesFilter: openMessagesFilter, switchMessagesFilter: switchMessagesFilter), directionHint: nil) }
+    let insertions = indicesAndItems.map { ListViewInsertItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, peerRemarks: peerRemarks, presentationData: presentationData, enableHeaders: enableHeaders, filter: filter, requestPeerType: requestPeerType, location: location, communityId: communityId, key: key, tagMask: tagMask, interaction: interaction, listInteraction: listInteraction, peerContextAction: peerContextAction, toggleExpandLocalResults: toggleExpandLocalResults, toggleExpandGlobalResults: toggleExpandGlobalResults, searchPeer: searchPeer, searchQuery: searchQuery, searchOptions: searchOptions, messageContextAction: messageContextAction, openClearRecentlyDownloaded: openClearRecentlyDownloaded, toggleAllPaused: toggleAllPaused, openStories: openStories, openPublicPosts: openPublicPosts, openMessagesFilter: openMessagesFilter, switchMessagesFilter: switchMessagesFilter), directionHint: nil) }
+    let updates = updateIndices.map { ListViewUpdateItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(context: context, peerRemarks: peerRemarks, presentationData: presentationData, enableHeaders: enableHeaders, filter: filter, requestPeerType: requestPeerType, location: location, communityId: communityId, key: key, tagMask: tagMask, interaction: interaction, listInteraction: listInteraction, peerContextAction: peerContextAction, toggleExpandLocalResults: toggleExpandLocalResults, toggleExpandGlobalResults: toggleExpandGlobalResults, searchPeer: searchPeer, searchQuery: searchQuery, searchOptions: searchOptions, messageContextAction: messageContextAction, openClearRecentlyDownloaded: openClearRecentlyDownloaded, toggleAllPaused: toggleAllPaused, openStories: openStories, openPublicPosts: openPublicPosts, openMessagesFilter: openMessagesFilter, switchMessagesFilter: switchMessagesFilter), directionHint: nil) }
 
     return ChatListSearchContainerTransition(deletions: deletions, insertions: insertions, updates: updates, displayingResults: displayingResults, isEmpty: isEmpty, isLoading: isLoading, query: searchQuery, approvedGlobalPostQueryState: approvedGlobalPostQueryState, globalSearchStateValue: globalSearchStateValue, animated: animated)
 }
@@ -2317,14 +2330,16 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             } else if peersFilter.contains(.onlyLocationResults) {
                 foundLocalPeers = .single(([], [:], Set()))
             } else if let query = query, (key == .chats || key == .topics) {
-                if query.hasPrefix("#") {
-                    foundLocalPeers = .single(([], [:], Set()))
-                } else if let communityId {
-                    let queryTokens = stringIndexTokens(query.lowercased(), transliteration: .combined)
-                    foundLocalPeers = context.engine.data.subscribe(
-                        TelegramEngine.EngineData.Item.Peer.CachedData(id: communityId)
+                // MARK: NAGRAM — Hashtags retain their normal search, but can also be part of a personal remark.
+                let nameQuery = query.hasPrefix("#") ? "" : query.lowercased()
+                let matchingRemarkIds = nagramMatchingPeerRemarkIdsSignal(accountPeerId: context.account.peerId.toInt64(), query: query)
+                if let communityId {
+                    let queryTokens = stringIndexTokens(nameQuery, transliteration: .combined)
+                    foundLocalPeers = combineLatest(
+                        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: communityId)),
+                        matchingRemarkIds
                     )
-                    |> mapToSignal { cachedData -> Signal<(peers: [EngineRenderedPeer], unread: [EnginePeer.Id: (Int32, Bool)], recentlySearchedPeerIds: Set<EnginePeer.Id>), NoError> in
+                    |> mapToSignal { cachedData, remarkIds -> Signal<(peers: [EngineRenderedPeer], unread: [EnginePeer.Id: (Int32, Bool)], recentlySearchedPeerIds: Set<EnginePeer.Id>), NoError> in
                         guard let communityData = cachedData as? CachedCommunityData else {
                             return .single((peers: [], unread: [:], recentlySearchedPeerIds: Set()))
                         }
@@ -2359,7 +2374,8 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                                 guard let maybePeer = peers[id], let peer = maybePeer else {
                                     continue
                                 }
-                                if !peer.indexName.matchesByTokens(queryTokens) {
+                                // MARK: NAGRAM
+                                if !remarkIds.contains(id.toInt64()) && !peer.indexName.matchesByTokens(queryTokens) {
                                     continue
                                 }
                                 if peersFilter.contains(.onlyWriteable) && peersFilter.contains(.excludeDisabled) && !canSendMessagesToPeer(peer) {
@@ -2444,17 +2460,19 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                         }
                     }
 
-                    let updatedLocalPeers = predicate |> mapToSignal { predicate in
-                        return context.engine.contacts.searchLocalPeers(query: query.lowercased(), predicate: predicate)
+                    // MARK: NAGRAM
+                    let updatedLocalPeers = combineLatest(predicate, matchingRemarkIds) |> mapToSignal { predicate, remarkIds in
+                        return context.engine.contacts.searchLocalPeers(query: nameQuery, predicate: predicate, matchingRemarkIds: remarkIds)
+                        |> map { ($0, remarkIds) }
                     }
-                    |> mapToSignal { peers -> Signal<[EngineRenderedPeer], NoError> in
+                    |> mapToSignal { peers, remarkIds -> Signal<([EngineRenderedPeer], Set<Int64>), NoError> in
                         return context.engine.data.subscribe(
                             EngineDataMap(peers.map { peer in
                                 return TelegramEngine.EngineData.Item.Messages.ChatListIndex(id: peer.peerId)
                             })
                         )
-                        |> map { chatListIndices -> [EngineRenderedPeer] in
-                            return peers.filter { peer in
+                        |> map { chatListIndices -> ([EngineRenderedPeer], Set<Int64>) in
+                            let included = peers.filter { peer in
                                 if peer.peerId.namespace == Namespaces.Peer.CloudUser || peer.peerId.namespace == Namespaces.Peer.SecretChat {
                                     return true
                                 }
@@ -2463,6 +2481,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                                 }
                                 return false
                             }
+                            return (included, remarkIds)
                         }
                     }
 
@@ -2470,12 +2489,14 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                         updatedLocalPeers,
                         fixedOrRemovedRecentlySearchedPeers
                     )
-                    |> mapToSignal { local, allRecentlySearched -> Signal<([EnginePeer.Id: Optional<EnginePeer.NotificationSettings>], [EnginePeer.Id: TelegramEngine.EngineData.Item.Messages.PeerUnreadState.Result], [EngineRenderedPeer], Set<EnginePeer.Id>, EngineGlobalNotificationSettings), NoError> in
+                    // MARK: NAGRAM
+                    |> mapToSignal { localMatches, allRecentlySearched -> Signal<([EnginePeer.Id: Optional<EnginePeer.NotificationSettings>], [EnginePeer.Id: TelegramEngine.EngineData.Item.Messages.PeerUnreadState.Result], [EngineRenderedPeer], Set<EnginePeer.Id>, EngineGlobalNotificationSettings), NoError> in
+                        let (local, remarkIds) = localMatches
                         let recentlySearched = allRecentlySearched.filter { peer in
                             guard let peer = peer.peer.peer else {
                                 return false
                             }
-                            return peer.indexName.matchesByTokens(query)
+                            return peer.indexName.matchesByTokens(nameQuery) || (options?.folder == nil && remarkIds.contains(peer.id.toInt64()))
                         }
 
                         var peerIds = Set<EnginePeer.Id>()
@@ -2544,11 +2565,18 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     }
                 }
             } else if let query = query, key == .channels {
+                // MARK: NAGRAM
+                let localChannels = nagramMatchingPeerRemarkIdsSignal(accountPeerId: context.account.peerId.toInt64(), query: query)
+                |> mapToSignal { remarkIds in
+                    return context.engine.contacts.searchLocalPeers(query: query.lowercased(), scope: .channels, matchingRemarkIds: remarkIds)
+                    |> map { ($0, remarkIds) }
+                }
                 foundLocalPeers = combineLatest(
-                    context.engine.contacts.searchLocalPeers(query: query.lowercased(), scope: .channels),
+                    localChannels,
                     context.engine.peers.recommendedChannelPeerIds(peerId: nil)
                 )
-                |> mapToSignal { local, recommended -> Signal<(peers: [EngineRenderedPeer], unread: [EnginePeer.Id: (Int32, Bool)], recentlySearchedPeerIds: Set<EnginePeer.Id>), NoError> in
+                |> mapToSignal { localMatches, recommended -> Signal<(peers: [EngineRenderedPeer], unread: [EnginePeer.Id: (Int32, Bool)], recentlySearchedPeerIds: Set<EnginePeer.Id>), NoError> in
+                    let (local, remarkIds) = localMatches
                     var peerIds: [EnginePeer.Id] = []
 
                     for peer in local {
@@ -2600,7 +2628,8 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                                     continue
                                 }
 
-                                if peer.indexName.matchesByTokens(queryTokens) {
+                                // MARK: NAGRAM
+                                if remarkIds.contains(id.toInt64()) || peer.indexName.matchesByTokens(queryTokens) {
                                     if !matchingIds.contains(id) {
                                         matchingIds.append(id)
                                     }
@@ -3939,7 +3968,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
         })
 
 
-        self.searchDisposable.set((foundItems |> mapToSignal { items -> Signal<([ChatListSearchEntry], Bool, String?)?, NoError> in
+        let itemsWithStoryStats = foundItems |> mapToSignal { items -> Signal<([ChatListSearchEntry], Bool, String?)?, NoError> in
             guard let (items, isSearching, query) = items else {
                 return .single(nil)
             }
@@ -4009,8 +4038,14 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 return (mappedItems, isSearching, query)
             }
         }
-        |> deliverOnMainQueue).startStrict(next: { [weak self] foundItems in
+        // MARK: NAGRAM — A rename can leave the set of matching peer IDs unchanged.
+        let peerRemarksSignal = nagramPeerRemarksSignal(accountPeerId: context.account.peerId.toInt64())
+        var previousSearchRemarks: [Int64: String] = [:]
+        self.searchDisposable.set((combineLatest(itemsWithStoryStats, peerRemarksSignal)
+        |> deliverOnMainQueue).startStrict(next: { [weak self] foundItems, peerRemarks in
             if let strongSelf = self {
+                let remarksChanged = previousSearchRemarks != peerRemarks
+                previousSearchRemarks = peerRemarks
                 let previousSelectedMessageIds = previousSelectedMessages.swap(strongSelf.selectedMessages)
                 let previousExpandGlobalSearch = previousExpandGlobalSearch.swap(strongSelf.searchStateValue.expandGlobalSearch)
                 let previousAdsHidden = previousAdsHidden.swap(strongSelf.adsHidden)
@@ -4058,7 +4093,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
 
                 let animated = selectionChanged || expandGlobalSearchChanged || adsHiddenChanged
                 let firstTime = previousEntries == nil || previousQuery != currentQuery
-                var transition = chatListSearchContainerPreparedTransition(from: previousEntries ?? [], to: newEntries, displayingResults: entriesAndFlags != nil, isEmpty: !isSearching && (entriesAndFlags?.isEmpty ?? false), isLoading: isSearching, animated: animated, context: context, presentationData: strongSelf.presentationData, enableHeaders: true, filter: peersFilter, requestPeerType: requestPeerType, location: location, communityId: strongSelf.communityId, key: strongSelf.key, tagMask: tagMask, interaction: chatListInteraction, listInteraction: listInteraction, peerContextAction: { message, node, rect, gesture, location in
+                var transition = chatListSearchContainerPreparedTransition(from: previousEntries ?? [], to: newEntries, peerRemarks: peerRemarks, forceUpdateAll: remarksChanged, displayingResults: entriesAndFlags != nil, isEmpty: !isSearching && (entriesAndFlags?.isEmpty ?? false), isLoading: isSearching, animated: animated, context: context, presentationData: strongSelf.presentationData, enableHeaders: true, filter: peersFilter, requestPeerType: requestPeerType, location: location, communityId: strongSelf.communityId, key: strongSelf.key, tagMask: tagMask, interaction: chatListInteraction, listInteraction: listInteraction, peerContextAction: { message, node, rect, gesture, location in
                     interaction.peerContextAction?(message, node, rect, gesture, location)
                 }, toggleExpandLocalResults: {
                     guard let strongSelf = self else {
@@ -4642,16 +4677,20 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             self.updatedRecentPeersDisposable.set(context.engine.peers.managedUpdatedRecentPeers().startStrict())
         }
 
+        // MARK: NAGRAM
+        var previousRecentRemarks: [Int64: String] = [:]
         self.recentDisposable.set((combineLatest(queue: .mainQueue(),
             presentationDataPromise.get(),
-            recentItems
+            recentItems,
+            peerRemarksSignal
         )
-        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, recentItems in
+        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, recentItems, peerRemarks in
             if let strongSelf = self {
                 let previousRecentItems = previousRecentItemsValue.swap(recentItems)
 
                 var firstTime = previousRecentItems == nil
-                var forceUpdateAll = false
+                var forceUpdateAll = previousRecentRemarks != peerRemarks // MARK: NAGRAM
+                previousRecentRemarks = peerRemarks
                 if let previousRecentItems {
                     if previousRecentItems.entries.count < recentItems.entries.count {
                         firstTime = true
@@ -4665,7 +4704,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     }
                 }
 
-                let transition = chatListSearchContainerPreparedRecentTransition(from: previousRecentItems?.entries ?? [], to: recentItems.entries, forceUpdateAll: forceUpdateAll, context: context, presentationData: presentationData, filter: peersFilter, key: key, peerSelected: { peer, threadId, isRecommended, action in
+                let transition = chatListSearchContainerPreparedRecentTransition(from: previousRecentItems?.entries ?? [], to: recentItems.entries, forceUpdateAll: forceUpdateAll, peerRemarks: peerRemarks, context: context, presentationData: presentationData, filter: peersFilter, key: key, peerSelected: { peer, threadId, isRecommended, action in
                     guard let self else {
                         return
                     }

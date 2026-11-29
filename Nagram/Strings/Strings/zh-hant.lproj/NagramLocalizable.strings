@@ -315,6 +315,11 @@
 "Nagram.AutoTranslate.CurrentChat" = "啟用自動翻譯";
 "Nagram.RegexFilters.Delete" = "刪除規則";
 "Nagram.RegexFilters.DeleteConfirm" = "刪除此正則過濾規則？";
+"Nagram.PeerRemark.Set" = "設定備註名稱";
+"Nagram.PeerRemark.Edit" = "修改備註名稱";
+"Nagram.PeerRemark.Placeholder" = "備註名稱";
+"Nagram.PeerRemark.OriginalName" = "實際名稱：%@";
+"Nagram.PeerRemark.Remove" = "移除備註名稱";
 "Nagram.Common.Save" = "儲存";
 "Nagram.Section.Stickers" = "貼圖";
 "Nagram.StickerSize" = "貼圖尺寸";

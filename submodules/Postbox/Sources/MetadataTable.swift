@@ -6,6 +6,7 @@ private enum MetadataKey: Int32 {
     case TransactionStateVersion = 3
     case MasterClientId = 4
     case RemoteContactCount = 6
+    case nagramRepairedAssociatedPeerNames = 0x4e470001 // MARK: NAGRAM
 }
 
 final class MetadataTable: Table {
@@ -35,6 +36,14 @@ final class MetadataTable: Table {
             return version
         }
         return nil
+    }
+
+    // MARK: NAGRAM — This marker and the repaired indexes commit in the same transaction.
+    func beginAssociatedPeerNameIndexRepairIfNeeded() -> Bool {
+        let key = self.key(.nagramRepairedAssociatedPeerNames)
+        guard !self.valueBox.exists(self.table, key: key) else { return false }
+        self.valueBox.set(self.table, key: key, value: MemoryBuffer())
+        return true
     }
     
     func setUserVersion(_ version: Int32) {

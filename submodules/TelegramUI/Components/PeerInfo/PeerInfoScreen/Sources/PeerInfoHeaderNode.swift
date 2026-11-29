@@ -181,6 +181,13 @@ final class PeerInfoHeaderNode: ASDisplayNode {
     let titleNodeContainer: ASDisplayNode
     let titleNodeRawContainer: ASDisplayNode
     let titleNode: MultiScaleTextNode
+    // MARK: NAGRAM
+    var peerRemark: String?
+    var openPeerRemarkEditor: (() -> Void)?
+    var isGroupOrChannelProfile: Bool {
+        guard case let .peer(id) = self.chatLocation else { return false }
+        return id.namespace == Namespaces.Peer.CloudGroup || id.namespace == Namespaces.Peer.CloudChannel
+    }
     var standardTitle: ComponentView<Empty>?
     
     let titleCredibilityIconView: ComponentHostView<Empty>
@@ -554,6 +561,16 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         self.subtitleNodeRawContainer.view.addGestureRecognizer(phoneGestureRecognizer)
     }
     
+    // MARK: NAGRAM
+    func isTouchOnPeerRemarkTitle(_ touch: UITouch) -> Bool {
+        guard self.openPeerRemarkEditor != nil, self.state?.isEditing == false, !self.isSearching,
+              self.customNavigationContentNode == nil, !self.titleNode.isHidden,
+              let title = self.titleNode.stateNode(forKey: self.isAvatarExpanded ? TitleNodeStateExpanded : TitleNodeStateRegular) else {
+            return false
+        }
+        return title.bounds.contains(touch.location(in: title.view))
+    }
+
     @objc private func handleUsernameLongPress(_ gestureRecognizer: UILongPressGestureRecognizer) {
         if gestureRecognizer.state == .began {
             self.displayCopyContextMenu?(self.usernameNodeRawContainer, !self.isAvatarExpanded, true)
@@ -818,7 +835,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         self.editingContentNode.alpha = state.isEditing ? 1.0 : 0.0
         
-        let editingContentHeight = self.editingContentNode.update(width: width, leftInset: sideInsets.sectionLeft, rightInset: sideInsets.sectionRight, statusBarHeight: statusBarHeight, navigationHeight: navigationHeight, presentedInFormSheet: presentedInFormSheet, peer: state.isEditing ? peer : nil, threadData: threadData, chatLocation: self.chatLocation, cachedData: cachedData, isContact: isContact, isSettings: isSettings || isMyProfile, presentationData: presentationData, transition: transition)
+        // MARK: NAGRAM — Leave room for the actual chat name in the management navigation bar.
+        let editingAvatarTop = state.isEditing && self.isGroupOrChannelProfile ? max(statusBarHeight + 22.0, navigationHeight + 4.0) : statusBarHeight + 22.0
+        let editingContentHeight = self.editingContentNode.update(width: width, leftInset: sideInsets.sectionLeft, rightInset: sideInsets.sectionRight, avatarTop: editingAvatarTop, presentedInFormSheet: presentedInFormSheet, peer: state.isEditing ? peer : nil, threadData: threadData, chatLocation: self.chatLocation, cachedData: cachedData, isContact: isContact, isSettings: isSettings || isMyProfile, presentationData: presentationData, transition: transition)
         transition.updateFrame(node: self.editingContentNode, frame: CGRect(origin: CGPoint(x: 0.0, y: -contentOffset), size: CGSize(width: width, height: editingContentHeight)))
         
         let avatarOverlayFarme = self.editingContentNode.convert(self.editingContentNode.avatarNode.frame, to: self)
@@ -1378,6 +1397,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 title = presentationData.strings.ChatList_AuthorHidden
             } else if let threadData = threadData {
                 title = threadData.info.title
+            // MARK: NAGRAM — Management always uses the peer's current Telegram name.
+            } else if !state.isEditing, let peerRemark = self.peerRemark {
+                title = peerRemark
             } else {
                 title = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
             }

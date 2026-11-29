@@ -12,6 +12,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
         "//Nagram/Strings:NagramStrings", # MARK: NAGRAM
         "//submodules/AsyncDisplayKit",
         "//submodules/ContextUI",

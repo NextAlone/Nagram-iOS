@@ -18,6 +18,7 @@ final class PeerInfoHeaderEditingContentNode: ASDisplayNode {
     let avatarButtonNode: HighlightableButtonNode
     
     var itemNodes: [PeerInfoHeaderTextFieldNodeKey: PeerInfoHeaderTextFieldNode] = [:]
+    private var previousPeerTitle: String? // MARK: NAGRAM
     
     init(context: AccountContext, requestUpdateLayout: @escaping () -> Void) {
         self.context = context
@@ -52,8 +53,7 @@ final class PeerInfoHeaderEditingContentNode: ASDisplayNode {
         width: CGFloat,
         leftInset: CGFloat,
         rightInset: CGFloat,
-        statusBarHeight: CGFloat,
-        navigationHeight: CGFloat,
+        avatarTop: CGFloat, // MARK: NAGRAM
         presentedInFormSheet: Bool,
         peer: EnginePeer?,
         threadData: MessageHistoryThreadData?,
@@ -71,10 +71,11 @@ final class PeerInfoHeaderEditingContentNode: ASDisplayNode {
         func bandCenteredOrigin(_ elementWidth: CGFloat) -> CGFloat {
             return max(leftInset, leftInset + floorToScreenPixels((width - leftInset - rightInset - elementWidth) / 2.0))
         }
-        let avatarFrame = CGRect(origin: CGPoint(x: leftInset == rightInset ? floor((width - avatarSize) / 2.0) : bandCenteredOrigin(avatarSize), y: statusBarHeight + 22.0), size: CGSize(width: avatarSize, height: avatarSize))
+        // MARK: NAGRAM — Keep the avatar and form under the management title.
+        let avatarFrame = CGRect(origin: CGPoint(x: leftInset == rightInset ? floor((width - avatarSize) / 2.0) : bandCenteredOrigin(avatarSize), y: avatarTop), size: CGSize(width: avatarSize, height: avatarSize))
         transition.updateFrameAdditiveToCenter(node: self.avatarNode, frame: CGRect(origin: avatarFrame.center, size: CGSize()))
         
-        var contentHeight: CGFloat = statusBarHeight + 10.0 + avatarSize + 28.0
+        var contentHeight: CGFloat = avatarFrame.maxY + 16.0
         
         if canEditPeerInfo(context: self.context, peer: peer, chatLocation: chatLocation, threadData: threadData)  {
             if self.avatarButtonNode.supernode == nil {
@@ -179,6 +180,13 @@ final class PeerInfoHeaderEditingContentNode: ASDisplayNode {
                 placeholder = presentationData.strings.UserInfo_LastNamePlaceholder
                 isEnabled = isContact || isSettings
             case .title:
+                // MARK: NAGRAM — Reflect a remote rename while preserving an administrator's unsaved edits.
+                if let title = peer?.debugDisplayTitle {
+                    if let previous = self.previousPeerTitle, previous != title, itemNode.text == previous {
+                        updateText = title
+                    }
+                    self.previousPeerTitle = title
+                }
                 if case let .channel(channel) = peer, case .broadcast = channel.info {
                     placeholder = presentationData.strings.GroupInfo_ChannelListNamePlaceholder
                 } else {

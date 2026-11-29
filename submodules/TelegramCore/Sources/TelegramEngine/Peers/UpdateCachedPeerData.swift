@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettings // MARK: NAGRAM
 import Postbox
 internal import TelegramApi
 import SwiftSignalKit
@@ -797,7 +798,12 @@ func _internal_fetchAndUpdateCachedPeerData(accountPeerId: PeerId, peerId rawPee
                                             
                                             var migrationReference: ChannelMigrationReference?
                                             if let migratedFromChatId = migratedFromChatId, let migratedFromMaxId = migratedFromMaxId {
-                                                migrationReference = ChannelMigrationReference(maxMessageId: MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(migratedFromChatId)), namespace: Namespaces.Message.Cloud, id: migratedFromMaxId))
+                                                // MARK: NAGRAM — This side of the migration is also available to newly joined devices.
+                                                let oldId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(migratedFromChatId))
+                                                migrationReference = ChannelMigrationReference(maxMessageId: MessageId(peerId: oldId, namespace: Namespaces.Message.Cloud, id: migratedFromMaxId))
+                                                transaction.afterCommit {
+                                                    NagramSettings.shared.migratePeerRemark(accountPeerId: accountPeerId.toInt64(), from: oldId.toInt64(), to: peerId.toInt64())
+                                                }
                                             }
                                             
                                             var parsedPeers = AccumulatedPeers(transaction: transaction, chats: chats, users: users)
@@ -811,6 +817,14 @@ func _internal_fetchAndUpdateCachedPeerData(accountPeerId: PeerId, peerId rawPee
                                             }
                                             
                                             updatePeers(transaction: transaction, accountPeerId: accountPeerId, peers: parsedPeers)
+                                            // MARK: NAGRAM — Only a successful full response can retire a pending remark deletion.
+                                            let destination = transaction.getPeer(peerId) as? TelegramChannel
+                                            transaction.afterCommit {
+                                                if let destination, !destination.isMonoForum, let inboxId = destination.linkedMonoforumId {
+                                                    NagramSettings.shared.migratePeerRemark(accountPeerId: accountPeerId.toInt64(), from: inboxId.toInt64(), to: peerId.toInt64())
+                                                }
+                                                NagramSettings.shared.confirmPeerRemarkDestination(accountPeerId: accountPeerId.toInt64(), peerId: peerId.toInt64())
+                                            }
                                             
                                             let stickerPack: StickerPackCollectionInfo? = stickerSet.flatMap { apiSet -> StickerPackCollectionInfo in
                                                 let namespace: ItemCollectionId.Namespace

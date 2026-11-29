@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import SwiftSignalKit
 import Display
@@ -325,7 +326,7 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
                             hasChatListSelector: false,
                             hasContactSelector: false,
                             hasGlobalSearch: false,
-                            title: displayPeer.compactDisplayTitle,
+                            title: displayPeer.nagramPeerRemark(accountPeerId: self.context.account.peerId) ?? displayPeer.compactDisplayTitle, // MARK: NAGRAM
                             attemptSelection: self.attemptSelection,
                             createNewGroup: nil,
                             pretendPresentedInModal: false,

@@ -143,6 +143,34 @@ func shouldKeepUserStoriesInFeed(peerId: PeerId, isContactOrMember: Bool) -> Boo
     return isContactOrMember
 }
 
+// MARK: NAGRAM — Follow Telegram's group upgrades and direct-message inbox links.
+private func peerRemarkDestination(_ peer: Peer) -> PeerId? {
+    if let group = peer as? TelegramGroup { return group.migrationReference?.peerId }
+    if let channel = peer as? TelegramChannel, channel.isMonoForum { return channel.linkedMonoforumId }
+    return nil
+}
+
+func refreshCachedPeerRemarkMigrations(postbox: Postbox, accountPeerId: PeerId) {
+    let ids = NagramSettings.shared.peerRemarks(accountPeerId: accountPeerId.toInt64()).keys
+    guard !ids.isEmpty else { return }
+    let _ = postbox.transaction { transaction in
+        for rawId in ids {
+            let id = PeerId(rawId)
+            if let peer = transaction.getPeer(id), let destination = peerRemarkDestination(peer) {
+                transaction.afterCommit {
+                    NagramSettings.shared.migratePeerRemark(accountPeerId: accountPeerId.toInt64(), from: rawId, to: destination.toInt64())
+                }
+            }
+            if id.namespace == Namespaces.Peer.CloudChannel, let cached = transaction.getPeerCachedData(peerId: id) as? CachedChannelData,
+               let migrated = cached.migrationReference {
+                transaction.afterCommit {
+                    NagramSettings.shared.migratePeerRemark(accountPeerId: accountPeerId.toInt64(), from: migrated.maxMessageId.peerId.toInt64(), to: rawId)
+                }
+            }
+        }
+    }.startStandalone()
+}
+
 func updatePeers(transaction: Transaction, accountPeerId: PeerId, peers: AccumulatedPeers) {
     var parsedPeers: [Peer] = []
     for (_, user) in peers.users {
@@ -213,6 +241,12 @@ func updatePeers(transaction: Transaction, accountPeerId: PeerId, peers: Accumul
     }
     let now = CFAbsoluteTimeGetCurrent()
     for (_, peer) in peers.peers {
+        // MARK: NAGRAM
+        if let destination = peerRemarkDestination(peer) {
+            transaction.afterCommit {
+                NagramSettings.shared.migratePeerRemark(accountPeerId: accountPeerId.toInt64(), from: peer.id.toInt64(), to: destination.toInt64())
+            }
+        }
         if let channel = peer as? TelegramChannel {
             // A server channel keeps the client's own recent Add to News / Remove from News (ChannelInNewsLocalChanges).
             parsedPeers.append(channelApplyingLocalInNews(channel, localInNews: ChannelInNewsLocalChanges.shared.localInNews(accountPeerId: accountPeerId, channelId: channel.id, at: now)))

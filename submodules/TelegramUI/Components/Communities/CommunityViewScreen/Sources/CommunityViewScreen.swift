@@ -11,6 +11,7 @@ import PresentationDataUtils
 import ComponentFlow
 import ViewControllerComponent
 import MultilineTextComponent
+import NagramSettingsSignal // MARK: NAGRAM
 import BundleIconComponent
 import ButtonComponent
 import EdgeEffect
@@ -88,6 +89,7 @@ private final class CommunityChatPreviewContextContentSource: ContextControllerC
 private struct CommunityChatPreviewData: Equatable {
     var messages: [EngineMessage]
     var readCounters: EnginePeerReadCounters
+    var peerRemark: String? // MARK: NAGRAM
 
     var timestamp: Int32 {
         return self.messages.map(\.timestamp).max() ?? 0
@@ -483,9 +485,10 @@ private func communityChatPreviewSignal(context: AccountContext, peerId: EngineP
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId)),
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)),
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: peerId)),
-        context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global())
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()),
+        nagramPeerRemarkSignal(engine: context.engine, accountPeerId: context.account.peerId, peerId: peerId) // MARK: NAGRAM
     )
-    |> map { viewData, readCounters, peer, notificationSettings, globalNotificationSettings -> (EnginePeer.Id, CommunityChatPreviewData) in
+    |> map { viewData, readCounters, peer, notificationSettings, globalNotificationSettings, peerRemark -> (EnginePeer.Id, CommunityChatPreviewData) in
         let (view, _, _) = viewData
         var messages: [EngineMessage] = []
         for i in (0 ..< view.entries.count).reversed() {
@@ -516,7 +519,7 @@ private func communityChatPreviewSignal(context: AccountContext, peerId: EngineP
         }
         let effectiveReadCounters = EnginePeerReadCounters(state: readCounters._asReadCounters(), isMuted: isMuted)
 
-        return (peerId, CommunityChatPreviewData(messages: messages, readCounters: effectiveReadCounters))
+        return (peerId, CommunityChatPreviewData(messages: messages, readCounters: effectiveReadCounters, peerRemark: peerRemark)) // MARK: NAGRAM
     }
 }
 
@@ -783,7 +786,8 @@ private final class CommunityChatListItemGenerator: ListItemComponentAdaptor.Ite
             hiddenOffset: false,
             interaction: self.interaction,
             useCommunityViewLayout: true,
-            displayHiddenPeerIcon: self.isHidden
+            displayHiddenPeerIcon: self.isHidden,
+            nagramPeerRemark: self.preview.peerRemark // MARK: NAGRAM
         )
     }
 }
@@ -1409,7 +1413,7 @@ private final class CommunityViewContentComponent: Component {
                         strings: presentationData.strings,
                         style: .list,
                         sideInset: 0.0,
-                        title: row.peer.compactDisplayTitle,
+                        title: component.previews[row.peer.id]?.peerRemark ?? row.peer.compactDisplayTitle, // MARK: NAGRAM
                         peer: row.peer,
                         subtitle: subtitle,
                         subtitleAccessory: .none,

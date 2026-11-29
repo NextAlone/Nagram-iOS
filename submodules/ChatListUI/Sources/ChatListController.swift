@@ -7348,15 +7348,17 @@ private final class ChatListLocationContext {
                 peerView.get(),
                 onlineMemberCount,
                 containerNode.currentItemState,
-                parentController.updatedPresentationData.1
+                parentController.updatedPresentationData.1,
+                nagramPeerRemarkSignal(engine: context.engine, accountPeerId: context.account.peerId, peerId: peerId) // MARK: NAGRAM
             )
-            |> deliverOnMainQueue).startStrict(next: { [weak self] peerView, onlineMemberCount, stateAndFilterId, presentationData in
+            |> deliverOnMainQueue).startStrict(next: { [weak self] peerView, onlineMemberCount, stateAndFilterId, presentationData, peerRemark in
                 guard let self else {
                     return
                 }
                 self.updateForum(
                     peerId: peerId,
                     peerView: peerView,
+                    peerRemark: peerRemark, // MARK: NAGRAM
                     onlineMemberCount: onlineMemberCount,
                     stateAndFilterId: stateAndFilterId,
                     presentationData: presentationData
@@ -7366,9 +7368,10 @@ private final class ChatListLocationContext {
             // Pushed screens show this list inside the profile; the chat side list hosts it bare, so it titles itself.
             self.titleDisposable = (combineLatest(queue: Queue.mainQueue(),
                 context.account.viewTracker.peerView(peerId),
-                parentController.updatedPresentationData.1
+                parentController.updatedPresentationData.1,
+                nagramPeerRemarksSignal(accountPeerId: context.account.peerId.toInt64()) // MARK: NAGRAM
             )
-            |> deliverOnMainQueue).startStrict(next: { [weak self] peerView, presentationData in
+            |> deliverOnMainQueue).startStrict(next: { [weak self] peerView, presentationData, peerRemarks in
                 guard let self else {
                     return
                 }
@@ -7384,7 +7387,14 @@ private final class ChatListLocationContext {
                 if !isSavedMessages {
                     self.leftButton = self.sideListMoreButton()
                 }
-                let customTitle: String? = isSavedMessages ? presentationData.strings.Conversation_SavedMessages : (mainPeer?.id != peerId ? mainPeer?.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) : nil)
+                let customTitle: String?
+                if isSavedMessages {
+                    customTitle = presentationData.strings.Conversation_SavedMessages
+                } else if let mainPeer, mainPeer.id != peerId {
+                    customTitle = mainPeer.nagramPeerRemark(in: peerRemarks) ?? mainPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) // MARK: NAGRAM
+                } else {
+                    customTitle = nil
+                }
                 self.chatTitleComponent = ChatTitleComponent(
                     context: self.context,
                     theme: presentationData.theme,
@@ -7393,7 +7403,7 @@ private final class ChatListLocationContext {
                     dateTimeFormat: presentationData.dateTimeFormat,
                     nameDisplayOrder: presentationData.nameDisplayOrder,
                     displayBackground: self.parentController?.isSideList ?? false,
-                    content: .peer(peerView: ChatTitleContent.PeerData(peerView: peerView), customTitle: customTitle, customSubtitle: isSavedMessages ? nil : presentationData.strings.Chat_SideList_DirectMessages, onlineMemberCount: (nil, nil), isScheduledMessages: false, isMuted: nil, customMessageCount: nil, hidePeerStatus: isSavedMessages, isEnabled: true),
+                    content: .peer(peerView: ChatTitleContent.PeerData(peerView: peerView, nagramPeerRemark: mainPeer?.nagramPeerRemark(in: peerRemarks)), customTitle: customTitle, customSubtitle: isSavedMessages ? nil : presentationData.strings.Chat_SideList_DirectMessages, onlineMemberCount: (nil, nil), isScheduledMessages: false, isMuted: nil, customMessageCount: nil, hidePeerStatus: isSavedMessages, isEnabled: true), // MARK: NAGRAM
                     activities: nil,
                     networkState: nil,
                     tapped: { [weak self] in
@@ -7840,6 +7850,7 @@ private final class ChatListLocationContext {
     private func updateForum(
         peerId: EnginePeer.Id,
         peerView: PeerView,
+        peerRemark: String?, // MARK: NAGRAM
         onlineMemberCount: (total: Int32?, recent: Int32?),
         stateAndFilterId: (state: ChatListNodeState, filterId: Int32?),
         presentationData: PresentationData
@@ -7870,7 +7881,7 @@ private final class ChatListLocationContext {
                 dateTimeFormat: presentationData.dateTimeFormat,
                 nameDisplayOrder: presentationData.nameDisplayOrder,
                 displayBackground: self.parentController?.isSideList ?? false,
-                content: .peer(peerView: ChatTitleContent.PeerData(peerView: peerView), customTitle: nil, customSubtitle: nil, onlineMemberCount: onlineMemberCount, isScheduledMessages: false, isMuted: nil, customMessageCount: nil, hidePeerStatus: false, isEnabled: true),
+                content: .peer(peerView: ChatTitleContent.PeerData(peerView: peerView, nagramPeerRemark: peerRemark), customTitle: nil, customSubtitle: nil, onlineMemberCount: onlineMemberCount, isScheduledMessages: false, isMuted: nil, customMessageCount: nil, hidePeerStatus: false, isEnabled: true), // MARK: NAGRAM
                 activities: nil,
                 networkState: nil,
                 tapped: { [weak self] in

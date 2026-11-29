@@ -4,6 +4,8 @@ import TelegramCore
 import SwiftSignalKit
 import AccountContext
 import ChatListUI
+import NagramSettingsSignal // MARK: NAGRAM
+import TelegramPresentationData // MARK: NAGRAM
 
 // One selection shared by the grid, recommendations, folders and search results.
 struct ShareScreenSelection {
@@ -72,6 +74,20 @@ final class ShareScreenState {
     private let requirementsDisposable = MetaDisposable()
     private let displayPeersDisposable = MetaDisposable()
     private var displayPeers: [EnginePeer.Id: EnginePeer] = [:]
+
+    // MARK: NAGRAM — Keep the actual peer for avatars, permissions and sending.
+    private var peerRemarks: [Int64: String] = [:]
+    private let remarksDisposable = MetaDisposable()
+
+    func compactDisplayTitle(_ peer: EnginePeer) -> String {
+        let peer = self.displayPeer(peer)
+        return peer.nagramPeerRemark(in: self.peerRemarks) ?? peer.compactDisplayTitle
+    }
+
+    func displayTitle(_ peer: EnginePeer, strings: PresentationStrings) -> String {
+        let peer = self.displayPeer(peer)
+        return peer.nagramPeerRemark(in: self.peerRemarks) ?? peer.displayTitle(strings: strings, displayOrder: self.context.sharedContext.currentPresentationData.with { $0.nameDisplayOrder })
+    }
 
     func displayPeer(_ peer: EnginePeer) -> EnginePeer {
         if case let .channel(channel) = peer, channel.isMonoForum, let id = channel.linkedMonoforumId {
@@ -238,6 +254,13 @@ final class ShareScreenState {
 
     init(context: AccountContext) {
         self.context = context
+        // MARK: NAGRAM
+        self.remarksDisposable.set((nagramPeerRemarksSignal(accountPeerId: context.account.peerId.toInt64())
+        |> deliverOnMainQueue).start(next: { [weak self] remarks in
+            guard let self, self.peerRemarks != remarks else { return }
+            self.peerRemarks = remarks
+            self.scheduleChange()
+        }))
         self.accountPeerDisposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
         |> deliverOnMainQueue).start(next: { [weak self] accountPeer in
             guard let self else { return }
@@ -283,6 +306,7 @@ final class ShareScreenState {
         for disposable in self.folderDetailsDisposables.values { disposable.dispose() }
         self.requirementsDisposable.dispose()
         self.displayPeersDisposable.dispose()
+        self.remarksDisposable.dispose() // MARK: NAGRAM
         self.communityDisposable.dispose()
         self.topicsDisposable.dispose()
         self.pendingForumTimer.dispose()
@@ -387,8 +411,8 @@ final class ShareScreenState {
     struct Topic {
         let id: Int64
         let peer: EnginePeer
+        // MARK: NAGRAM — Resolve peer names in the view so remark edits also update cached topics.
         let data: MessageHistoryThreadData?
-        var title: String { self.data?.info.title ?? self.peer.compactDisplayTitle }
     }
 
     private(set) var forumPeer: EnginePeer?
@@ -553,7 +577,12 @@ final class ShareScreenState {
             } else {
                 remote = .single(([], []))
             }
-            signal = combineLatest(context.engine.contacts.searchLocalPeers(query: query, predicate: predicate), remote)
+            // MARK: NAGRAM — Changing a remark can add or remove a local result for the current query.
+            let local = nagramMatchingPeerRemarkIdsSignal(accountPeerId: context.account.peerId.toInt64(), query: query)
+            |> mapToSignal { ids in
+                context.engine.contacts.searchLocalPeers(query: query, predicate: predicate, matchingRemarkIds: ids)
+            }
+            signal = combineLatest(local, remote)
             |> map { local, remote in
                 return (local.compactMap(\.peer) + (remote.0 + remote.1).map(\.peer), false)
             }

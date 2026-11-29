@@ -60,8 +60,11 @@ public extension TelegramEngine {
             return _internal_searchPeers(accountPeerId: self.account.peerId, postbox: self.account.postbox, network: self.account.network, query: query, scope: scope)
         }
 
-        public func searchLocalPeers(query: String, scope: TelegramSearchPeersScope = .everywhere, predicate: ChatListFilterPredicate? = nil) -> Signal<[EngineRenderedPeer], NoError> {
-            return self.account.postbox.searchPeers(query: query, predicate: predicate)
+        // MARK: NAGRAM
+        public func searchLocalPeers(query: String, scope: TelegramSearchPeersScope = .everywhere, predicate: ChatListFilterPredicate? = nil, matchingRemarkIds: Set<Int64> = []) -> Signal<[EngineRenderedPeer], NoError> {
+            return self.account.postbox.transaction { transaction -> [RenderedPeer] in
+                return transaction.searchPeers(query: query, predicate: predicate, additionalMatchingPeerIds: matchingRemarkIds)
+            }
             |> map { peers in
                 switch scope {
                 case .everywhere:

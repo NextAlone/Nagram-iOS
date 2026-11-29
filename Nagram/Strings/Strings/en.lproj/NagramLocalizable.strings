@@ -315,6 +315,11 @@
 "Nagram.AutoTranslate.CurrentChat" = "Enable Auto Translate";
 "Nagram.RegexFilters.Delete" = "Delete Rule";
 "Nagram.RegexFilters.DeleteConfirm" = "Delete this regex filter rule?";
+"Nagram.PeerRemark.Set" = "Set Personal Name";
+"Nagram.PeerRemark.Edit" = "Edit Personal Name";
+"Nagram.PeerRemark.Placeholder" = "Personal name";
+"Nagram.PeerRemark.OriginalName" = "Telegram name: %@";
+"Nagram.PeerRemark.Remove" = "Remove Personal Name";
 "Nagram.Common.Save" = "Save";
 "Nagram.Section.Stickers" = "Stickers";
 "Nagram.StickerSize" = "Sticker Size";

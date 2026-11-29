@@ -28,6 +28,7 @@ private let subtitleFont = Font.regular(13.0)
 
 public enum ChatTitleContent: Equatable {
     public struct PeerData: Equatable {
+        public var nagramPeerRemark: String? // MARK: NAGRAM — A topic keeps its own title while its parent can have a remark.
         public var peerId: EnginePeer.Id
         public var peer: EngineRawPeer?
         public var isContact: Bool
@@ -36,7 +37,8 @@ public enum ChatTitleContent: Equatable {
         public var peerPresences: [EnginePeer.Id: EngineRawPeerPresence]
         public var cachedData: EngineCachedPeerData?
 
-        public init(peerId: EnginePeer.Id, peer: EngineRawPeer?, isContact: Bool, isSavedMessages: Bool, notificationSettings: TelegramPeerNotificationSettings?, peerPresences: [EnginePeer.Id: EngineRawPeerPresence], cachedData: EngineCachedPeerData?) {
+        public init(peerId: EnginePeer.Id, peer: EngineRawPeer?, isContact: Bool, isSavedMessages: Bool, notificationSettings: TelegramPeerNotificationSettings?, peerPresences: [EnginePeer.Id: EngineRawPeerPresence], cachedData: EngineCachedPeerData?, nagramPeerRemark: String? = nil) { // MARK: NAGRAM
+            self.nagramPeerRemark = nagramPeerRemark // MARK: NAGRAM
             self.peerId = peerId
             self.peer = peer
             self.isContact = isContact
@@ -46,8 +48,8 @@ public enum ChatTitleContent: Equatable {
             self.cachedData = cachedData
         }
         
-        public init(peerView: EngineRawPeerView) {
-            self.init(peerId: peerView.peerId, peer: peerViewMainPeer(peerView), isContact: peerView.peerIsContact, isSavedMessages: false, notificationSettings: peerView.notificationSettings as? TelegramPeerNotificationSettings, peerPresences: peerView.peerPresences, cachedData: peerView.cachedData)
+        public init(peerView: EngineRawPeerView, nagramPeerRemark: String? = nil) { // MARK: NAGRAM
+            self.init(peerId: peerView.peerId, peer: peerViewMainPeer(peerView), isContact: peerView.peerIsContact, isSavedMessages: false, notificationSettings: peerView.notificationSettings as? TelegramPeerNotificationSettings, peerPresences: peerView.peerPresences, cachedData: peerView.cachedData, nagramPeerRemark: nagramPeerRemark)
         }
         
         public static func ==(lhs: PeerData, rhs: PeerData) -> Bool {
@@ -56,6 +58,9 @@ public enum ChatTitleContent: Equatable {
                     return false
                 }
             } else if (lhs.peer == nil) != (rhs.peer == nil) {
+                return false
+            }
+            if lhs.nagramPeerRemark != rhs.nagramPeerRemark { // MARK: NAGRAM
                 return false
             }
             if lhs.isContact != rhs.isContact {
@@ -303,7 +308,7 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                                     if !peerView.isContact, let user = peer as? TelegramUser, !user.flags.contains(.isSupport), user.botInfo == nil, let phone = user.phone, !phone.isEmpty {
                                         segments = [.text(0, NSAttributedString(string: formatPhoneNumber(context: self.context, number: phone), font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor))]
                                     } else {
-                                        segments = [.text(0, NSAttributedString(string: EnginePeer(peer).displayTitle(strings: self.strings, displayOrder: self.nameDisplayOrder), font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor))]
+                                        segments = [.text(0, NSAttributedString(string: peerView.nagramPeerRemark ?? EnginePeer(peer).displayTitle(strings: self.strings, displayOrder: self.nameDisplayOrder), font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor))] // MARK: NAGRAM
                                     }
                                 }
                                 if peer.id != self.context.account.peerId {
@@ -692,7 +697,7 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                                     }
                                 } else if let channel = peer as? TelegramChannel {
                                     if channel.isForumOrMonoForum, customTitle != nil {
-                                        let string = NSAttributedString(string: EnginePeer(peer).displayTitle(strings: self.strings, displayOrder: self.nameDisplayOrder), font: subtitleFont, textColor: titleTheme.rootController.navigationBar.secondaryTextColor)
+                                        let string = NSAttributedString(string: peerView.nagramPeerRemark ?? EnginePeer(peer).displayTitle(strings: self.strings, displayOrder: self.nameDisplayOrder), font: subtitleFont, textColor: titleTheme.rootController.navigationBar.secondaryTextColor) // MARK: NAGRAM
                                         state = .info(string, .generic)
                                     } else if let cachedChannelData = peerView.cachedData as? CachedChannelData, let memberCount = onlineMemberCount.total ?? cachedChannelData.participantsSummary.memberCount {
                                         if memberCount == 0 {

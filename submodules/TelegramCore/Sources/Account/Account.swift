@@ -1230,6 +1230,8 @@ public enum NetworkSpeedLimitedEvent {
 }
 
 public class Account {
+    private var peerRemarkObserver: NSObjectProtocol? // MARK: NAGRAM
+    private var pendingRemarkViews: [Int64: Disposable] = [:] // MARK: NAGRAM
     static let sharedQueue = Queue(name: "Account-Shared")
     
     public let id: AccountRecordId
@@ -1638,6 +1640,15 @@ public class Account {
             }
         })
         
+        // MARK: NAGRAM — Also resolve migrations cached before this installation received its remarks.
+        if !supplementary {
+            self.peerRemarkObserver = NotificationCenter.default.addObserver(forName: .nagramPeerRemarksDidChange, object: nil, queue: nil) { [weak self] notification in
+                guard notification.userInfo?["accountPeerId"] as? Int64 == peerId.toInt64() else { return }
+                self?.refreshPeerRemarkMigrations()
+            }
+            self.refreshPeerRemarkMigrations()
+        }
+
         self.stateManager.updateConfigRequested = { [weak self] in
             self?.restartConfigurationUpdates()
             self?.taskManager?.reloadAppConfiguration()
@@ -1653,7 +1664,25 @@ public class Account {
         #endif*/
     }
     
+    // MARK: NAGRAM — Share the normal peer view and its throttled full-data request.
+    private func refreshPeerRemarkMigrations() {
+        serviceQueue.async { [weak self] in
+            guard let self else { return }
+            refreshCachedPeerRemarkMigrations(postbox: self.postbox, accountPeerId: self.peerId)
+            let pending = NagramSettings.shared.pendingPeerRemarkDeletions(accountPeerId: self.peerId.toInt64())
+            for id in self.pendingRemarkViews.keys where !pending.contains(id) {
+                self.pendingRemarkViews.removeValue(forKey: id)?.dispose()
+            }
+            for id in pending where self.pendingRemarkViews[id] == nil {
+                self.pendingRemarkViews[id] = self.viewTracker.peerView(PeerId(id)).start()
+            }
+        }
+    }
+
     deinit {
+        // MARK: NAGRAM
+        if let peerRemarkObserver { NotificationCenter.default.removeObserver(peerRemarkObserver) }
+        for view in pendingRemarkViews.values { view.dispose() }
         self.managedContactsDisposable.dispose()
         self.managedStickerPacksDisposable.dispose()
         self.managedServiceViewsDisposable.dispose()

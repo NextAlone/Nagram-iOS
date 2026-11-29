@@ -34,11 +34,16 @@ final class PostboxFixture {
             valueBox = SqliteValueBox(basePath: basePath + "/db", queue: queue, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, encryptionParameters: nil, upgradeProgress: { _ in }, inMemory: true)
         }
         self.storage = Storage(valueBox: valueBox!)
+        self.openPostbox()
+    }
+
+    // MARK: NAGRAM — Reload persisted indexes with fresh Postbox table caches.
+    private func openPostbox() {
         self.postbox = Postbox(
-            queue: queue,
-            basePath: basePath,
+            queue: self.queue,
+            basePath: self.basePath,
             seedConfiguration: MessageHistoryTableFixture.makeSeedConfiguration(),
-            valueBox: valueBox!,
+            valueBox: self.storage!.valueBox,
             timestampForAbsoluteTimeBasedOperations: Int32(Date().timeIntervalSince1970),
             isMainProcess: true,
             isTemporary: true,
@@ -47,7 +52,7 @@ final class PostboxFixture {
         )
     }
 
-    func close() {
+    private func closePostbox() {
         for disposable in self.disposables {
             disposable.dispose()
         }
@@ -64,6 +69,21 @@ final class PostboxFixture {
         // Release the Postbox first: its implementation is dropped on the queue, ahead of
         // the block below, so the value box outlives everything that uses it.
         self.postbox = nil
+    }
+
+    func reopen(updatingStoredData update: (SqliteValueBox) -> Void) {
+        self.closePostbox()
+        self.queue.sync {
+            let database = self.storage!.valueBox
+            database.begin()
+            update(database)
+            database.commit()
+        }
+        self.openPostbox()
+    }
+
+    func close() {
+        self.closePostbox()
         self.queue.sync {
             self.storage = nil
         }

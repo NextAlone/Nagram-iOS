@@ -189,6 +189,11 @@ final class PeerNameIndexTable: Table {
         if !self.entryUpdates.isEmpty {
             let sharedBuffer = WriteBuffer()
             for (peerId, entryUpdate) in self.entryUpdates {
+                // MARK: NAGRAM — Resolve the linked name after all peers in this transaction have been written.
+                if entryUpdate.updatedName != nil, let associatedId = self.peerTable.get(peerId)?.associatedPeerId,
+                   let associatedPeer = self.peerTable.get(associatedId) {
+                    entryUpdate.updateName(associatedPeer.indexName)
+                }
                 if let updatedCategories = entryUpdate.updatedCategories {
                     let wasEmpty = entryUpdate.initialCategories.isEmpty
                     if updatedCategories.isEmpty != wasEmpty {
@@ -257,7 +262,8 @@ final class PeerNameIndexTable: Table {
         }
     }
     
-    func matchingPeerIds(tokens: (regular: [ValueBoxKey], transliterated: [ValueBoxKey]?), categories: PeerNameIndexCategories, chatListIndexTable: ChatListIndexTable, contactTable: ContactTable) -> (chats: [PeerId], contacts: [PeerId]) {
+    // MARK: NAGRAM
+    func matchingPeerIds(tokens: (regular: [ValueBoxKey], transliterated: [ValueBoxKey]?), categories: PeerNameIndexCategories, chatListIndexTable: ChatListIndexTable, contactTable: ContactTable, additionalMatchingPeerIds: Set<Int64> = []) -> (chats: [PeerId], contacts: [PeerId]) {
         if categories.isEmpty {
             return ([], [])
         } else {
@@ -268,6 +274,8 @@ final class PeerNameIndexTable: Table {
                 let transliteratedPeerIds = self.peerNameTokenIndexTable.matchingReferences(namespace: reverseIndexNamespace, tokens: transliterated)
                 peerIds.formUnion(transliteratedPeerIds)
             }
+            // MARK: NAGRAM — Apply the usual membership, deduplication and ordering to remark matches.
+            peerIds.formUnion(additionalMatchingPeerIds.lazy.map(PeerIdReverseIndexReference.init(value:)))
             for peerIdReference in peerIds {
                 let peerId = PeerId(peerIdReference.value)
                 var foundInChats = false
