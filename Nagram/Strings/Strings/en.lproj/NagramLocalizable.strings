@@ -474,6 +474,11 @@
 "Nagram.ShowFoldersInShareSheet" = "Show Folders in Share Sheet";
 "Nagram.Section.Translation" = "Translation";
 "Nagram.Section.Translation.Footer" = "Only the translation provider is replaced; target language follows Telegram's native translate button. LLM supports OpenAI-compatible and Anthropic API formats; API Key is stored locally only. Keep Formatting sends bold, links and other formatting to external providers as HTML tags; turn it off if tags show up in translations.";
+"Nagram.ChineseScriptMode" = "Convert Chinese Text While Reading";
+"Nagram.ChineseScriptMode.off" = "Off";
+"Nagram.ChineseScriptMode.simplified" = "Simplified Chinese";
+"Nagram.ChineseScriptMode.traditional" = "Traditional Chinese";
+"Nagram.ChineseScriptMode.Footer" = "Converts Chinese text in sent and received message bubbles on this device. Copying a whole message, quoting, and searching use the original text. Messages with formatted dates retain their original Chinese script.";
 "Nagram.TranslationProvider" = "Translation Provider";
 "Nagram.TranslationProvider.telegram" = "Telegram";
 "Nagram.TranslationProvider.google" = "Google";

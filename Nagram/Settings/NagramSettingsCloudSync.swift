@@ -82,6 +82,7 @@ enum NagramSettingsSyncKeys {
         "nagram.showProfileId",
         "nagram.uploadSpeedBoost",
         "nagram.downloadSpeedBoost",
+        NagramSettings.chineseScriptModeKey,
         "nagram.translationProvider",
         "nagram.translationLLMAPIFormat",
         "nagram.translationLLMBaseURL",

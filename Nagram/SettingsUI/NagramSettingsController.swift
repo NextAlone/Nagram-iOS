@@ -521,7 +521,7 @@ private func nagramGroups(
             }),
         ]),
         // 消息
-        NagramGroup(tab: .messages, headerKey: "Nagram.Section.MessageDisplay", footerKeys: ["Nagram.GroupDescriptionExternalLinks.Footer"], rows: [
+        NagramGroup(tab: .messages, headerKey: "Nagram.Section.MessageDisplay", footerKeys: ["Nagram.GroupDescriptionExternalLinks.Footer", "Nagram.ChineseScriptMode.Footer"], rows: [
             .toggle(titleKey: "Nagram.SecondsInMessages", get: { NagramSettings.shared.secondsInMessages }, set: { NagramSettings.shared.secondsInMessages = $0 }),
             .toggle(titleKey: "Nagram.ShowForwardedMessageDate", get: { NagramSettings.shared.showForwardedMessageDate }, set: { NagramSettings.shared.showForwardedMessageDate = $0 }),
             .toggle(titleKey: "Nagram.ShowMessageId", get: { NagramSettings.shared.showMessageId }, set: { NagramSettings.shared.showMessageId = $0 }),
@@ -529,6 +529,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.HideReactions", get: { NagramSettings.shared.hideReactions }, set: { NagramSettings.shared.hideReactions = $0 }),
             .toggle(titleKey: "Nagram.HideSponsoredMessages", get: { NagramSettings.shared.hideSponsoredMessages }, set: { NagramSettings.shared.hideSponsoredMessages = $0 }),
             .toggle(titleKey: "Nagram.HidePrivateChatActivities", get: { NagramSettings.shared.hidePrivateChatActivities }, set: { NagramSettings.shared.hidePrivateChatActivities = $0 }),
+            .choice(titleKey: "Nagram.ChineseScriptMode", prefix: "Nagram.ChineseScriptMode", options: NagramChineseScriptMode.allCases.map { $0.rawValue }, current: { NagramSettings.shared.chineseScriptModeValue.rawValue }, set: { NagramSettings.shared.chineseScriptMode = $0 }),
         ]),
         NagramGroup(tab: .messages, headerKey: "Nagram.Section.Channels", footerKeys: ["Nagram.HideChannelForwardButton.Footer"], rows: [
             .toggle(titleKey: "Nagram.HideChannelBottomButton", get: { NagramSettings.shared.hideChannelBottomButton }, set: { NagramSettings.shared.hideChannelBottomButton = $0 }),

@@ -1972,8 +1972,9 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         |> deliverOnMainQueue
         |> map { _ in NagramTranscriptionService.isEnabled }
         |> distinctUntilChanged
-        historyViewUpdate = combineLatest(queue: .mainQueue(), historyViewUpdate, nagramRegexFiltersSignal(), customTranscriptionEnabled)
-        |> map { update, _, _ in
+        // MARK: NAGRAM — Refresh message layouts when the reading script changes.
+        historyViewUpdate = combineLatest(queue: .mainQueue(), historyViewUpdate, nagramRegexFiltersSignal(), customTranscriptionEnabled, nagramChineseScriptModeSignal())
+        |> map { update, _, _, _ in
             return update
         }
                 

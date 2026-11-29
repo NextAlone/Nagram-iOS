@@ -151,6 +151,12 @@ public enum NagramGroupProfileSettingItem: String, CaseIterable, Hashable {
     case other
 }
 
+public enum NagramChineseScriptMode: String, CaseIterable {
+    case off
+    case simplified
+    case traditional
+}
+
 public enum NagramTranslationProvider: String, CaseIterable {
     case telegram
     case google
@@ -194,6 +200,7 @@ public final class NagramSettings {
     public static let recentStickerLimitOptions: [Int32] = [20, 30, 40, 50, 60, 80, 100, 120, 150, 200]
     public static let videoSeekIntervalOptions: [Int32] = [5, 10, 15, 30, 60]
     public static let messageDoubleTapSameAsUnified = "sameAsUnified"
+    public static let chineseScriptModeKey = "nagram.chineseScriptMode"
 
     public static func isICloudSyncEnabled(defaults: UserDefaults = NagramDemoMode.userDefaults) -> Bool {
         return NagramSettingsCloudSync.isEnabled(defaults: defaults)
@@ -302,6 +309,9 @@ public final class NagramSettings {
     /// 在气泡时间后显示消息 ID（仅群组、超级群组和频道，与 Android Nagram 一致）
     @NagramDefault("nagram.showMessageId", false)
     public var showMessageId: Bool
+    /// 在本机转换收发消息气泡里的中文字体，默认沿用原文。
+    @NagramDefault(NagramSettings.chineseScriptModeKey, NagramChineseScriptMode.off.rawValue)
+    public var chineseScriptMode: String
     /// 隐藏频道底部面板按钮
     @NagramDefault("nagram.hideChannelBottomButton", false)
     public var hideChannelBottomButton: Bool
@@ -889,6 +899,10 @@ public extension NagramSettings {
             return action
         }
         return self.messageDoubleTapActionValue
+    }
+
+    var chineseScriptModeValue: NagramChineseScriptMode {
+        return NagramChineseScriptMode(rawValue: self.chineseScriptMode) ?? .off
     }
 
     var translationProviderValue: NagramTranslationProvider {

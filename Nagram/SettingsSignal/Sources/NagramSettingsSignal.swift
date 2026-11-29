@@ -40,6 +40,12 @@ public func nagramStringSignal(_ key: String, defaultValue: String) -> Signal<St
     return (initial |> then(changes)) |> distinctUntilChanged
 }
 
+public func nagramChineseScriptModeSignal() -> Signal<NagramChineseScriptMode, NoError> {
+    return nagramStringSignal(NagramSettings.chineseScriptModeKey, defaultValue: NagramChineseScriptMode.off.rawValue)
+    |> map { NagramChineseScriptMode(rawValue: $0) ?? .off }
+    |> distinctUntilChanged
+}
+
 private func nagramPeerRemarkChanges<T: Equatable>(accountPeerId: Int64, read: @escaping () -> T) -> Signal<T, NoError> {
     return Signal { subscriber in
         let observer = NotificationCenter.default.addObserver(forName: .nagramPeerRemarksDidChange, object: nil, queue: .main) { notification in

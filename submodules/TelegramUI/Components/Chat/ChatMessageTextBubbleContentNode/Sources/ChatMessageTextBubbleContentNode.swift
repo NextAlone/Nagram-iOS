@@ -30,6 +30,7 @@ import StreamingTextReveal
 import WalletContext
 // MARK: NAGRAM
 import NagramSettings
+import NagramTranslate
 
 private final class CachedChatMessageText {
     let text: String
@@ -57,7 +58,7 @@ private final class CachedChatMessageText {
     }
 }
 
-// MARK: NAGRAM — 接收展示时盘古之白需要保护实体内部文本，并同步平移实体 range。
+// MARK: NAGRAM — Protect message entities during display transformations.
 private func nagramPanguTransformEntities(_ entities: [MessageTextEntity]?, insertedUtf16Offsets: [Int]) -> [MessageTextEntity]? {
     guard !insertedUtf16Offsets.isEmpty, let entities else {
         return entities
@@ -96,14 +97,28 @@ private func nagramPanguProtectedRange(_ entity: MessageTextEntity) -> Range<Int
     }
 }
 
-private func nagramPanguProtectedRanges(rawText: String, messageEntities: [MessageTextEntity]?) -> [Range<Int>] {
-    var ranges: [Range<Int>] = []
-    if let messageEntities {
-        ranges.append(contentsOf: messageEntities.compactMap(nagramPanguProtectedRange))
+private func nagramChineseScriptProtectedRange(_ entity: MessageTextEntity) -> Range<Int>? {
+    switch entity.type {
+    case .TextUrl, .TextMention:
+        // The target is stored in the entity. Its visible label can follow the reader's script.
+        return nil
+    default:
+        return nagramPanguProtectedRange(entity)
     }
-    ranges.append(contentsOf: generateTextEntities(rawText, enabledTypes: .all).compactMap(nagramPanguProtectedRange))
-    return ranges
 }
+
+private struct NagramMessageDisplayText {
+    let source: String
+    let text: String
+    let insertedUtf16Offsets: [Int]
+    let didConvertChineseScript: Bool
+
+    func displayRange(for sourceRange: NSRange) -> NSRange {
+        let range = NagramPangu.transformRange(sourceRange.lowerBound ..< sourceRange.upperBound, insertedUtf16Offsets: self.insertedUtf16Offsets)
+        return NSRange(range)
+    }
+}
+
 public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     public final class ContainerNode: ASDisplayNode {
     }
@@ -123,8 +138,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     
     private var textSelectionState: Promise<ChatControllerSubject.MessageOptionsInfo.SelectionState>?
 
-    // MARK: NAGRAM — Map quotes between stored text and Pangu display text.
-    private var nagramDisplayText: (source: String, text: String, insertedUtf16Offsets: [Int])?
+    // MARK: NAGRAM — Map quotes between stored text and the displayed text.
+    private var nagramDisplayText: NagramMessageDisplayText?
     
     private var linkPreviewHighlightText: String?
     private var linkPreviewOptionsDisposable: Disposable?
@@ -420,6 +435,13 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                 }
                 
+                // MARK: NAGRAM — Use the stored text in message options previews.
+                let isMessageOptions: Bool
+                if case .messageOptions? = item.associatedData.subject {
+                    isMessageOptions = true
+                } else {
+                    isMessageOptions = false
+                }
                 var isSummaryApplied = false
                 var isTranslating = false
                 if let invoice {
@@ -466,8 +488,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                         isSummarized = true
                     }
                     
-                    if let subject = item.associatedData.subject, case .messageOptions = subject {
-                    } else if !item.message.text.isEmpty && incoming {
+                    if !isMessageOptions && !item.message.text.isEmpty && incoming { // MARK: NAGRAM
                         if translateToLanguage != nil || isSummarized {
                             isTranslating = true
                         }
@@ -493,20 +514,51 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     messageEntities = entities.filter(\.isShownFromSuspiciousPeer)
                 }
                 
-                // MARK: NAGRAM — 接收 / 历史展示时盘古之白
-                let nagramDisplayText: (source: String, text: String, insertedUtf16Offsets: [Int])?
+                // MARK: NAGRAM — Apply local display settings before constructing the message layout.
+                let nagramSourceText = rawText
+                var nagramDisplayEntities: [MessageTextEntity]?
+                func entitiesForDisplay() -> [MessageTextEntity] {
+                    if let nagramDisplayEntities {
+                        return nagramDisplayEntities
+                    }
+                    let entities = (messageEntities ?? []) + generateTextEntities(nagramSourceText, enabledTypes: .all)
+                    nagramDisplayEntities = entities
+                    return entities
+                }
+                var didConvertChineseScript = false
+                if !isMessageOptions, invoice == nil, story == nil, item.attributes.updatingMedia == nil, !isTranslating, !isSummaryApplied, rawText == item.message.text {
+                    let script: NagramChineseScript?
+                    switch NagramSettings.shared.chineseScriptModeValue {
+                    case .off:
+                        script = nil
+                    case .simplified:
+                        script = .simplified
+                    case .traditional:
+                        script = .traditional
+                    }
+                    // Formatted dates may change the length after conversion, so their quote offsets cannot use this mapping.
+                    if let script, messageEntities?.contains(where: {
+                        if case .FormattedDate(.some, _) = $0.type {
+                            return true
+                        }
+                        return false
+                    }) != true, let converted = NagramChineseScript.convertForDisplay(nagramSourceText, to: script, protectedUtf16Ranges: {
+                        return entitiesForDisplay().compactMap(nagramChineseScriptProtectedRange)
+                    }) {
+                        rawText = converted
+                        didConvertChineseScript = true
+                    }
+                }
+                var nagramPanguInsertedUtf16Offsets: [Int] = []
                 if NagramSettings.shared.enablePanguOnReceiving {
-                    let transform = NagramPangu.transform(rawText, protectedUtf16Ranges: nagramPanguProtectedRanges(rawText: rawText, messageEntities: messageEntities))
+                    let transform = NagramPangu.transform(rawText, protectedUtf16Ranges: entitiesForDisplay().compactMap(nagramPanguProtectedRange))
                     if !transform.insertedUtf16Offsets.isEmpty {
-                        nagramDisplayText = (source: rawText, text: transform.text, insertedUtf16Offsets: transform.insertedUtf16Offsets)
+                        nagramPanguInsertedUtf16Offsets = transform.insertedUtf16Offsets
                         rawText = transform.text
                         messageEntities = nagramPanguTransformEntities(messageEntities, insertedUtf16Offsets: transform.insertedUtf16Offsets)
-                    } else {
-                        nagramDisplayText = nil
                     }
-                } else {
-                    nagramDisplayText = nil
                 }
+                let nagramDisplayText = didConvertChineseScript || !nagramPanguInsertedUtf16Offsets.isEmpty ? NagramMessageDisplayText(source: nagramSourceText, text: rawText, insertedUtf16Offsets: nagramPanguInsertedUtf16Offsets, didConvertChineseScript: didConvertChineseScript) : nil
                 
                 var formattedDateUpdatePeriod: Int32?
                 if let messageEntities {
@@ -1456,7 +1508,21 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
         let rectsSet: [[CGRect]]
         if let text = text, let messages = messages, !text.isEmpty, messages.contains(item.message.index) {
-            rectsSet = self.textNode.textNode.textRangesRects(text: text)
+            // MARK: NAGRAM — Keep search matches in the stored text and highlight their displayed ranges.
+            if let display = self.nagramDisplayText, display.didConvertChineseScript, let layout = self.textNode.textNode.cachedLayout, let layoutString = layout.attributedString {
+                let (matches, searchText) = findSubstringRanges(in: display.source, query: text)
+                if searchText.utf16.count == display.source.utf16.count {
+                    let displayRanges = matches.map { display.displayRange(for: NSRange($0, in: searchText)) }
+                    var seenRanges = Set<NSRange>()
+                    let layoutRanges = textLayoutRanges(layoutString: layoutString, originalText: display.text, originalRanges: displayRanges).filter { seenRanges.insert($0).inserted }
+                    let sourceRects = layout.textRangesRects(ranges: layoutRanges)
+                    rectsSet = sourceRects.isEmpty ? layout.textRangesRects(text: text) : sourceRects
+                } else {
+                    rectsSet = layout.textRangesRects(text: text)
+                }
+            } else {
+                rectsSet = self.textNode.textNode.textRangesRects(text: text)
+            }
         } else {
             rectsSet = []
         }
@@ -1589,11 +1655,11 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         return nil
     }
     
-    // MARK: NAGRAM — Locate the original quote in the Pangu display text.
+    // MARK: NAGRAM — Locate the converted display text using the original quote and its offset.
     private func displayQuoteRange(layoutString: NSAttributedString, quoteText: String, offset: Int?) -> NSRange? {
         if let display = self.nagramDisplayText, let sourceRange = findQuoteRange(string: display.source, quoteText: quoteText, offset: offset) {
-            let range = NagramPangu.transformRange(sourceRange.lowerBound ..< sourceRange.upperBound, insertedUtf16Offsets: display.insertedUtf16Offsets)
-            if let layoutRange = textLayoutRanges(layoutString: layoutString, originalText: display.text, originalRanges: [NSRange(range)]).first {
+            let range = display.displayRange(for: sourceRange)
+            if let layoutRange = textLayoutRanges(layoutString: layoutString, originalText: display.text, originalRanges: [range]).first {
                 return layoutRange
             }
         }
@@ -1867,7 +1933,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         guard let string = self.textNode.attributedString else { // MARK: NAGRAM — setSelection expects expanded text offsets.
             return
         }
-        let range = range ?? NSRange(location: 0, length: string.length)
+        let range = range ?? NSRange(location: 0, length: string.length) // MARK: NAGRAM
         textSelectionNode.setSelection(range: range, displayMenu: displayMenu)
     }
     
@@ -1912,7 +1978,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
 
         // MARK: NAGRAM — quote must match the underlying message text.
-        // Receiving pangu inserts display-only spaces; map selection back before quoting.
+        // Map the displayed Chinese script and Pangu spaces back before quoting.
         var range = displayRange
         var substring = (string.string as NSString).substring(with: displayRange)
         var offset = displayRange.location

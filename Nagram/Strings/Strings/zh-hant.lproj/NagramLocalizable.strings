@@ -474,6 +474,11 @@
 "Nagram.ShowFoldersInShareSheet" = "分享面板顯示資料夾";
 "Nagram.Section.Translation" = "翻譯";
 "Nagram.Section.Translation.Footer" = "只替換翻譯 provider，目標語言跟隨 Telegram 原生翻譯按鈕選擇。LLM 支援 OpenAI-compatible 和 Anthropic API 格式；API Key 僅保存在本機。「保留格式」會把粗體、連結等格式以 HTML 標籤傳給外部 provider；若譯文中出現標籤，請關閉。";
+"Nagram.ChineseScriptMode" = "閱讀時簡繁轉換";
+"Nagram.ChineseScriptMode.off" = "關閉";
+"Nagram.ChineseScriptMode.simplified" = "轉為簡體";
+"Nagram.ChineseScriptMode.traditional" = "轉為繁體";
+"Nagram.ChineseScriptMode.Footer" = "在本機轉換收發訊息氣泡裡的中文字體。複製整則訊息、引用回覆與搜尋使用訊息原文。含格式化日期的訊息會以原本的字體顯示。";
 "Nagram.TranslationProvider" = "翻譯 Provider";
 "Nagram.TranslationProvider.telegram" = "Telegram";
 "Nagram.TranslationProvider.google" = "Google";

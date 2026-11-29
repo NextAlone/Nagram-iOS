@@ -474,6 +474,11 @@
 "Nagram.ShowFoldersInShareSheet" = "共有画面にフォルダを表示";
 "Nagram.Section.Translation" = "翻訳";
 "Nagram.Section.Translation.Footer" = "翻訳 provider のみを置き換え、ターゲット言語は Telegram 標準の翻訳ボタンの選択に従います。LLM は OpenAI-compatible と Anthropic API 形式に対応し、API Key は端末内にのみ保存されます。「書式を保持」は太字やリンクなどの書式を HTML タグとして外部 provider に送信します。訳文にタグが現れる場合はオフにしてください。";
+"Nagram.ChineseScriptMode" = "閲覧時に中国語の字体を変換";
+"Nagram.ChineseScriptMode.off" = "オフ";
+"Nagram.ChineseScriptMode.simplified" = "簡体字";
+"Nagram.ChineseScriptMode.traditional" = "繁体字";
+"Nagram.ChineseScriptMode.Footer" = "送受信したメッセージの吹き出しにある中国語の字体を端末内で変換します。メッセージ全体のコピー、引用返信、検索には原文が使われます。書式付きの日付を含むメッセージは元の字体で表示されます。";
 "Nagram.TranslationProvider" = "翻訳 Provider";
 "Nagram.TranslationProvider.telegram" = "Telegram";
 "Nagram.TranslationProvider.google" = "Google";

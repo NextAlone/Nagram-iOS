@@ -827,11 +827,14 @@ public final class InteractiveTextNodeLayout: NSObject {
         }
         
         let (ranges, searchText) = findSubstringRanges(in: attributedString.string, query: text)
+        return self.textRangesRects(ranges: ranges.map { NSRange($0, in: searchText) }) // MARK: NAGRAM
+    }
 
+    // MARK: NAGRAM — Also render search ranges matched against the message before display conversion.
+    public func textRangesRects(ranges: [NSRange]) -> [[CGRect]] {
         var result: [[CGRect]] = []
-        for stringRange in ranges {
+        for range in ranges {
             var rects: [CGRect] = []
-            let range = NSRange(stringRange, in: searchText)
             for segment in self.segments {
                 for line in segment.lines.prefix(segment.visibleLineCount) {
                     guard let rangeValue = line.range else {
