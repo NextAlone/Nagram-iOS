@@ -1,4 +1,5 @@
 import XCTest
+import NagramSettings // MARK: NAGRAM
 @testable import TextFormat
 
 /// A reply quote stores the quoted text as the message has it, custom emoji included as their emoji characters. A text
@@ -121,5 +122,43 @@ final class QuoteTextRangeTests: XCTestCase {
 
         XCTAssertEqual(textLayoutRanges(layoutString: layout, originalText: text, originalRanges: ranges), [NSRange(location: 2, length: 2), NSRange(location: 0, length: 1)])
         XCTAssertTrue(textLayoutRanges(layoutString: layout, originalText: "👍👍發發發", originalRanges: ranges).isEmpty)
+    }
+
+    // MARK: NAGRAM — Reply options restore a selection in the expanded display text.
+    func testReplySelectionRestoresRepeatedQuoteAtSavedOffset() {
+        let range = replyQuoteSelectionRange(messageText: "发发，发发", quoteText: "发发", offset: 3)
+
+        XCTAssertEqual(range, NSRange(location: 3, length: 2))
+    }
+
+    func testReplySelectionRestoresOverlappingQuoteAtSavedOffset() {
+        let range = replyQuoteSelectionRange(messageText: "发发发", quoteText: "发发", offset: 1)
+
+        XCTAssertEqual(range, NSRange(location: 1, length: 2))
+    }
+
+    func testReplySelectionMapsQuoteThroughPanguSpaces() {
+        let text = "中文abc中文"
+        let display = NagramPangu.transform(text)
+        let range = replyQuoteSelectionRange(messageText: text, quoteText: "abc中文", offset: 2, insertedUtf16Offsets: display.insertedUtf16Offsets)
+
+        XCTAssertEqual(display.text, "中文 abc 中文")
+        XCTAssertEqual(range, NSRange(location: 3, length: 6))
+        XCTAssertEqual(range.map { (display.text as NSString).substring(with: $0) }, "abc 中文")
+    }
+
+    func testReplySelectionKeepsExpandedEmojiCoordinatesAfterPangu() {
+        let text = "💬中文abc💬中文def后"
+        let display = NagramPangu.transform(text, protectedUtf16Ranges: [0 ..< 2, 7 ..< 9])
+        let range = replyQuoteSelectionRange(messageText: text, quoteText: "abc💬中文def", offset: 4, insertedUtf16Offsets: display.insertedUtf16Offsets)
+        let layout = self.layoutString(display.text, customEmoji: ["💬"])
+
+        XCTAssertEqual(display.text, "💬中文 abc💬中文 def 后")
+        XCTAssertEqual(range, NSRange(location: 5, length: 11))
+        XCTAssertEqual(range.map { (display.text as NSString).substring(with: $0) }, "abc💬中文 def")
+
+        let layoutRanges = textLayoutRanges(layoutString: layout, originalText: display.text, originalRanges: range.map { [$0] } ?? [])
+        XCTAssertEqual(layoutRanges, [NSRange(location: 4, length: 10)])
+        XCTAssertEqual(layoutRanges.map { (layout.string as NSString).substring(with: $0) }, ["abc&中文 def"])
     }
 }

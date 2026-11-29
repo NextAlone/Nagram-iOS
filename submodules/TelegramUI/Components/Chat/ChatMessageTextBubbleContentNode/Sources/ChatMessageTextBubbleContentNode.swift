@@ -1066,11 +1066,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                                     if strongSelf.textSelectionNode == nil {
                                         strongSelf.updateIsExtractedToContextPreview(true)
                                         if let initialQuote = info.quote, item.message.id == initialQuote.messageId {
-                                            let nsString = item.message.text as NSString
-                                            let subRange = nsString.range(of: initialQuote.text)
-                                            if subRange.location != NSNotFound {
-                                                strongSelf.beginTextSelection(range: subRange, displayMenu: true)
-                                            }
+                                            strongSelf.restoreReplyQuoteSelection(initialQuote, messageText: item.message.text) // MARK: NAGRAM
                                         }
                                         
                                         if strongSelf.textSelectionState == nil {
@@ -1926,6 +1922,21 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         }
     }
     
+    // MARK: NAGRAM — Restore the saved occurrence in the text that the selection node receives.
+    private func restoreReplyQuoteSelection(_ quote: ChatControllerSubject.MessageOptionsInfo.Quote, messageText: String) {
+        let display = self.nagramDisplayText
+        let expectedText = display?.text ?? messageText
+        guard (display?.source ?? messageText).utf16.elementsEqual(messageText.utf16),
+              let range = replyQuoteSelectionRange(messageText: messageText, quoteText: quote.text, offset: quote.offset, insertedUtf16Offsets: display?.insertedUtf16Offsets ?? []),
+              let renderedText = self.textNode.attributedString?.string,
+              range.upperBound <= renderedText.utf16.count,
+              // A formatted date can replace text before or inside the selection.
+              renderedText.utf16.prefix(range.upperBound).elementsEqual(expectedText.utf16.prefix(range.upperBound)) else {
+            return
+        }
+        self.beginTextSelection(range: range, displayMenu: true)
+    }
+
     public func beginTextSelection(range: NSRange?, displayMenu: Bool = true) {
         guard let textSelectionNode = self.textSelectionNode else {
             return

@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettings // MARK: NAGRAM
 
 /// The range of a reply quote in a message's text: the occurrence of `quoteText` nearest to `offset` (a UTF-16
 /// offset into `string`), or the first occurrence when there is no offset.
@@ -36,6 +37,15 @@ public func findQuoteRange(string: String, quoteText: String, offset: Int?) -> N
         }
     }
     return currentRange
+}
+
+// MARK: NAGRAM — Restore the quote in display text before custom emoji become layout placeholders.
+public func replyQuoteSelectionRange(messageText: String, quoteText: String, offset: Int?, insertedUtf16Offsets: [Int] = []) -> NSRange? {
+    guard !quoteText.isEmpty, let sourceRange = findQuoteRange(string: messageText, quoteText: quoteText, offset: offset) else {
+        return nil
+    }
+    let range = NagramPangu.transformRange(sourceRange.lowerBound ..< sourceRange.upperBound, insertedUtf16Offsets: insertedUtf16Offsets)
+    return NSRange(range)
 }
 
 /// The range of a reply quote in a message's text as a text node lays it out, for that layout's rects.
