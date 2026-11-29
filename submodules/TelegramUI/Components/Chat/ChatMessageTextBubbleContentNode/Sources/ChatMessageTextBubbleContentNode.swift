@@ -123,9 +123,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     
     private var textSelectionState: Promise<ChatControllerSubject.MessageOptionsInfo.SelectionState>?
 
-    // MARK: NAGRAM — pangu display mapping for quote selection
-    private var nagramPanguInsertedUtf16Offsets: [Int] = []
-    private var nagramPanguSourceText: String?
+    // MARK: NAGRAM — Map quotes between stored text and Pangu display text.
+    private var nagramDisplayText: (source: String, text: String, insertedUtf16Offsets: [Int])?
     
     private var linkPreviewHighlightText: String?
     private var linkPreviewOptionsDisposable: Disposable?
@@ -495,22 +494,18 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 
                 // MARK: NAGRAM — 接收 / 历史展示时盘古之白
-                let nagramPanguSourceText: String?
-                let nagramPanguInsertedUtf16Offsets: [Int]
+                let nagramDisplayText: (source: String, text: String, insertedUtf16Offsets: [Int])?
                 if NagramSettings.shared.enablePanguOnReceiving {
                     let transform = NagramPangu.transform(rawText, protectedUtf16Ranges: nagramPanguProtectedRanges(rawText: rawText, messageEntities: messageEntities))
                     if !transform.insertedUtf16Offsets.isEmpty {
-                        nagramPanguSourceText = rawText
-                        nagramPanguInsertedUtf16Offsets = transform.insertedUtf16Offsets
+                        nagramDisplayText = (source: rawText, text: transform.text, insertedUtf16Offsets: transform.insertedUtf16Offsets)
                         rawText = transform.text
                         messageEntities = nagramPanguTransformEntities(messageEntities, insertedUtf16Offsets: transform.insertedUtf16Offsets)
                     } else {
-                        nagramPanguSourceText = nil
-                        nagramPanguInsertedUtf16Offsets = []
+                        nagramDisplayText = nil
                     }
                 } else {
-                    nagramPanguSourceText = nil
-                    nagramPanguInsertedUtf16Offsets = []
+                    nagramDisplayText = nil
                 }
                 
                 var formattedDateUpdatePeriod: Int32?
@@ -938,8 +933,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                                 )
                             ))
                             // MARK: NAGRAM
-                            strongSelf.nagramPanguSourceText = nagramPanguSourceText
-                            strongSelf.nagramPanguInsertedUtf16Offsets = nagramPanguInsertedUtf16Offsets
+                            strongSelf.nagramDisplayText = nagramDisplayText
                             animation.animator.updatePosition(layer: strongSelf.textNode.textNode.layer, position: realTextFrame.center, completion: nil)
                             animation.animator.updateBounds(layer: strongSelf.textNode.textNode.layer, bounds: CGRect(origin: CGPoint(), size: realTextFrame.size), completion: nil)
                             
@@ -1595,10 +1589,21 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         return nil
     }
     
+    // MARK: NAGRAM — Locate the original quote in the Pangu display text.
+    private func displayQuoteRange(layoutString: NSAttributedString, quoteText: String, offset: Int?) -> NSRange? {
+        if let display = self.nagramDisplayText, let sourceRange = findQuoteRange(string: display.source, quoteText: quoteText, offset: offset) {
+            let range = NagramPangu.transformRange(sourceRange.lowerBound ..< sourceRange.upperBound, insertedUtf16Offsets: display.insertedUtf16Offsets)
+            if let layoutRange = textLayoutRanges(layoutString: layoutString, originalText: display.text, originalRanges: [NSRange(range)]).first {
+                return layoutRange
+            }
+        }
+        return findQuoteRange(layoutString: layoutString, quoteText: quoteText, offset: offset)
+    }
+
     public func getQuoteRect(quote: String, offset: Int?) -> CGRect? {
         var rectsSet: [CGRect] = []
         if !quote.isEmpty, let cachedLayout = self.textNode.textNode.cachedLayout, let layoutString = cachedLayout.attributedString {
-            let range = findQuoteRange(layoutString: layoutString, quoteText: quote, offset: offset)
+            let range = self.displayQuoteRange(layoutString: layoutString, quoteText: quote, offset: offset) // MARK: NAGRAM
             if let range, let rects = cachedLayout.rangeRects(in: range)?.rects, !rects.isEmpty {
                 rectsSet = rects
             }
@@ -1622,7 +1627,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
     public func updateQuoteTextHighlightState(text: String?, offset: Int?, color: UIColor, animated: Bool) {
         var rectsSet: [CGRect] = []
         if let text = text, !text.isEmpty, let cachedLayout = self.textNode.textNode.cachedLayout, let layoutString = cachedLayout.attributedString {
-            let quoteRange = findQuoteRange(layoutString: layoutString, quoteText: text, offset: offset)
+            let quoteRange = self.displayQuoteRange(layoutString: layoutString, quoteText: text, offset: offset) // MARK: NAGRAM
             if let quoteRange, let rects = cachedLayout.rangeRects(in: quoteRange)?.rects, !rects.isEmpty {
                 rectsSet = rects
             }
@@ -1717,6 +1722,15 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     guard let strongSelf = self, let item = strongSelf.item else {
                         return
                     }
+                    // MARK: NAGRAM — The reply controller expects offsets in the stored message.
+                    if case let .quote(range) = action, let display = strongSelf.nagramDisplayText, !display.insertedUtf16Offsets.isEmpty, display.source == item.message.text, display.text.utf16.count == strongSelf.textNode.attributedString?.length {
+                        guard let selection = strongSelf.getCurrentTextSelection(customRange: NSRange(range)) else {
+                            return
+                        }
+                        let sourceRange = selection.offset ..< (selection.offset + selection.text.utf16.count)
+                        item.controllerInteraction.performTextSelectionAction(item.message, true, NSAttributedString(string: selection.text), selection.entities, .quote(range: sourceRange))
+                        return
+                    }
                     item.controllerInteraction.performTextSelectionAction(item.message, true, text, nil, action)
                 })
                 textSelectionNode.updateRange = { [weak self] selectionRange in
@@ -1734,7 +1748,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                         }
                     }
                     if let textSelectionState = strongSelf.textSelectionState {
-                        textSelectionState.set(.single(strongSelf.getSelectionState(range: selectionRange)))
+                        // MARK: NAGRAM — Use text offsets with custom emoji placeholders expanded.
+                        textSelectionState.set(.single(strongSelf.getSelectionState(range: strongSelf.textSelectionNode?.getSelection())))
                     }
                 }
                 
@@ -1849,11 +1864,10 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         guard let textSelectionNode = self.textSelectionNode else {
             return
         }
-        guard let string = self.textNode.textNode.cachedLayout?.attributedString else {
+        guard let string = self.textNode.attributedString else { // MARK: NAGRAM — setSelection expects expanded text offsets.
             return
         }
-        let nsString = string.string as NSString
-        let range = range ?? NSRange(location: 0, length: nsString.length)
+        let range = range ?? NSRange(location: 0, length: string.length)
         textSelectionNode.setSelection(range: range, displayMenu: displayMenu)
     }
     
@@ -1904,9 +1918,10 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         var offset = displayRange.location
         var entitySource: [MessageTextEntity]? = item.message.textEntitiesAttribute?.entities
 
-        if !self.nagramPanguInsertedUtf16Offsets.isEmpty, let sourceText = self.nagramPanguSourceText {
+        if let display = self.nagramDisplayText {
+            let sourceText = display.source
             let sourceNSString = sourceText as NSString
-            let mapped = NagramPangu.reverseTransformRange(displayRange, insertedUtf16Offsets: self.nagramPanguInsertedUtf16Offsets, originalLength: sourceNSString.length)
+            let mapped = NagramPangu.reverseTransformRange(displayRange, insertedUtf16Offsets: display.insertedUtf16Offsets, originalLength: sourceNSString.length)
             let mappedRange = normalizedSelectionRange(mapped, length: sourceNSString.length)
             guard mappedRange.length > 0 else {
                 return nil

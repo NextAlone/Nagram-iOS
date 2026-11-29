@@ -543,7 +543,18 @@ public final class TextSelectionNode: ASDisplayNode {
             return NSRange(location: location, length: upperBound - location)
         }
         
-        return normalizedSelectionRange(adjustedRange, length: attributedString.length)
+        return normalizedSelectionRange(adjustedRange, length: self.originalTextLength(attributedString)) // MARK: NAGRAM
+    }
+
+    // MARK: NAGRAM — Selection in original text includes the text behind custom emoji placeholders.
+    private func originalTextLength(_ attributedString: NSAttributedString) -> Int {
+        var originalLength = attributedString.length
+        attributedString.enumerateAttribute(originalTextAttributeKey, in: NSRange(location: 0, length: attributedString.length), options: []) { value, range, _ in
+            if let value = value as? OriginalTextAttribute {
+                originalLength += value.string.utf16.count - range.length
+            }
+        }
+        return originalLength
     }
     
     private func convertSelectionFromOriginalText(attributedString: NSAttributedString, range: NSRange) -> NSRange {
@@ -617,7 +628,10 @@ public final class TextSelectionNode: ASDisplayNode {
         guard let currentRange = self.currentRange, let attributedString = self.textNodeOrView.currentText else {
             return nil
         }
-        let range = NSRange(location: min(currentRange.0, currentRange.1), length: max(currentRange.0, currentRange.1) - min(currentRange.0, currentRange.1))
+        // MARK: NAGRAM — The active selection may outlive a layout whose text has shrunk.
+        let lowerBound = min(max(0, min(currentRange.0, currentRange.1)), attributedString.length)
+        let upperBound = min(max(lowerBound, max(currentRange.0, currentRange.1)), attributedString.length)
+        let range = NSRange(location: lowerBound, length: upperBound - lowerBound)
         return self.convertSelectionToOriginalText(attributedString: attributedString, range: range)
     }
     
@@ -822,7 +836,11 @@ public final class TextSelectionNode: ASDisplayNode {
                 self.contextMenu?.dismiss()
                 // The text as it is now: a host whose text changes under an open menu (a message widget keeps running)
                 // would otherwise get the length it had when the menu appeared.
-                self.setSelection(range: NSRange(location: 0, length: self.textNodeOrView.currentText?.length ?? realFullRange.length), displayMenu: true)
+                // MARK: NAGRAM — setSelection expects a range in the expanded text.
+                guard let currentText = self.textNodeOrView.currentText else {
+                    return
+                }
+                self.setSelection(range: NSRange(location: 0, length: self.originalTextLength(currentText)), displayMenu: true)
             })
             if self.selectAllAfterCopy {
                 actions.insert(selectAllAction, at: self.enableCopy ? 1 : 0)

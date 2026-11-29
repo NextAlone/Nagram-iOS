@@ -4,6 +4,14 @@ import Foundation
 /// offset into `string`), or the first occurrence when there is no offset.
 public func findQuoteRange(string: String, quoteText: String, offset: Int?) -> NSRange? {
     let nsString = string as NSString
+    // MARK: NAGRAM — Use the known occurrence even when it overlaps an earlier match.
+    let quoteLength = quoteText.utf16.count
+    if let offset, offset >= 0, offset <= nsString.length, quoteLength <= nsString.length - offset {
+        let range = NSRange(location: offset, length: quoteLength)
+        if nsString.substring(with: range) == quoteText {
+            return range
+        }
+    }
     var currentRange: NSRange?
     while true {
         let startOffset = currentRange?.upperBound ?? 0
@@ -37,7 +45,33 @@ public func findQuoteRange(string: String, quoteText: String, offset: Int?) -> N
 /// their emoji characters. The quote is therefore looked for in the original text and its range mapped back onto
 /// `layoutString`; a quote boundary falling inside an emoji's text takes in the whole placeholder.
 public func findQuoteRange(layoutString: NSAttributedString, quoteText: String, offset: Int?) -> NSRange? {
-    // Each placeholder: its range in `layoutString`, and the range of the text it stands for in the original text.
+    let source = textLayoutSource(layoutString)
+    guard let originalRange = findQuoteRange(string: source.text, quoteText: quoteText, offset: offset) else {
+        return nil
+    }
+    return layoutRange(for: originalRange, replacements: source.replacements)
+}
+
+// MARK: NAGRAM — Map already matched ranges by offset, including overlapping text and custom emoji.
+public func textLayoutRanges(layoutString: NSAttributedString, originalText: String, originalRanges: [NSRange]) -> [NSRange] {
+    guard !originalRanges.isEmpty else {
+        return []
+    }
+    let source = textLayoutSource(layoutString)
+    guard source.text.utf16.elementsEqual(originalText.utf16) else {
+        return []
+    }
+    let length = source.text.utf16.count
+    return originalRanges.compactMap { range in
+        guard range.location >= 0, range.location <= length, range.length > 0, range.length <= length - range.location else {
+            return nil
+        }
+        return layoutRange(for: range, replacements: source.replacements)
+    }
+}
+
+// MARK: NAGRAM — Expand custom emoji placeholders once for both quote and search range mapping.
+private func textLayoutSource(_ layoutString: NSAttributedString) -> (text: String, replacements: [(layoutRange: NSRange, originalRange: NSRange)]) {
     var replacements: [(layoutRange: NSRange, originalRange: NSRange)] = []
     let originalString = NSMutableString()
     let layoutNSString = layoutString.string as NSString
@@ -50,13 +84,11 @@ public func findQuoteRange(layoutString: NSAttributedString, quoteText: String, 
             originalString.append(layoutNSString.substring(with: range))
         }
     })
-    if replacements.isEmpty {
-        return findQuoteRange(string: layoutString.string, quoteText: quoteText, offset: offset)
-    }
-    guard let originalRange = findQuoteRange(string: originalString as String, quoteText: quoteText, offset: offset) else {
-        return nil
-    }
+    return (originalString as String, replacements)
+}
 
+// MARK: NAGRAM
+private func layoutRange(for originalRange: NSRange, replacements: [(layoutRange: NSRange, originalRange: NSRange)]) -> NSRange {
     func layoutPosition(originalPosition: Int, isUpperBound: Bool) -> Int {
         var delta = 0
         for replacement in replacements {

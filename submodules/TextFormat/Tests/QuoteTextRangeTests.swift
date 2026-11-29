@@ -106,4 +106,20 @@ final class QuoteTextRangeTests: XCTestCase {
 
         XCTAssertNil(findQuoteRange(layoutString: layout, quoteText: "original 💬 text", offset: 0))
     }
+
+    // MARK: NAGRAM
+    func testKnownQuoteOffsetDistinguishesOverlappingOccurrences() {
+        let layout = self.layoutString("💬发发发", customEmoji: ["💬"])
+
+        XCTAssertEqual(findQuoteRange(layoutString: layout, quoteText: "发发", offset: 3), NSRange(location: 2, length: 2))
+    }
+
+    func testMatchedRangesMapThroughCustomEmojiWithoutSearchingAgain() {
+        let text = "👍👍发发发"
+        let layout = self.layoutString(text, customEmoji: ["👍👍"])
+        let ranges = [NSRange(location: 5, length: 2), NSRange(location: 2, length: 2), NSRange(location: NSNotFound, length: 1)]
+
+        XCTAssertEqual(textLayoutRanges(layoutString: layout, originalText: text, originalRanges: ranges), [NSRange(location: 2, length: 2), NSRange(location: 0, length: 1)])
+        XCTAssertTrue(textLayoutRanges(layoutString: layout, originalText: "👍👍發發發", originalRanges: ranges).isEmpty)
+    }
 }
