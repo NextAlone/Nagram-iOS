@@ -178,6 +178,8 @@
 "Nagram.PanguOnSending" = "送信メッセージをPangu化";
 "Nagram.PanguOnEditing" = "編集メッセージをPangu化";
 "Nagram.HideRecordingButton" = "音声録音ボタンを非表示";
+"Nagram.HideGroupCommandButton" = "グループのコマンドボタンを非表示";
+"Nagram.HidePrivateChatGiftButton" = "個人チャットのギフトボタンを非表示";
 "Nagram.UploadSpeedBoost" = "アップロード高速化";
 "Nagram.Section.Network" = "ネットワーク高速化";
 "Nagram.VideoPIPSwipeUp" = "上スワイプでピクチャインピクチャ";

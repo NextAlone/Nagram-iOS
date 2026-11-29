@@ -16,6 +16,8 @@ enum NagramSettingsSyncKeys {
         "nagram.showAccountAvatarInInput",
         "nagram.showAccountAvatarInInputOnlyWithMultipleAccounts",
         "nagram.hideRecordingButton",
+        "nagram.hideGroupCommandButton",
+        "nagram.hidePrivateChatGiftButton",
         "nagram.secondsInMessages",
         "nagram.showForwardedMessageDate",
         "nagram.forwardHideSenderNamesByDefault",

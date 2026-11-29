@@ -178,6 +178,8 @@
 "Nagram.PanguOnSending" = "Enable Pangu on Sending";
 "Nagram.PanguOnEditing" = "Enable Pangu on Editing";
 "Nagram.HideRecordingButton" = "Hide Voice Recording Button";
+"Nagram.HideGroupCommandButton" = "Hide Command Button in Groups";
+"Nagram.HidePrivateChatGiftButton" = "Hide Gift Button in Private Chats";
 "Nagram.UploadSpeedBoost" = "Upload Boost";
 "Nagram.Section.Network" = "Network Boost";
 "Nagram.VideoPIPSwipeUp" = "Swipe Up for Picture-in-Picture";

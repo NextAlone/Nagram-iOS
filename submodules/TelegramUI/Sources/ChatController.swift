@@ -485,6 +485,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
     var stickerSettings: ChatInterfaceStickerSettings
     var stickerSettingsDisposable: Disposable?
+    private var inputAccessorySettingsDisposable: Disposable? // MARK: NAGRAM
     
     var applicationInForegroundDisposable: Disposable?
     var applicationInFocusDisposable: Disposable?
@@ -7089,6 +7090,17 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         })
         
+        // MARK: NAGRAM — Recompute the input panel when its button visibility changes in an open chat.
+        self.inputAccessorySettingsDisposable = combineLatest(queue: .mainQueue(),
+            nagramBoolSignal("nagram.hideGroupCommandButton", defaultValue: false),
+            nagramBoolSignal("nagram.hidePrivateChatGiftButton", defaultValue: false)
+        ).startStrict(next: { [weak self] _ in
+            guard let self, self.isNodeLoaded else {
+                return
+            }
+            self.updateChatPresentationInterfaceState(animated: false, interactive: false, { $0 })
+        })
+
         self.stickerSettingsDisposable = combineLatest(queue: Queue.mainQueue(),
             context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.stickerSettings]),
             self.disableStickerAnimationsPromise.get(),
@@ -7308,6 +7320,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.choosingStickerActivityDisposable?.dispose()
         self.automaticMediaDownloadSettingsDisposable?.dispose()
         self.stickerSettingsDisposable?.dispose()
+        self.inputAccessorySettingsDisposable?.dispose() // MARK: NAGRAM
         self.searchQuerySuggestionState?.1.dispose()
         self.recorderDataDisposable.dispose()
         self.displaySendWhenOnlineTipDisposable.dispose()

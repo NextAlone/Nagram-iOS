@@ -544,6 +544,8 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.TextStyleToolbar", action: textStyleToolbarAction),
             .navigation(titleKey: "Nagram.TextStyleMenu", action: textStyleMenuAction),
             .toggle(titleKey: "Nagram.HideRecordingButton", get: { NagramSettings.shared.hideRecordingButton }, set: { NagramSettings.shared.hideRecordingButton = $0 }),
+            .toggle(titleKey: "Nagram.HideGroupCommandButton", get: { NagramSettings.shared.hideGroupCommandButton }, set: { NagramSettings.shared.hideGroupCommandButton = $0 }),
+            .toggle(titleKey: "Nagram.HidePrivateChatGiftButton", get: { NagramSettings.shared.hidePrivateChatGiftButton }, set: { NagramSettings.shared.hidePrivateChatGiftButton = $0 }),
         ]),
         NagramGroup(tab: .messages, headerKey: "Nagram.Section.MessageMenu", footerKeys: [], rows: [
             .navigation(titleKey: "Nagram.MessageMenu", action: messageMenuAction),

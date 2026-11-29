@@ -213,7 +213,8 @@ func inputTextPanelStateForChatPresentationInterfaceState(_ chatPresentationInte
                             showPremiumGift = true
                         }
                     }
-                    if isTextEmpty, showPremiumGift, let peer = chatPresentationInterfaceState.renderedPeer?.peer as? TelegramUser, !peer.isDeleted && peer.botInfo == nil && !peer.flags.contains(.isSupport) { //&& chatPresentationInterfaceState.suggestPremiumGift {
+                    // MARK: NAGRAM
+                    if isTextEmpty, showPremiumGift, let peer = chatPresentationInterfaceState.renderedPeer?.peer as? TelegramUser, !peer.isDeleted && peer.botInfo == nil && !peer.flags.contains(.isSupport), !NagramSettings.shared.hidePrivateChatGiftButton { //&& chatPresentationInterfaceState.suggestPremiumGift {
                         accessoryItems.append(.gift)
                     }
                 }
@@ -261,7 +262,17 @@ func inputTextPanelStateForChatPresentationInterfaceState(_ chatPresentationInte
                 }
                 
                 if isTextEmpty && chatPresentationInterfaceState.hasBots && chatPresentationInterfaceState.hasBotCommands && !hasForward {
-                    accessoryItems.append(.commands)
+                    // MARK: NAGRAM
+                    let peer = chatPresentationInterfaceState.renderedPeer?.peer
+                    let isGroup: Bool
+                    if let channel = peer as? TelegramChannel, case .group = channel.info {
+                        isGroup = !channel.isMonoForum
+                    } else {
+                        isGroup = peer is TelegramGroup
+                    }
+                    if !isGroup || !NagramSettings.shared.hideGroupCommandButton {
+                        accessoryItems.append(.commands)
+                    }
                 }
                 
                 if !canSendTextMessages {

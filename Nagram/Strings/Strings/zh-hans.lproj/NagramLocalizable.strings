@@ -178,6 +178,8 @@
 "Nagram.PanguOnSending" = "发送消息 Pangu 化";
 "Nagram.PanguOnEditing" = "编辑消息 Pangu 化";
 "Nagram.HideRecordingButton" = "隐藏语音录制按钮";
+"Nagram.HideGroupCommandButton" = "隐藏群组「/」命令按钮";
+"Nagram.HidePrivateChatGiftButton" = "隐藏私聊礼物按钮";
 "Nagram.UploadSpeedBoost" = "上传加速";
 "Nagram.Section.Network" = "网络加速";
 "Nagram.VideoPIPSwipeUp" = "上滑打开画中画";

@@ -271,6 +271,12 @@ public final class NagramSettings {
     /// 隐藏语音录制按钮
     @NagramDefault("nagram.hideRecordingButton", false)
     public var hideRecordingButton: Bool
+    /// 隐藏群组输入框的「/」命令按钮
+    @NagramDefault("nagram.hideGroupCommandButton", false)
+    public var hideGroupCommandButton: Bool
+    /// 隐藏私聊输入框的礼物按钮
+    @NagramDefault("nagram.hidePrivateChatGiftButton", false)
+    public var hidePrivateChatGiftButton: Bool
     /// 消息时间戳显示秒
     @NagramDefault("nagram.secondsInMessages", false)
     public var secondsInMessages: Bool
