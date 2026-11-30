@@ -71,6 +71,10 @@ private final class CachedVideoLoader: NSObject, AVAssetResourceLoaderDelegate {
 private func cachedFrameTimes(track: AVAssetTrack, ranges: [Range<Int64>]) -> [CMTime] {
     guard let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder() else { return [] }
     let lastIndex = cursor.stepInDecodeOrder(byCount: Int64(Int32.max))
+    // Space the targets over the movie so a growing prefix of even a very long video
+    // fits in the retained sampling history. Probe the opening seconds immediately.
+    let duration = cursor.presentationTimeStamp.seconds
+    let step = duration.isFinite ? max(2.0, ceil(duration / 192.0)) : 2.0
     var index = lastIndex
     func move(to position: Int64) {
         index += cursor.stepInDecodeOrder(byCount: position - index)
@@ -115,13 +119,9 @@ private func cachedFrameTimes(track: AVAssetTrack, ranges: [Range<Int64>]) -> [C
 
         // Anchor the sample times so that each extra block doesn't re-analyze nearly the
         // same frame. Include both ends and well-spaced points if a large range arrived.
-        let step = 2.0
         let lower = ceil(start / step) * step
         let upper = floor(end / step) * step
-        var seconds = [start]
-        if end - start < step {
-            seconds.append(floor(end * 2.0) / 2.0)
-        }
+        var seconds = [start, 0.5, 1.0, 2.0, 4.0]
         if lower <= upper {
             seconds += [upper, lower, floor((lower + upper) / (2.0 * step)) * step, lower + step, upper - step]
         }

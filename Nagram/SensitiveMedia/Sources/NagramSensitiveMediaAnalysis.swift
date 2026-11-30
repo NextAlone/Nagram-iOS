@@ -1,7 +1,10 @@
 import AccountContext
+import CryptoKit
+import DirectMediaImageCache
 import Foundation
 import ImageIO
 import NagramSettingsSignal
+import PhotoResources
 import SensitiveContentAnalysis
 import SwiftSignalKit
 import TelegramCore
@@ -9,10 +12,44 @@ import TinyThumbnail
 import UIKit
 import UniformTypeIdentifiers
 
-public enum NagramSensitiveMediaState: Equatable {
-    case unmasked
-    case pending
-    case sensitive
+public enum NagramSensitiveMediaDisplay: Equatable {
+    case photo(width: Int)
+    case grid(width: Int, prefersVideoCover: Bool = true)
+    case smallest
+    case representation(id: EngineMediaResource.Id)
+    case videoPoster(NagramSensitiveMediaVideoPoster)
+}
+
+public final class NagramSensitiveMediaVideoPoster: Equatable {
+    fileprivate enum Frame: Equatable {
+        case waiting
+        case thumbnail
+        case generated(String)
+    }
+
+    private let current = Promise<(EngineMediaResource.Id?, Frame)>((nil, .waiting))
+
+    public init() {}
+
+    public static func == (lhs: NagramSensitiveMediaVideoPoster, rhs: NagramSensitiveMediaVideoPoster) -> Bool { lhs === rhs }
+
+    /// Each image signal gets its own generation, so a discarded renderer cannot change the current poster.
+    public func observe(_ file: TelegramMediaFile) -> (String?) -> Void {
+        let id = EngineMediaResource.Id(file.resource.id)
+        let frame = ValuePromise<Frame>(.waiting, ignoreRepeated: true)
+        self.current.set(frame.get() |> map { (id, $0) })
+        return { path in
+            if let path {
+                frame.set(path.isEmpty ? .waiting : .generated(path))
+            } else {
+                frame.set(.thumbnail)
+            }
+        }
+    }
+
+    fileprivate func frame(for id: EngineMediaResource.Id) -> Signal<Frame, NoError> {
+        return self.current.get() |> map { $0.0 == id ? $0.1 : .waiting } |> distinctUntilChanged
+    }
 }
 
 public var nagramSensitiveMediaAnalysisAvailable: Bool {
@@ -25,17 +62,10 @@ public var nagramSensitiveMediaAnalysisAvailable: Bool {
 @available(iOS 17.0, *)
 private struct AnalysisKey {
     let path: String
-    let persistent: Bool
+    let reuse: NagramResourceVerdictReuse
     let namespace: String
 
     var directory: URL { URL(fileURLWithPath: path).deletingLastPathComponent() }
-}
-
-// A partial video has timestamps but no final verdict until a frame is flagged
-// or the whole file is classified. Both inputs share this record.
-private struct AnalysisRecord: Codable {
-    var verdict: Bool?
-    var sampledTimes: Set<Int64> = []
 }
 
 private final class AnalysisFile {
@@ -54,6 +84,14 @@ private enum AnalysisInput {
     case bytes(Data, complete: Bool)
     case cachedVideo(NagramCachedVideoSnapshot, mimeType: String)
 
+    var isVideo: Bool {
+        switch self {
+        case let .file(_, _, video): return video
+        case .bytes: return false
+        case .cachedVideo: return true
+        }
+    }
+
     func analyze(excluding sampledTimes: Set<Int64>, key: AnalysisKey) async throws -> (verdict: Bool?, sampledTimes: [Int64]) {
         let analyzer = SCSensitivityAnalyzer()
         guard analyzer.analysisPolicy != .disabled else { return (nil, []) }
@@ -66,7 +104,7 @@ private enum AnalysisInput {
             }
             return (times.isEmpty ? nil : sensitive, times)
         case let .bytes(data, complete):
-            let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix")) {
+            let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix"), allowsPersistentCache: key.reuse.allowsDisk) {
                 let source = CGImageSourceCreateIncremental(nil)
                 CGImageSourceUpdateData(source, data as CFData, complete)
                 let options: [CFString: Any] = [
@@ -82,7 +120,7 @@ private enum AnalysisInput {
             // MediaBox names its files by resource ID. Give the framework a typed URL
             // for the duration of the scan, without leaving a second link in the cache.
             let file = AnalysisFile(path: path, fileExtension: fileExtension)
-            let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image")) {
+            let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image"), allowsPersistentCache: key.reuse.allowsDisk) {
                 defer { withExtendedLifetime(file) {} }
                 let url = URL(fileURLWithPath: file.file.path)
                 if !video {
@@ -109,9 +147,8 @@ private final class AnalysisQueue {
 
     private final class Request {
         let key: AnalysisKey
-        var file: AnalysisInput?
-        var snapshot: AnalysisInput?
-        var receivedFile = false
+        var work = NagramAnalysisWork<AnalysisInput>()
+        var samplesSinceSave = 0
         let subscribers = Bag<(Bool?, Bool) -> Void>()
         var task: Task<Void, Never>?
         var rangeSubscription: Disposable?
@@ -126,22 +163,33 @@ private final class AnalysisQueue {
     private let queue = Queue(name: "NagramSensitiveMedia.analysis", qos: .utility)
     private let results = NSCache<NSString, NSNumber>()
     private var requests: [String: Request] = [:]
-    private var waiting: [Request] = []
-    private var running = 0
+    private var scheduler = NagramAnalysisScheduler<Request>()
+    private final class SampledFrames {
+        let record: AnalysisRecord
+        init(_ record: AnalysisRecord) { self.record = record }
+    }
+    private let sampled = NSCache<NSString, SampledFrames>()
 
     private init() {
         self.results.countLimit = 1024
+        self.sampled.countLimit = 256
     }
 
     func cachedResult(key: AnalysisKey) -> Bool? {
-        self.results.object(forKey: key.path as NSString)?.boolValue
+        key.reuse.memory ? self.results.object(forKey: key.path as NSString)?.boolValue : nil
+    }
+
+    func hasAnalyzedFrames(key: AnalysisKey) -> Bool {
+        key.reuse.memory && self.sampled.object(forKey: key.path as NSString) != nil
     }
 
     private func save(_ request: Request) {
-        if let verdict = request.record.verdict {
+        request.samplesSinceSave = 0
+        if request.key.reuse.memory, let verdict = request.record.verdict {
+            self.sampled.removeObject(forKey: request.key.path as NSString)
             self.results.setObject(NSNumber(value: verdict), forKey: request.key.path as NSString)
         }
-        if request.key.persistent, let data = try? JSONEncoder().encode(request.record) {
+        if request.key.reuse.disk, let data = try? JSONEncoder().encode(request.record) {
             try? data.write(to: URL(fileURLWithPath: request.key.path), options: .atomic)
         }
     }
@@ -158,7 +206,9 @@ private final class AnalysisQueue {
                 request = existing
             } else {
                 var record = AnalysisRecord()
-                if key.persistent, let data = try? Data(contentsOf: URL(fileURLWithPath: key.path)),
+                if key.reuse.memory, let remembered = self.sampled.object(forKey: key.path as NSString) {
+                    record = remembered.record
+                } else if key.reuse.disk, let data = try? Data(contentsOf: URL(fileURLWithPath: key.path)),
                    let saved = try? JSONDecoder().decode(AnalysisRecord.self, from: data) {
                     if let verdict = saved.verdict {
                         self.results.setObject(NSNumber(value: verdict), forKey: key.path as NSString)
@@ -175,20 +225,17 @@ private final class AnalysisQueue {
                 subscriber.putNext(verdict)
                 if final { subscriber.putCompletion() }
             }
-            if !request.record.sampledTimes.isEmpty { subscriber.putNext(false) }
+            if !request.record.sampledTimes.isEmpty {
+                if key.reuse.memory { self.sampled.setObject(SampledFrames(request.record), forKey: key.path as NSString) }
+                subscriber.putNext(false)
+            }
 
             func enqueue(_ value: AnalysisInput, isSnapshot: Bool) {
                 guard self.requests[key.path] === request else { return }
-                let idle = request.task == nil && request.file == nil && request.snapshot == nil
-                if isSnapshot {
-                    request.snapshot = value
-                } else {
-                    guard !request.receivedFile else { return }
-                    request.receivedFile = true
-                    request.file = value
-                }
+                let idle = request.task == nil && request.work.next == nil
+                guard request.work.offer(value, isSnapshot: isSnapshot) else { return }
                 if idle {
-                    self.waiting.append(request)
+                    self.scheduler.enqueue(request)
                     self.startWaitingRequests()
                 }
             }
@@ -213,45 +260,39 @@ private final class AnalysisQueue {
 
     private func remove(_ request: Request) {
         self.requests.removeValue(forKey: request.key.path)
-        self.waiting.removeAll(where: { $0 === request })
+        self.scheduler.remove(request)
+        if request.samplesSinceSave > 0 { self.save(request) }
         request.rangeSubscription?.dispose()
         request.rangeSubscription = nil
     }
 
     private func startWaitingRequests() {
-        while self.running < 2, !self.waiting.isEmpty {
-            let request = self.waiting.removeFirst()
-            guard let input = request.file ?? request.snapshot else { continue }
-            let isSnapshot = request.file == nil
-            if isSnapshot { request.snapshot = nil } else { request.file = nil }
-            let sampledTimes = request.record.sampledTimes
-            self.running += 1
+        while let (request, isVideo) = self.scheduler.startNext(isVideo: { $0.work.next?.isVideo == true }) {
+            let (input, isSnapshot) = request.work.take()
+            let sampledTimes = Set(request.record.sampledTimes)
             request.task = Task.detached(priority: .utility) {
                 let result = try? await input.analyze(excluding: sampledTimes, key: request.key)
                 self.queue.async {
-                    self.running -= 1
+                    self.scheduler.finished(isVideo: isVideo)
                     request.task = nil
                     if self.requests[request.key.path] === request {
                         let verdict = result?.verdict
-                        if let verdict, !isSnapshot || verdict {
-                            request.record = AnalysisRecord(verdict: verdict)
-                            self.save(request)
+                        switch request.record.accept(verdict: verdict, times: result?.sampledTimes ?? [], isSnapshot: isSnapshot, observesRanges: request.rangeSubscription != nil) {
+                        case let .finished(final):
+                            if final != nil { self.save(request) }
                             self.remove(request)
-                            for notify in request.subscribers.copyItems() { notify(verdict, true) }
-                        } else if request.rangeSubscription == nil {
-                            self.remove(request)
-                            for notify in request.subscribers.copyItems() { notify(nil, true) }
-                        } else {
-                            if !isSnapshot { request.receivedFile = false }
-                            if let times = result?.sampledTimes, !times.isEmpty {
-                                let firstClear = request.record.sampledTimes.isEmpty
-                                request.record.sampledTimes.formUnion(times)
-                                self.save(request)
-                                if firstClear {
-                                    for notify in request.subscribers.copyItems() { notify(false, false) }
-                                }
+                            for notify in request.subscribers.copyItems() { notify(final, true) }
+                        case let .continueSampling(firstClear, added):
+                            if !isSnapshot { request.work.retryFile() }
+                            request.samplesSinceSave += added
+                            if firstClear || request.samplesSinceSave >= 24 { self.save(request) }
+                            if added > 0, request.key.reuse.memory {
+                                self.sampled.setObject(SampledFrames(request.record), forKey: request.key.path as NSString)
                             }
-                            if request.file != nil || request.snapshot != nil { self.waiting.append(request) }
+                            if firstClear {
+                                for notify in request.subscribers.copyItems() { notify(false, false) }
+                            }
+                            if request.work.next != nil { self.scheduler.enqueue(request) }
                         }
                     }
                     self.startWaitingRequests()
@@ -262,32 +303,45 @@ private final class AnalysisQueue {
 }
 
 @available(iOS 17.0, *)
-private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resources, isThumbnail: Bool, imageData: Signal<Data, NoError>?, policy: Int) -> Signal<NagramSensitiveMediaState, NoError> {
+private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resources, isThumbnail: Bool, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, imageData: Signal<Data, NoError>?, policy: Int) -> Signal<NagramSensitiveMediaState, NoError> {
     var checks: [Signal<NagramSensitiveMediaState, NoError>] = []
     var hasSensitiveResult = false
     let os = ProcessInfo.processInfo.operatingSystemVersion
-    let namespace = "v1-\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)-\(policy)"
+    let namespace = "v2-\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)-\(policy)"
+
+    // Some gallery and layer-only callers have no message. Treat all representations of
+    // an encrypted file/photo alike, including ordinary-looking previews and tiny images.
+    let hasSecretResource: Bool
+    switch media {
+    case let .file(file):
+        hasSecretResource = file.resource is SecretFileMediaResource
+            || file.previewRepresentations.contains { $0.resource is SecretFileMediaResource }
+            || file.videoCover?.representations.contains { $0.resource is SecretFileMediaResource } == true
+    case let .image(image):
+        hasSecretResource = image.representations.contains { $0.resource is SecretFileMediaResource }
+            || image.video?.resource is SecretFileMediaResource
+            || image.videoRepresentations.contains { $0.resource is SecretFileMediaResource }
+    default:
+        hasSecretResource = false
+    }
 
     func key(for resource: EngineMediaResource, evidence: String) -> AnalysisKey {
         let raw = resource._asResource()
         // Telegram's cloud IDs identify immutable media. Mutable URLs and placeholder
         // resources can only reuse a verdict after checking the actual content digest.
-        let persistent = raw is CloudDocumentMediaResource || raw is CloudPhotoSizeMediaResource
+        let allowsDisk = allowsPersistentCache && !hasSecretResource && !(raw is SecretFileMediaResource)
+        let stableId = raw is CloudDocumentMediaResource || raw is CloudPhotoSizeMediaResource
             || raw is CloudDocumentSizeMediaResource || raw is CloudFileMediaResource
             || (raw as? CloudPeerPhotoSizeMediaResource)?.photoId != nil
             || raw is LocalFileMediaResource || raw is SecretFileMediaResource
-        let id = persistent ? resource.id.stringRepresentation : UUID().uuidString
-        let path = resources.cachedRepresentationPath(id: id, representationId: "nagram-sensitive-\(namespace)-\(evidence)", keepDuration: .general)
-        return AnalysisKey(path: path, persistent: persistent, namespace: namespace)
+        let id = stableId ? resource.id.stringRepresentation : UUID().uuidString
+        let path = resources.cachedRepresentationPath(id: id, representationId: "nagram-sensitive-\(namespace)-\(allowsDisk ? evidence : "ephemeral-" + evidence)", keepDuration: .general)
+        return AnalysisKey(path: path, reuse: NagramResourceVerdictReuse(stable: stableId, allowsDisk: allowsDisk), namespace: namespace)
     }
 
-    func addCheck(_ input: Signal<AnalysisInput, NoError>, key: AnalysisKey, canClear: Bool, snapshots: Signal<AnalysisInput, NoError>? = nil) {
+    func addCheck(_ input: Signal<AnalysisInput, NoError>, key: AnalysisKey, canClear: Bool, evidence: NagramImageEvidence = .complete, snapshots: Signal<AnalysisInput, NoError>? = nil) {
         func state(for result: Bool?) -> NagramSensitiveMediaState {
-            switch result {
-            case true?: return .sensitive
-            case false? where canClear: return .unmasked
-            default: return .pending
-            }
+            NagramSensitiveMediaState(result: result, canClear: canClear, evidence: evidence)
         }
         if let cached = AnalysisQueue.shared.cachedResult(key: key) {
             if cached { hasSensitiveResult = true }
@@ -295,7 +349,8 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
             return
         }
         let verdict = AnalysisQueue.shared.check(key: key, whenAvailable: input, snapshots: snapshots) |> map(state(for:))
-        checks.append(.single(.pending) |> then(verdict))
+        let initial: NagramSensitiveMediaState = canClear && evidence.canClear && AnalysisQueue.shared.hasAnalyzedFrames(key: key) ? .unmasked : .pending
+        checks.append(.single(initial) |> then(verdict))
     }
 
     func addFile(_ resource: EngineMediaResource, size: Int64? = nil, mimeType: String, video: Bool, canClear: Bool) {
@@ -315,27 +370,46 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         addCheck(input, key: key(for: resource, evidence: video ? "video" : "image"), canClear: canClear, snapshots: snapshots)
     }
 
-    func addPhotos(_ representations: [TelegramMediaImageRepresentation], canClear: Bool) {
-        let largest = largestImageRepresentation(representations)
-        for representation in representations {
-            let resource = EngineMediaResource(representation.resource)
-            let usableSize = isThumbnail || representation === largest || max(representation.dimensions.width, representation.dimensions.height) >= 200
-            addFile(resource, mimeType: "image/jpeg", video: false, canClear: canClear && usableSize)
-
-            // Telegram often fetches only the display-quality prefix of a progressive JPEG.
-            let sizes = representation.progressiveSizes
-            if sizes.count > 1, let total = sizes.last {
-                // The media grid fetches scans 0/2/4 at its different zoom levels.
-                let indices = isThumbnail ? [0, min(2, sizes.count - 1)] : [min(3, sizes.count - 1)]
-                for index in indices {
-                    let prefix = Int64(sizes[index])
-                    guard prefix > 0, prefix <= total, prefix <= 16 * 1024 * 1024 else { continue }
-                    let input = resources.rangeData(resource: resource, size: Int64(total), range: 0 ..< prefix)
-                    |> filter { data, complete in complete && data.count == prefix }
-                    |> map { data, _ in AnalysisInput.bytes(data, complete: false) }
-                    addCheck(input, key: key(for: resource, evidence: "prefix-\(prefix)"), canClear: canClear && usableSize)
-                }
+    func addPhotos(_ representations: [TelegramMediaImageRepresentation], image: TelegramMediaImage? = nil, canClear: Bool) {
+        let representation: TelegramMediaImageRepresentation?
+        let prefix: Int64?
+        switch display {
+        case let .grid(width, _):
+            let selected = DirectMediaImageCache.displayRepresentation(width: width, representations: representations)
+            representation = selected?.representation
+            prefix = selected?.size
+        case let .photo(width):
+            let size = PixelDimensions(width: Int32(clamping: width), height: Int32(clamping: width))
+            if let image {
+                representation = largestRepresentationForPhoto(image, maxSize: size)
+            } else {
+                representation = largestImageRepresentation(representations)
             }
+            prefix = representation.flatMap { representationFetchRangeForDisplayAtSize(representation: $0, dimension: width)?.upperBound }
+        case let .representation(id):
+            representation = representations.first { EngineMediaResource.Id($0.resource.id) == id }
+            prefix = nil
+        case .smallest, .videoPoster:
+            representation = smallestImageRepresentation(representations)
+            prefix = nil
+        }
+        guard let representation else { return }
+        let resource = EngineMediaResource(representation.resource)
+        addFile(resource, mimeType: "image/jpeg", video: false, canClear: canClear)
+        let sizes = representation.progressiveSizes
+        guard let prefix, prefix != .max, sizes.count > 1, let first = sizes.first, let total = sizes.last else { return }
+        func addPrefix(_ count: Int64) {
+            guard count > 0, count <= total, count <= 16 * 1024 * 1024 else { return }
+            let input = resources.rangeData(resource: resource, size: Int64(total), range: 0 ..< count)
+            |> filter { data, complete in complete && data.count == count }
+            |> map { data, _ in AnalysisInput.bytes(data, complete: false) }
+            addCheck(input, key: key(for: resource, evidence: "prefix-\(count)"), canClear: canClear, evidence: .progressive(bytes: count, firstScan: Int64(first), displayBytes: prefix))
+        }
+        addPrefix(min(prefix, Int64(total)))
+        // A grid requesting only scan zero may still have a better scan from another zoom
+        // level. Observe the same resource without requesting any bytes from the network.
+        if prefix == Int64(first), let sharper = sizes.first(where: { $0 > first }) {
+            addPrefix(Int64(sharper))
         }
     }
 
@@ -343,45 +417,61 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         if let externalData {
             addCheck(externalData |> map { .bytes($0, complete: true) }, key: key(for: resource, evidence: "image"), canClear: canClear)
         }
-        if isThumbnail, let tinyThumbnail, let data = decodeTinyThumbnail(data: tinyThumbnail) {
-            addCheck(.single(.bytes(data, complete: true)), key: key(for: resource, evidence: "tiny"), canClear: true)
+        if let tinyThumbnail, let data = decodeTinyThumbnail(data: tinyThumbnail) {
+            addCheck(.single(.bytes(data, complete: true)), key: key(for: resource, evidence: "tiny"), canClear: canClear, evidence: .tiny)
         }
     }
 
-    func addMediaFile(_ file: TelegramMediaFile) {
+    func addMediaFile(_ file: TelegramMediaFile, displaysPoster: Bool, includesFilePoster: Bool = true) {
         let mimeType = file.mimeType.lowercased()
         let video = file.isVideo || mimeType.hasPrefix("video/")
         guard video || mimeType.hasPrefix("image/") else { return }
+        var cover = file.videoCover
+        switch display {
+        case .grid(_, prefersVideoCover: false), .smallest, .videoPoster:
+            cover = nil
+        case let .representation(id):
+            if cover?.representations.contains(where: { EngineMediaResource.Id($0.resource.id) == id }) != true {
+                cover = nil
+            }
+        default:
+            break
+        }
+        // The grid can show an independently uploaded cover, and a Live Photo displays
+        // its own still. A clean file/frame cannot vouch for a different poster.
+        let hasPoster = !includesFilePoster || !(cover?.representations ?? file.previewRepresentations).isEmpty
+        let needsPosterVerdict = displaysPoster && hasPoster
         let resource = EngineMediaResource(file.resource)
-        addFile(resource, size: file.size, mimeType: mimeType, video: video, canClear: true)
+        addFile(resource, size: file.size, mimeType: mimeType, video: video, canClear: !needsPosterVerdict)
         if !video || isThumbnail {
-            addImageBytes(resource: resource, tinyThumbnail: file.immediateThumbnailData, externalData: video ? nil : imageData, canClear: !video)
+            addImageBytes(resource: resource, tinyThumbnail: file.immediateThumbnailData, externalData: video ? nil : imageData, canClear: !video && !needsPosterVerdict)
         }
         for alternate in file.alternativeRepresentations where alternate.isVideo || alternate.mimeType.hasPrefix("video/") {
-            addFile(EngineMediaResource(alternate.resource), size: alternate.size, mimeType: alternate.mimeType, video: true, canClear: true)
+            addFile(EngineMediaResource(alternate.resource), size: alternate.size, mimeType: alternate.mimeType, video: true, canClear: !needsPosterVerdict)
         }
-        // A flagged poster protects a remote video. A clean poster cannot clear its unseen frames.
-        addPhotos(file.previewRepresentations, canClear: isThumbnail)
-        if let cover = file.videoCover {
-            addPhotos(cover.representations, canClear: isThumbnail)
+        guard includesFilePoster else { return }
+        if let cover {
+            addPhotos(cover.representations, image: cover, canClear: displaysPoster)
+        } else {
+            addPhotos(file.previewRepresentations, canClear: displaysPoster)
         }
     }
 
     switch media {
     case let .image(image):
         let canClear = isThumbnail || (image.video == nil && image.videoRepresentations.isEmpty)
-        addPhotos(image.representations, canClear: canClear)
+        addPhotos(image.representations, image: image, canClear: canClear)
         if let largest = largestImageRepresentation(image.representations) {
             addImageBytes(resource: EngineMediaResource(largest.resource), tinyThumbnail: image.immediateThumbnailData, externalData: imageData, canClear: canClear)
         }
         if let video = image.video {
-            addMediaFile(video)
+            addMediaFile(video, displaysPoster: isThumbnail, includesFilePoster: false)
         }
         for video in image.videoRepresentations {
-            addFile(EngineMediaResource(video.resource), mimeType: "video/mp4", video: true, canClear: true)
+            addFile(EngineMediaResource(video.resource), mimeType: "video/mp4", video: true, canClear: !isThumbnail)
         }
     case let .file(file):
-        addMediaFile(file)
+        addMediaFile(file, displaysPoster: isThumbnail)
     case let .webFile(file):
         let mimeType = file.mimeType.lowercased()
         if mimeType.hasPrefix("image/") || mimeType.hasPrefix("video/") {
@@ -395,38 +485,70 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
     }
 
     if hasSensitiveResult { return .single(.sensitive) }
-    guard !checks.isEmpty else { return .single(.unmasked) }
-    return combineLatest(queue: .mainQueue(), checks)
-    |> map { states in
-        if states.contains(.sensitive) { return .sensitive }
-        if states.contains(.unmasked) { return .unmasked }
-        return .pending
+    guard !checks.isEmpty else {
+        if case .image = media { return .single(.pending) }
+        return .single(.unmasked)
     }
+    let base = combineLatest(queue: .mainQueue(), checks) |> map(NagramSensitiveMediaState.combined)
+    let result: Signal<NagramSensitiveMediaState, NoError>
+    if case let .videoPoster(poster) = display, case let .file(file) = media {
+        let resource = EngineMediaResource(file.resource)
+        let displayed = poster.frame(for: resource.id) |> mapToSignal { frame -> Signal<NagramSensitiveMediaState?, NoError> in
+            switch frame {
+            case .waiting: return .single(.pending)
+            case .thumbnail: return .single(file.previewRepresentations.isEmpty ? .pending : nil)
+            case let .generated(path):
+                // Primary, reduced and scaled first frames can all have different pixels.
+                let source = SHA256.hash(data: Data(URL(fileURLWithPath: path).lastPathComponent.utf8)).map { String(format: "%02x", $0) }.joined()
+                let frameKey = key(for: resource, evidence: "rendered-" + source)
+                let input = AnalysisInput.file(path: path, fileExtension: "jpg", video: false)
+                let verdict = AnalysisQueue.shared.check(key: frameKey, whenAvailable: .single(input))
+                return .single(.pending) |> then(verdict |> map { value in value.map { $0 ? .sensitive : .unmasked } ?? .pending })
+            }
+        }
+        result = combineLatest(queue: .mainQueue(), base, displayed) |> map { original, override in
+            original == .sensitive ? .sensitive : (override ?? original)
+        }
+    } else {
+        result = base
+    }
+    return result
     |> take(until: { SignalTakeAction(passthrough: true, complete: $0 == .sensitive) })
 }
 
 @available(iOS 17.0, *)
 private final class SensitiveMediaPolicy {
     static let shared = SensitiveMediaPolicy()
-    let current = ValuePromise<Int>(SCSensitivityAnalyzer().analysisPolicy.rawValue, ignoreRepeated: true)
-    private var observer: NSObjectProtocol?
+    let current: Promise<Int>
 
     private init() {
-        self.observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.current.set(SCSensitivityAnalyzer().analysisPolicy.rawValue)
+        self.current = Promise(initializeOnFirstAccess: nagramMaskSensitiveMediaSignal()
+        |> deliverOnMainQueue
+        |> mapToSignal { enabled -> Signal<Int, NoError> in
+            guard enabled else { return .single(SCSensitivityAnalysisPolicy.disabled.rawValue) }
+            return Signal { subscriber in
+                let refresh = { subscriber.putNext(SCSensitivityAnalyzer().analysisPolicy.rawValue) }
+                let observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in refresh() }
+                refresh()
+                return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+            }
         }
+        |> distinctUntilChanged)
     }
 }
 
-public func nagramSensitiveMediaState(context: AccountContext, media: EngineMedia, isThumbnail: Bool = false, imageData: Signal<Data, NoError>? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
+public func nagramSensitiveMediaState(context: AccountContext, media: EngineMedia, isThumbnail: Bool = false, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil, policyUpdated: ((Int?) -> Void)? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
     guard #available(iOS 17.0, *) else { return .single(.unmasked) }
-    return combineLatest(queue: .mainQueue(), nagramMaskSensitiveMediaSignal(), SensitiveMediaPolicy.shared.current.get())
-    |> mapToSignal { enabled, policy -> Signal<NagramSensitiveMediaState, NoError> in
-        guard enabled, policy != SCSensitivityAnalysisPolicy.disabled.rawValue else { return .single(.unmasked) }
+    return SensitiveMediaPolicy.shared.current.get()
+    |> deliverOnMainQueue
+    |> mapToSignal { policy -> Signal<NagramSensitiveMediaState, NoError> in
+        let enabled = policy != SCSensitivityAnalysisPolicy.disabled.rawValue
+        policyUpdated?(enabled ? policy : nil)
+        guard enabled else { return .single(.unmasked) }
         return nagramWhileVideoIsClosed(context: context, media: media) {
-            analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, imageData: imageData, policy: policy)
+            analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policy: policy)
         }
+        |> distinctUntilChanged
     }
     |> deliverOnMainQueue
-    |> distinctUntilChanged
 }

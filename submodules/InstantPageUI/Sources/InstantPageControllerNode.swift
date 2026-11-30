@@ -1859,6 +1859,7 @@ final class InstantPageControllerNode: ASDisplayNode, ASScrollViewDelegate {
             webPage: webPage,
             context: self.context,
             userLocation: self.sourceLocation.userLocation,
+            allowsSensitiveMediaDiskCache: self.sourceLocation.allowsSensitiveMediaDiskCache, // MARK: NAGRAM
             present: { [weak self] controller, args in
                 self?.present(controller, args)
             },

@@ -489,7 +489,7 @@ public func makeInstantPageControllerImpl(context: AccountContext, message: Engi
     guard let (webpage, anchor) = instantPageAndAnchor(message: message) else {
         return nil
     }
-    let sourceLocation = InstantPageSourceLocation(userLocation: .peer(message.id.peerId), peerType: sourcePeerType ?? .channel)
+    let sourceLocation = InstantPageSourceLocation(userLocation: .peer(message.id.peerId), peerType: sourcePeerType ?? .channel, sourceMessageIsSelfExpiring: message._asMessage().isSelfExpiring) // MARK: NAGRAM
     return makeInstantPageControllerImpl(context: context, webPage: webpage, anchor: anchor, sourceLocation: sourceLocation)
 }
 

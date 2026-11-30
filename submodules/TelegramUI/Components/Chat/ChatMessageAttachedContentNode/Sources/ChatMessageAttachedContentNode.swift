@@ -1182,7 +1182,15 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                             inlineMedia.asyncLayout()(TransformImageArguments(corners: ImageCorners(radius: 4.0), imageSize: fittedImageSize, boundingSize: inlineMediaSize, intrinsicInsets: UIEdgeInsets(), emptyColor: mainColor.withMultipliedAlpha(0.1)))()
                             // MARK: NAGRAM
                             if case let .media(media) = inlineMediaValue {
-                                self.inlineSensitiveMedia.update(context: context, media: EngineMedia(media), host: inlineMedia.layer)
+                                self.inlineSensitiveMedia.cornerRadius = 4.0
+                                let representation: TelegramMediaImageRepresentation?
+                                if let image = media as? TelegramMediaImage {
+                                    representation = image.representationForDisplayAtSize(PixelDimensions(width: 120, height: 120))
+                                } else {
+                                    representation = (media as? TelegramMediaFile)?.previewRepresentations.last
+                                }
+                                let display = representation.map { NagramSensitiveMediaDisplay.representation(id: EngineMediaResource.Id($0.resource.id)) } ?? .smallest
+                                self.inlineSensitiveMedia.update(context: context, media: EngineMedia(media), host: inlineMedia.layer, display: display, allowsPersistentCache: EngineMessage(message).allowsSensitiveMediaDiskCache)
                                 self.inlineSensitiveMedia.layout(in: CGRect(origin: .zero, size: inlineMediaSize))
                             } else {
                                 self.inlineSensitiveMedia.reset()

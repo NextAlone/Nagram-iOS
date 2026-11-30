@@ -494,7 +494,15 @@ public struct InstantPageSourceLocation {
     public var userLocation: MediaResourceUserLocation
     public var peerType: MediaAutoDownloadPeerType
     
-    public init(userLocation: MediaResourceUserLocation, peerType: MediaAutoDownloadPeerType) {
+    // MARK: NAGRAM — Carry message expiry through article views and galleries.
+    public let allowsSensitiveMediaDiskCache: Bool
+
+    public init(userLocation: MediaResourceUserLocation, peerType: MediaAutoDownloadPeerType, sourceMessageIsSelfExpiring: Bool = false) {
+        if case let .peer(peerId) = userLocation, peerId.namespace == Namespaces.Peer.SecretChat {
+            self.allowsSensitiveMediaDiskCache = false
+        } else {
+            self.allowsSensitiveMediaDiskCache = !sourceMessageIsSelfExpiring
+        }
         self.userLocation = userLocation
         self.peerType = peerType
     }

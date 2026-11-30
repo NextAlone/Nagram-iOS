@@ -57,6 +57,7 @@ load(
     "telegram_aps_environment",
     "telegram_team_id",
     "telegram_enable_icloud",
+    "nagram_enable_sensitive_content_analysis", # MARK: NAGRAM
     "telegram_enable_siri",
 )
 
@@ -686,7 +687,7 @@ sensitive_content_analysis_fragment = """
 <array>
     <string>analysis</string>
 </array>
-""" if telegram_bundle_id == "xyz.nextalone.nagram" else ""
+""" if nagram_enable_sensitive_content_analysis else ""
 
 plist_fragment(
     name = "TelegramEntitlements",
@@ -1841,6 +1842,9 @@ plist_fragment(
     extension = "plist",
     template = 
     """
+    <!-- MARK: NAGRAM -->
+    <key>NagramSensitiveContentAnalysisEnabled</key>
+    <{analysis_enabled}/>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
         <string>{telegram_bundle_id}.refresh</string>
@@ -2044,6 +2048,7 @@ plist_fragment(
     <true/>
     """.format(
         telegram_bundle_id = telegram_bundle_id,
+        analysis_enabled = "true" if nagram_enable_sensitive_content_analysis else "false", # MARK: NAGRAM
     )
 )
 

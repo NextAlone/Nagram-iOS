@@ -160,6 +160,7 @@ func handleOpenMediaTap(
         webPage: renderContext.webpage,
         context: renderContext.context,
         userLocation: renderContext.sourceLocation.userLocation,
+        allowsSensitiveMediaDiskCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache, // MARK: NAGRAM
         captureProtected: renderContext.captureProtected,
         present: renderContext.present,
         push: renderContext.push,
@@ -535,7 +536,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
             // the wrapper's own `clipsToBounds` tied to `cornerRadius`, as the image view's is.
             videoNode.clipsToBounds = true
             videoNode.frame = self.inlineVideoFrame(in: self.bounds)
-            self.sensitiveVideo.update(context: renderContext.context, media: .file(file), host: videoNode.layer, isThumbnail: false) // MARK: NAGRAM
+            self.sensitiveVideo.update(context: renderContext.context, media: .file(file), host: videoNode.layer, isThumbnail: false, allowsPersistentCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
             self.addSubview(videoNode.view)
             self.videoNode = videoNode
             self.videoNodeMediaId = mediaId

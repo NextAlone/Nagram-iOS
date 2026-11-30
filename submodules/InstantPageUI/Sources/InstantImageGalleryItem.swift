@@ -8,6 +8,7 @@ import TelegramPresentationData
 import AccountContext
 import PhotoResources
 import GalleryUI
+import NagramSensitiveMedia // MARK: NAGRAM
 import Tuples
 
 private struct InstantImageGalleryThumbnailItem: GalleryThumbnailItem {
@@ -15,6 +16,9 @@ private struct InstantImageGalleryThumbnailItem: GalleryThumbnailItem {
     let context: AccountContext
     var account: Account { self.context.account }
     var sensitiveMediaSource: (AccountContext, EngineMedia)? { (self.context, EngineMedia(self.mediaReference.media)) }
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
+    var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { .mediaGridThumbnail(self.sensitiveMediaSource?.1, videoPoster: self.sensitiveVideoPoster) }
+    let allowsSensitiveMediaDiskCache: Bool
     let userLocation: MediaResourceUserLocation
     let mediaReference: AnyMediaReference
     
@@ -22,7 +26,7 @@ private struct InstantImageGalleryThumbnailItem: GalleryThumbnailItem {
         if let imageReferene = mediaReference.concrete(TelegramMediaImage.self), let representation = largestImageRepresentation(imageReferene.media.representations) {
             return (mediaGridMessagePhoto(account: self.account, userLocation: self.userLocation, photoReference: imageReferene), representation.dimensions.cgSize)
         } else if let fileReference = mediaReference.concrete(TelegramMediaFile.self), let dimensions = fileReference.media.dimensions {
-            return (mediaGridMessageVideo(postbox: account.postbox, userLocation: self.userLocation, videoReference: fileReference), dimensions.cgSize)
+            return (mediaGridMessageVideo(postbox: account.postbox, userLocation: self.userLocation, videoReference: fileReference, generatedFrameChanged: self.sensitiveVideoPoster.observe(fileReference.media)), dimensions.cgSize) // MARK: NAGRAM
             } else {
             return (.single({ _ in return nil }), CGSize(width: 128.0, height: 128.0))
         }
@@ -30,7 +34,7 @@ private struct InstantImageGalleryThumbnailItem: GalleryThumbnailItem {
     
     func isEqual(to: GalleryThumbnailItem) -> Bool {
         if let to = to as? InstantImageGalleryThumbnailItem {
-            return self.mediaReference == to.mediaReference
+            return self.mediaReference == to.mediaReference && self.allowsSensitiveMediaDiskCache == to.allowsSensitiveMediaDiskCache // MARK: NAGRAM
         } else {
             return false
         }
@@ -47,6 +51,7 @@ class InstantImageGalleryItem: GalleryItem {
     let context: AccountContext
     let presentationData: PresentationData
     let userLocation: MediaResourceUserLocation
+    let allowsSensitiveMediaDiskCache: Bool // MARK: NAGRAM
     let imageReference: ImageMediaReference
     let caption: NSAttributedString
     let credit: NSAttributedString
@@ -58,9 +63,10 @@ class InstantImageGalleryItem: GalleryItem {
     /// `InstantPageGalleryController.captureProtected`.
     let captureProtected: Bool
 
-    init(context: AccountContext, presentationData: PresentationData, itemId: AnyHashable, userLocation: MediaResourceUserLocation, imageReference: ImageMediaReference, caption: NSAttributedString, credit: NSAttributedString, location: InstantPageGalleryEntryLocation?, openUrl: @escaping (InstantPageUrlItem) -> Void, openUrlOptions: @escaping (InstantPageUrlItem) -> Void, getPreloadedResource: @escaping (String) -> Data?, captureProtected: Bool) {
+    init(context: AccountContext, presentationData: PresentationData, itemId: AnyHashable, userLocation: MediaResourceUserLocation, allowsSensitiveMediaDiskCache: Bool, imageReference: ImageMediaReference, caption: NSAttributedString, credit: NSAttributedString, location: InstantPageGalleryEntryLocation?, openUrl: @escaping (InstantPageUrlItem) -> Void, openUrlOptions: @escaping (InstantPageUrlItem) -> Void, getPreloadedResource: @escaping (String) -> Data?, captureProtected: Bool) {
         self.itemId = itemId
         self.captureProtected = captureProtected
+        self.allowsSensitiveMediaDiskCache = allowsSensitiveMediaDiskCache // MARK: NAGRAM
         self.userLocation = userLocation
         self.context = context
         self.presentationData = presentationData
@@ -74,7 +80,7 @@ class InstantImageGalleryItem: GalleryItem {
     }
     
     func node(synchronous: Bool) -> GalleryItemNode {
-        let node = InstantImageGalleryItemNode(context: self.context, presentationData: self.presentationData, openUrl: self.openUrl, openUrlOptions: self.openUrlOptions, getPreloadedResource: self.getPreloadedResource, captureProtected: self.captureProtected)
+        let node = InstantImageGalleryItemNode(context: self.context, presentationData: self.presentationData, openUrl: self.openUrl, openUrlOptions: self.openUrlOptions, getPreloadedResource: self.getPreloadedResource, captureProtected: self.captureProtected, allowsSensitiveMediaDiskCache: self.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
 
         node.setImage(userLocation: self.userLocation, imageReference: self.imageReference)
     
@@ -98,7 +104,7 @@ class InstantImageGalleryItem: GalleryItem {
     }
     
     func thumbnailItem() -> (Int64, GalleryThumbnailItem)? {
-        return (0, InstantImageGalleryThumbnailItem(context: self.context, userLocation: self.userLocation, mediaReference: imageReference.abstract)) // MARK: NAGRAM
+        return (0, InstantImageGalleryThumbnailItem(context: self.context, allowsSensitiveMediaDiskCache: self.allowsSensitiveMediaDiskCache, userLocation: self.userLocation, mediaReference: imageReference.abstract)) // MARK: NAGRAM
     }
 }
 
@@ -118,12 +124,14 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
     private var getPreloadedResource: (String) -> Data?
     /// When true the zoomed image is excluded from screenshots and the footer's share/save-to-camera-roll
     /// button is withheld, matching `ChatImageGalleryItem` for a copy-protected message.
+    private let allowsSensitiveMediaDiskCache: Bool // MARK: NAGRAM
     private let captureProtected: Bool
 
-    init(context: AccountContext, presentationData: PresentationData, openUrl: @escaping (InstantPageUrlItem) -> Void, openUrlOptions: @escaping (InstantPageUrlItem) -> Void, getPreloadedResource: @escaping (String) -> Data?, captureProtected: Bool) {
+    init(context: AccountContext, presentationData: PresentationData, openUrl: @escaping (InstantPageUrlItem) -> Void, openUrlOptions: @escaping (InstantPageUrlItem) -> Void, getPreloadedResource: @escaping (String) -> Data?, captureProtected: Bool, allowsSensitiveMediaDiskCache: Bool) {
         self.context = context
         self.getPreloadedResource = getPreloadedResource
         self.captureProtected = captureProtected
+        self.allowsSensitiveMediaDiskCache = allowsSensitiveMediaDiskCache // MARK: NAGRAM
 
         // Configured through a local: `self.imageNode` is not usable until after `super.init`.
         let imageNode = TransformImageNode()
@@ -171,7 +179,7 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
                 if let externalResource = largestSize.resource as? InstantPageExternalMediaResource {
                     // MARK: NAGRAM — Use the bytes already fetched by the article's image renderer.
                     let analysisData = Promise<Data>()
-                    self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media), imageData: analysisData.get())
+                    self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media), allowsPersistentCache: self.allowsSensitiveMediaDiskCache, imageData: analysisData.get())
                     var url = externalResource.url
                     if !url.hasPrefix("http") && !url.hasPrefix("https") && url.hasPrefix("//") {
                         url = "https:\(url)"
@@ -202,7 +210,7 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
                         return generate
                     })
                 } else {
-                    self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media)) // MARK: NAGRAM
+                    self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media), allowsPersistentCache: self.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
                     self.imageNode.setSignal(chatMessagePhoto(postbox: self.context.account.postbox, userLocation: userLocation, photoReference: imageReference), dispatchOnDisplayLink: false)
                     self.fetchDisposable.set(self.context.engine.resources.fetch(reference: imageReference.resourceReference(largestSize.resource), userLocation: userLocation, userContentType: .image).start())
                 }
@@ -216,7 +224,7 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     func setFile(context: AccountContext, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference) {
-        self.bindSensitiveMedia(context: context, media: .file(fileReference.media)) // MARK: NAGRAM
+        self.bindSensitiveMedia(context: context, media: .file(fileReference.media), allowsPersistentCache: self.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         self.userLocation = userLocation
         
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: fileReference.media) {
@@ -295,12 +303,12 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateOut(to node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        self.fetchDisposable.set(nil)
         // MARK: NAGRAM
         if self.isSensitiveMediaCovered {
             completion()
             return
         }
-        self.fetchDisposable.set(nil)
         
         var transformedFrame = node.0.view.convert(node.0.view.bounds, to: self.imageNode.view)
         let transformedSuperFrame = node.0.view.convert(node.0.view.bounds, to: self.imageNode.view.superview)

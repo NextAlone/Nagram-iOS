@@ -234,8 +234,10 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
 
     // MARK: NAGRAM
     func updateSensitiveMedia(at index: Int, cell: MediaGridPaneCellLayer) {
-        let media = self.dataSource.message(at: index).flatMap { mediaGridPaneSelectedMedia($0, preferVideoCover: false) }
-        cell.sensitiveMedia.update(context: self.context, media: media, host: cell)
+        let message = self.dataSource.message(at: index)
+        let media = message.flatMap { mediaGridPaneSelectedMedia($0, preferVideoCover: false) }
+        let width = mediaGridPanePreviewWidth(cellPointWidth: cell.targetPixelWidth / UIScreenScale)
+        cell.sensitiveMedia.update(context: self.context, media: media, host: cell, display: .grid(width: width), allowsPersistentCache: message?.allowsSensitiveMediaDiskCache == true)
     }
 
     func cellState(at index: Int) -> MediaGridPaneCellState? {

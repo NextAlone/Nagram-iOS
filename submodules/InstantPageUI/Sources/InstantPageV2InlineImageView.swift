@@ -23,6 +23,7 @@ import MediaResources
 final class InstantPageV2InlineImageView: UIView {
     let fileId: Int64
     private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
     private let imageNode: TransformImageNode
     private let media: EngineMedia
     private let theme: InstantPageTheme
@@ -44,6 +45,7 @@ final class InstantPageV2InlineImageView: UIView {
          frame: CGRect,
          context: AccountContext,
          userLocation: MediaResourceUserLocation,
+         allowsSensitiveMediaDiskCache: Bool, // MARK: NAGRAM
          theme: InstantPageTheme,
          captureProtected: Bool) {
         self.media = media
@@ -59,7 +61,17 @@ final class InstantPageV2InlineImageView: UIView {
         self.isUserInteractionEnabled = false
         self.addSubview(self.imageNode.view)
 
-        self.sensitiveMedia.update(context: context, media: media, host: self.imageNode.layer) // MARK: NAGRAM
+        // MARK: NAGRAM — Match the still file thumbnail or full photo rendered below.
+        let display: NagramSensitiveMediaDisplay
+        let isThumbnail: Bool
+        if case let .file(file) = media {
+            isThumbnail = !file.mimeType.hasPrefix("image/")
+            display = isThumbnail ? .videoPoster(self.sensitiveVideoPoster) : .photo(width: 1280)
+        } else {
+            isThumbnail = true
+            display = .photo(width: 1280)
+        }
+        self.sensitiveMedia.update(context: context, media: media, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsSensitiveMediaDiskCache)
         self.bindSignal(webpage: webpage, context: context, userLocation: userLocation)
         self.applyLayout(size: frame.size)
     }
@@ -108,7 +120,8 @@ final class InstantPageV2InlineImageView: UIView {
                 self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox,
                                                                userLocation: userLocation,
                                                                videoReference: fileReference,
-                                                               autoFetchFullSizeThumbnail: true))
+                                                               autoFetchFullSizeThumbnail: true,
+                                                               generatedFrameChanged: self.sensitiveVideoPoster.observe(file))) // MARK: NAGRAM
             }
         default:
             // RichText.image's MediaId resolves to .image or .file in practice; other

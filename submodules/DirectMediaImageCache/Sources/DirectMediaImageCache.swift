@@ -316,27 +316,25 @@ public final class DirectMediaImageCache {
     }
 
     private func getProgressiveSize(mediaReference: AnyMediaReference, width: Int, representations: [TelegramMediaImageRepresentation]) -> (resource: MediaResourceReference, size: Int64)? {
+        // MARK: NAGRAM — Use the same rendered representation and scan for sensitive-media evidence.
+        return Self.displayRepresentation(width: width, representations: representations).map {
+            (mediaReference.resourceReference($0.representation.resource), $0.size)
+        }
+    }
+
+    // MARK: NAGRAM
+    public static func displayRepresentation(width: Int, representations: [TelegramMediaImageRepresentation]) -> (representation: TelegramMediaImageRepresentation, size: Int64)? {
         if let representation = representations.first(where: { !$0.progressiveSizes.isEmpty }) {
-            let selectedSize: Int64
-            let progressiveSizes = representation.progressiveSizes
-            if progressiveSizes.count > 0 && width <= 64 {
-                selectedSize = Int64(progressiveSizes[0])
-            } else if progressiveSizes.count > 2 && width <= 160 {
-                selectedSize = Int64(progressiveSizes[2])
-            } else if progressiveSizes.count > 4 && width <= 400 {
-                selectedSize = Int64(progressiveSizes[4])
-            } else {
-                selectedSize = Int64.max
-            }
-            return (mediaReference.resourceReference(representation.resource), selectedSize)
+            let selectedSize = directMediaProgressiveSize(width: width, sizes: representation.progressiveSizes)
+            return (representation, selectedSize)
         } else {
             for representation in representations.sorted(by: { $0.dimensions.width < $1.dimensions.width }) {
                 if Int(Float(representation.dimensions.width) * 1.2) >= width {
-                    return (mediaReference.resourceReference(representation.resource), Int64.max)
+                    return (representation, Int64.max)
                 }
             }
             if let representation = representations.last {
-                return (mediaReference.resourceReference(representation.resource), Int64.max)
+                return (representation, Int64.max)
             }
             return nil
         }

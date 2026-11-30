@@ -220,8 +220,12 @@
 "Nagram.SkipSensitiveContentWarning" = "Auto-Show Masked Content";
 "Nagram.MaskSensitiveMedia" = "Mask Sensitive Photos and Videos";
 "Nagram.MaskSensitiveMedia.Footer" = "Apple checks media on this device. Sensitive media is covered and marked NSFW in the upper-right corner. Tap the cover to view it.";
+"Nagram.MaskSensitiveMedia.EnableWarningTitle" = "Turn On Sensitive Content Warning";
+"Nagram.MaskSensitiveMedia.EnableWarningText" = "To let Nagram check and cover sensitive photos and videos, go to Settings → Privacy & Security → Sensitive Content Warning. Turn it on and make sure Nagram is enabled there.";
 "Nagram.MaskSensitiveMedia.Unavailable" = "System analysis is unavailable. Use iOS 17 or later and enable Sensitive Content Warning or Communication Safety for Nagram in system settings.";
 "Nagram.MaskSensitiveMedia.ShowUnchecked" = "Show unchecked media";
+"Nagram.MaskSensitiveMedia.MissingCapability" = "This build does not include the Apple entitlement required to check photos and videos.";
+"Nagram.MaskSensitiveMedia.UncheckedGuidance" = "This photo or video hasn’t been checked yet. Would you like to view it now?";
 "Nagram.MaskSensitiveMedia.Reveal" = "Sensitive content. Tap to view.";
 "Nagram.MaskSensitiveMedia.BeforeViewing" = "View this media?";
 "Nagram.MaskSensitiveMedia.Guidance" = "This photo or video might make you uncomfortable. You can keep it hidden or talk to someone you trust.";

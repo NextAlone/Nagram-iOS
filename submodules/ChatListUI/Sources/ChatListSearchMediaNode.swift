@@ -47,7 +47,8 @@ private final class VisualMediaItemNode: ASDisplayNode {
     
     private let containerNode: ContextControllerSourceNode
     private let imageNode: TransformImageNode
-    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding(belowHostControls: true) // MARK: NAGRAM
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
     private var statusNode: RadialStatusNode
     private let mediaBadgeNode: ChatMessageInteractiveMediaBadge
     private var selectionNode: GridMessageSelectionNode?
@@ -214,7 +215,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
                 self.resourceStatus = nil
             } else if let file = media as? TelegramMediaFile, file.isVideo {
                 mediaDimensions = file.dimensions?.cgSize
-                self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true), attemptSynchronously: synchronousLoad)
+                self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true, generatedFrameChanged: self.sensitiveVideoPoster.observe(file)), attemptSynchronously: synchronousLoad) // MARK: NAGRAM
                 
                 self.mediaBadgeNode.isHidden = file.isAnimated
                 
@@ -286,7 +287,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
                     }
                 }))
                 if self.statusNode.supernode == nil {
-                    self.containerNode.insertSubnode(self.statusNode, aboveSubnode: self.imageNode) // MARK: NAGRAM — Keep download progress over the cover.
+                    self.imageNode.addSubnode(self.statusNode)
                 }
             } else {
                 self.mediaBadgeNode.isHidden = true
@@ -305,7 +306,8 @@ private final class VisualMediaItemNode: ASDisplayNode {
         
         let imageFrame = CGRect(origin: CGPoint(), size: size)
         // MARK: NAGRAM
-        self.sensitiveMedia.update(context: self.context, media: media.map(EngineMedia.init), host: self.imageNode.layer)
+        let previewMedia = media.map(EngineMedia.init)
+        self.sensitiveMedia.update(context: self.context, media: previewMedia, host: self.imageNode.layer, display: .mediaGridThumbnail(previewMedia, width: 300, videoPoster: self.sensitiveVideoPoster), allowsPersistentCache: item.message.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? false)
         self.sensitiveMedia.layout(in: imageFrame)
         
         if let (item, media, _, mediaDimensions) = self.item {

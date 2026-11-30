@@ -1,3 +1,4 @@
+import Display
 import InvisibleInkDustNode
 import NagramStrings
 import SensitiveContentAnalysis
@@ -80,15 +81,22 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
             dustLayer.updateLayout(size: self.bounds.size)
             CATransaction.commit()
         }
+        self.layoutBadge(transition: .immediate)
+    }
+
+    func layoutBadge(transition: ContainedViewLayoutTransition) {
         let size = NagramSensitiveMediaBadge.size
-        let availableWidth = max(0, self.bounds.width - self.badgeInsets.left - self.badgeInsets.right - 4)
-        let scale = min(1, availableWidth / size.width, self.bounds.height / 28)
+        let availableWidth = self.bounds.width - self.badgeInsets.left - self.badgeInsets.right
+        // Leave room for the trailing margin and rounding on narrow, cropped thumbnails.
+        let scale = min(1, max(0, floor(availableWidth) - 2) / (size.width + 6), self.bounds.height / 28)
         let width = ceil(size.width * scale)
         let height = ceil(size.height * scale)
         let margin = ceil(6 * scale)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        self.badge.frame = CGRect(x: max(0, self.bounds.width - self.badgeInsets.right - margin - width), y: self.badgeInsets.top + margin, width: width, height: height)
+        let frame = CGRect(x: max(self.badgeInsets.left, self.bounds.width - self.badgeInsets.right - margin - width), y: self.badgeInsets.top + margin, width: width, height: height)
+        let badgeTransition: ContainedViewLayoutTransition = self.badge.bounds.isEmpty ? .immediate : transition
+        badgeTransition.updateFrame(layer: self.badge, frame: frame)
         CATransaction.commit()
     }
 }
@@ -145,6 +153,12 @@ public final class NagramSensitiveMediaCover: UIButton {
         return nil
     }
 
+    func forgetReveal() {
+        self.revealedState = nil
+        self.revealPoint = nil
+        self.applyState()
+    }
+
     public func reset() {
         self.revealedState = nil
         self.revealPoint = nil
@@ -184,9 +198,10 @@ public final class NagramSensitiveMediaCover: UIButton {
                 presenter = presented
             }
             guard !(presenter is UIAlertController) else { return }
-            let alert = UIAlertController(title: ngI18n("Nagram.MaskSensitiveMedia.BeforeViewing", self.languageCode), message: ngI18n("Nagram.MaskSensitiveMedia.Guidance", self.languageCode), preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.KeepCovered", self.languageCode), style: .cancel))
             let state = self.analysisState
+            let messageKey = state == .pending ? "Nagram.MaskSensitiveMedia.UncheckedGuidance" : "Nagram.MaskSensitiveMedia.Guidance"
+            let alert = UIAlertController(title: ngI18n("Nagram.MaskSensitiveMedia.BeforeViewing", self.languageCode), message: ngI18n(messageKey, self.languageCode), preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.KeepCovered", self.languageCode), style: .cancel))
             alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.View", self.languageCode), style: .default) { [weak self] _ in
                 guard let self, self.window != nil, !self.isHidden, self.analysisState == state else { return }
                 self.showMedia(at: point)

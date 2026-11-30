@@ -1,5 +1,4 @@
 import Foundation
-import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
@@ -29,8 +28,6 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
     public let quote: EngineMessageReplyQuote?
     public let innerSubject: EngineMessageReplyInnerSubject?
     
-    // MARK: NAGRAM
-    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
     private var previousMediaReference: AnyMediaReference?
     private var previousMediaSpoiler = false // MARK: NAGRAM
     
@@ -227,8 +224,6 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                     mediaUpdated = true
                 }
                 strongSelf.previousMediaReference = updatedMediaReference
-                // MARK: NAGRAM
-                strongSelf.sensitiveMediaBinding.update(context: strongSelf.context, media: updatedMediaReference.map { EngineMedia($0.media) }, host: strongSelf.imageNode.layer)
                 
                 let hasSpoiler = message.map { context.shouldConcealMediaSpoiler(EngineMessage($0)) } ?? false // MARK: NAGRAM
                 mediaUpdated = mediaUpdated || hasSpoiler != strongSelf.previousMediaSpoiler
@@ -484,7 +479,6 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
         }
         if self.imageNode.supernode == self {
             self.imageNode.frame = CGRect(origin: CGPoint(x: leftInset + 9.0, y: 8.0), size: CGSize(width: 35.0, height: 35.0))
-            self.sensitiveMediaBinding.layout(in: self.imageNode.bounds) // MARK: NAGRAM
         }
         
         let titleSize = self.titleNode.update(constrainedSize: CGSize(width: bounds.size.width - leftInset - textLineInset - rightInset - textRightInset - imageTextInset, height: bounds.size.height))

@@ -10,7 +10,6 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
-        "//Nagram/SensitiveMedia:NagramSensitiveMedia", # MARK: NAGRAM
         "//Nagram/SettingsSignal:NagramSettingsSignal",  # MARK: NAGRAM
         "//submodules/AsyncDisplayKit",
         "//submodules/TelegramCore",

@@ -12,3 +12,4 @@ telegram_aps_environment = "production"
 telegram_enable_siri = True
 telegram_enable_icloud = True
 telegram_enable_watch = True
+nagram_enable_sensitive_content_analysis = False # MARK: NAGRAM

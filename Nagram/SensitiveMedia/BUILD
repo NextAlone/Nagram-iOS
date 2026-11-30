@@ -4,14 +4,17 @@ swift_library(
     name = "NagramSensitiveMedia",
     module_name = "NagramSensitiveMedia",
     srcs = glob(["Sources/**/*.swift"]),
-    copts = ["-warnings-as-errors"],
+    # The toolchain appends a driver-level warning override for upstream modules.
+    copts = ["-Xfrontend", "-warnings-as-errors"],
     linkopts = ["-weak_framework", "SensitiveContentAnalysis"],
     deps = [
         "//Nagram/SettingsSignal:NagramSettingsSignal",
         "//Nagram/Strings:NagramStrings",
         "//submodules/AccountContext:AccountContext",
         "//submodules/DirectMediaImageCache:DirectMediaImageCache",
+        "//submodules/Display:Display",
         "//submodules/InvisibleInkDustNode:InvisibleInkDustNode",
+        "//submodules/PhotoResources:PhotoResources",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/TelegramCore:TelegramCore",
         "//submodules/TinyThumbnail:TinyThumbnail",

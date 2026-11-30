@@ -34,7 +34,7 @@ class BuildConfiguration:
         self.enable_siri = enable_siri
         self.enable_icloud = enable_icloud
 
-    def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, aps_environment, path):
+    def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, app_entitlements, path):
         string = ''
         string += 'telegram_bazel_path = "{}"\n'.format(bazel_path)
         string += 'telegram_use_xcode_managed_codesigning = {}\n'.format('True' if use_xcode_managed_codesigning else 'False')
@@ -47,9 +47,14 @@ class BuildConfiguration:
         string += 'telegram_appstore_id = "{}"\n'.format(self.appstore_id)
         string += 'telegram_app_specific_url_scheme = "{}"\n'.format(self.app_specific_url_scheme)
         string += 'telegram_premium_iap_product_id = "{}"\n'.format(self.premium_iap_product_id)
-        string += 'telegram_aps_environment = "{}"\n'.format(aps_environment)
+        string += 'telegram_aps_environment = "{}"\n'.format(app_entitlements['aps-environment'])
         string += 'telegram_enable_siri = {}\n'.format(self.enable_siri)
         string += 'telegram_enable_icloud = {}\n'.format(self.enable_icloud)
+        # MARK: NAGRAM — Explicit profiles are authoritative for all bundle IDs.
+        sensitive_analysis = 'analysis' in app_entitlements.get('com.apple.developer.sensitivecontentanalysis.client', [])
+        if use_xcode_managed_codesigning:
+            sensitive_analysis = self.bundle_id == 'xyz.nextalone.nagram'
+        string += 'nagram_enable_sensitive_content_analysis = {}\n'.format(sensitive_analysis)
         string += 'telegram_enable_watch = True\n'
 
         if os.path.exists(path):
@@ -186,7 +191,7 @@ def copy_profiles_from_directory(source_path, destination_path, team_id, bundle_
                     print('Warning: skipping provisioning profile at {} with bundle_id {} (base_name {})'.format(file_path, profile_name, profile_base_name))
 
 
-def resolve_aps_environment_from_directory(source_path, team_id, bundle_id):
+def resolve_app_entitlements_from_directory(source_path, team_id, bundle_id):
     for file_name in os.listdir(source_path):
         file_path = source_path + '/' + file_name
         if os.path.isfile(file_path):
@@ -212,7 +217,7 @@ def resolve_aps_environment_from_directory(source_path, team_id, bundle_id):
                     if 'aps-environment' not in profile_dict['Entitlements']:
                         print('Provisioning profile at {} does not include an aps-environment entitlement'.format(file_path))
                         sys.exit(1)
-                    return profile_dict['Entitlements']['aps-environment']
+                    return profile_dict['Entitlements']
     return None
 
 
@@ -234,7 +239,7 @@ class CodesigningSource:
     def copy_profiles_to_destination(self, destination_path):
         raise Exception('Not implemented')
 
-    def resolve_aps_environment(self):
+    def resolve_app_entitlements(self):
         raise Exception('Not implemented')
 
     def use_xcode_managed_codesigning(self):
@@ -274,9 +279,9 @@ class GitCodesigningSource(CodesigningSource):
         source_path = self.working_dir + '/decrypted/profiles/{}'.format(self.codesigning_type)
         copy_profiles_from_directory(source_path=source_path, destination_path=destination_path, team_id=self.team_id, bundle_id=self.bundle_id)
 
-    def resolve_aps_environment(self):
+    def resolve_app_entitlements(self):
         source_path = self.working_dir + '/decrypted/profiles/{}'.format(self.codesigning_type)
-        return resolve_aps_environment_from_directory(source_path=source_path, team_id=self.team_id, bundle_id=self.bundle_id)
+        return resolve_app_entitlements_from_directory(source_path=source_path, team_id=self.team_id, bundle_id=self.bundle_id)
 
     def use_xcode_managed_codesigning(self):
         return False
@@ -306,8 +311,8 @@ class DirectoryCodesigningSource(CodesigningSource):
     def copy_profiles_to_destination(self, destination_path):
         copy_profiles_from_directory(source_path=self.directory_path + '/profiles', destination_path=destination_path, team_id=self.team_id, bundle_id=self.bundle_id)
 
-    def resolve_aps_environment(self):
-        return resolve_aps_environment_from_directory(source_path=self.directory_path + '/profiles', team_id=self.team_id, bundle_id=self.bundle_id)
+    def resolve_app_entitlements(self):
+        return resolve_app_entitlements_from_directory(source_path=self.directory_path + '/profiles', team_id=self.team_id, bundle_id=self.bundle_id)
 
     def use_xcode_managed_codesigning(self):
         return False
@@ -326,8 +331,8 @@ class XcodeManagedCodesigningSource(CodesigningSource):
     def copy_profiles_to_destination(self, destination_path):
         pass
 
-    def resolve_aps_environment(self):
-        return ""
+    def resolve_app_entitlements(self):
+        return {"aps-environment": ""}
 
     def use_xcode_managed_codesigning(self):
         return True

@@ -1106,6 +1106,7 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
     
     // MARK: NAGRAM
     private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
     private let imageNode: TransformImageNode
     private let playIcon: ASImageNode
     
@@ -1178,7 +1179,7 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
                 dimensions = mediaDimensions.cgSize
                 if self.requestedSpoiler != hasSpoiler {
                     self.requestedSpoiler = hasSpoiler
-                    let signal = mediaGridMessageVideo(postbox: self.context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message._asMessage()), media: file), synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, useMiniThumbnailIfAvailable: true, blurred: hasSpoiler)
+                    let signal = mediaGridMessageVideo(postbox: self.context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message._asMessage()), media: file), synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, useMiniThumbnailIfAvailable: true, blurred: hasSpoiler, generatedFrameChanged: self.sensitiveVideoPoster.observe(file)) // MARK: NAGRAM
                     self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
                 }
             }
@@ -1198,9 +1199,8 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
         let apply = makeLayout(TransformImageArguments(corners: ImageCorners(radius: radius), imageSize: dimensions.aspectFilled(size), boundingSize: size, intrinsicInsets: UIEdgeInsets()))
         apply()
         // MARK: NAGRAM
-        self.imageNode.cornerRadius = radius
-        self.imageNode.clipsToBounds = true
-        self.sensitiveMediaBinding.update(context: self.context, media: analysisMedia, host: self.imageNode.layer)
+        self.sensitiveMediaBinding.cornerRadius = radius
+        self.sensitiveMediaBinding.update(context: self.context, media: analysisMedia, host: self.imageNode.layer, display: .mediaGridThumbnail(analysisMedia, width: 36, videoPoster: self.sensitiveVideoPoster), allowsPersistentCache: message.allowsSensitiveMediaDiskCache)
         self.sensitiveMediaBinding.layout(in: self.imageNode.bounds)
     }
 }

@@ -3,16 +3,33 @@ import SwiftSignalKit
 import TelegramCore
 import UIKit
 
+public extension MediaResourceUserLocation {
+    var allowsSensitiveMediaDiskCache: Bool {
+        if case let .peer(peerId) = self { return peerId.namespace != Namespaces.Peer.SecretChat }
+        return true
+    }
+}
+
+public extension EngineMessage {
+    var allowsSensitiveMediaDiskCache: Bool {
+        self.id.peerId.namespace != Namespaces.Peer.SecretChat && !self._asMessage().isSelfExpiring
+    }
+}
+
 /// Connects one reusable media surface to its current item's analysis and reveal state.
 public final class NagramSensitiveMediaBinding {
     private let disposable = MetaDisposable()
     private let spoilerImageDisposable = MetaDisposable()
     private weak var context: AccountContext?
     private var identity: AnyHashable?
+    private var policy: Int?
     private var media: EngineMedia?
     private var isThumbnail = false
+    private var mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280)
+    private var allowsPersistentCache = true
     private var display: ((NagramSensitiveMediaCover) -> Void)?
 
+    public private(set) var userRevealed = false
     public private(set) var cover: NagramSensitiveMediaCover?
     public private(set) var state = NagramSensitiveMediaState.unmasked
     public var isCovered: Bool { self.cover?.isHidden == false }
@@ -30,29 +47,31 @@ public final class NagramSensitiveMediaBinding {
         self.disposable.set(nil)
         self.context = nil
         self.identity = nil
+        self.policy = nil
         self.media = nil
         self.display = nil
         self.state = .unmasked
+        self.userRevealed = false
         self.removeCover()
     }
 
     public func update(
         context: AccountContext, identity: AnyHashable, media: EngineMedia?,
-        isThumbnail: Bool = false, imageData: Signal<Data, NoError>? = nil,
-        display: @escaping (NagramSensitiveMediaCover) -> Void
+        isThumbnail: Bool = false, display mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280),
+        allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil,
+        displayCover display: @escaping (NagramSensitiveMediaCover) -> Void
     ) {
         guard let media else {
             self.reset()
             return
         }
-        if self.context === context, self.identity == identity, self.media == media {
+        if self.context === context, self.identity == identity, self.media == media, self.allowsPersistentCache == allowsPersistentCache {
             self.display = display
             if let cover = self.cover, self.isCovered {
                 display(cover)
             }
-            if self.isThumbnail == isThumbnail { return }
-            // Attaching the inline player changes the evidence we request for this video.
-            // Keep its cover and the user's reveal while switching subscriptions.
+            if self.isThumbnail == isThumbnail, self.mediaDisplay == mediaDisplay { return }
+            // Keep the current cover and reveal state when the requested display size changes.
             self.disposable.set(nil)
         } else {
             self.reset()
@@ -61,8 +80,19 @@ public final class NagramSensitiveMediaBinding {
         self.identity = identity
         self.media = media
         self.isThumbnail = isThumbnail
+        self.mediaDisplay = mediaDisplay
+        self.allowsPersistentCache = allowsPersistentCache
         self.display = display
-        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, isThumbnail: isThumbnail, imageData: imageData)
+        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, isThumbnail: isThumbnail, display: mediaDisplay, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policyUpdated: { [weak self] policy in
+            guard let self else { return }
+            if self.policy != policy, self.userRevealed {
+                self.userRevealed = false
+                self.cover?.forgetReveal()
+                if let cover = self.cover, self.isCovered { self.display?(cover) }
+                self.coverageChanged?()
+            }
+            self.policy = policy
+        })
         |> deliverOnMainQueue).startStrict(next: { [weak self] state in
             guard let self else { return }
             self.state = state
@@ -76,7 +106,10 @@ public final class NagramSensitiveMediaBinding {
                 if isNew {
                     self.cover = cover
                     cover.languageCode = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
-                    cover.revealed = { [weak self] in self?.coverageChanged?() }
+                    cover.revealed = { [weak self] in
+                        self?.userRevealed = true
+                        self?.coverageChanged?()
+                    }
                 }
                 cover.update(state: state)
                 if self.isCovered {
@@ -102,5 +135,45 @@ public final class NagramSensitiveMediaBinding {
         if wasCovered {
             self.coverageChanged?()
         }
+    }
+}
+
+/// Keeps a playable video's verdict independent of the poster displayed while it loads.
+public final class NagramSensitiveVideoPlayback {
+    private let disposable = MetaDisposable()
+    private weak var context: AccountContext?
+    private var media: EngineMedia?
+    private var mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280)
+    private var allowsPersistentCache = true
+    public private(set) var allowsPlayback = true
+
+    public init() {}
+
+    deinit {
+        self.disposable.dispose()
+    }
+
+    public func update(context: AccountContext, media: EngineMedia?, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, changed: @escaping () -> Void) {
+        guard self.context !== context || self.media != media || self.mediaDisplay != display || self.allowsPersistentCache != allowsPersistentCache else { return }
+        self.disposable.set(nil)
+        self.context = context
+        self.media = media
+        self.mediaDisplay = display
+        self.allowsPersistentCache = allowsPersistentCache
+        self.allowsPlayback = media == nil
+        guard let media else { return }
+        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, display: display, allowsPersistentCache: allowsPersistentCache, policyUpdated: { [weak self] policy in
+            guard policy != nil, let self, self.allowsPlayback else { return }
+            self.allowsPlayback = false
+            changed()
+        })
+        |> deliverOnMainQueue).startStrict(next: { [weak self] state in
+            guard let self else { return }
+            let allowed = state == .unmasked
+            if self.allowsPlayback != allowed {
+                self.allowsPlayback = allowed
+                changed()
+            }
+        }))
     }
 }

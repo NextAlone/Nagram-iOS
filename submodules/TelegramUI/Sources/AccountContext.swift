@@ -21,6 +21,7 @@ import PresentationDataUtils
 import FetchManagerImpl
 import InAppPurchaseManager
 import NagramSettings
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramStrings
 import AnimationCache
 import MultiAnimationRenderer
@@ -314,6 +315,11 @@ public final class AccountContextImpl: AccountContext {
         self.sharedContextImpl = sharedContext
         self.account = account
         self.engine = TelegramEngine(account: account)
+        // MARK: NAGRAM — Discard old unkeyed verdicts when opening the account.
+        let cacheDirectory = URL(fileURLWithPath: account.postbox.mediaBox.basePath).appendingPathComponent("cache", isDirectory: true)
+        DispatchQueue.global(qos: .utility).async {
+            nagramRemoveLegacySensitiveMediaCache(in: cacheDirectory)
+        }
         
         self.imageCache = DirectMediaImageCache(account: account)
         

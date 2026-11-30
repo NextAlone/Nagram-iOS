@@ -1,24 +1,61 @@
 import AccountContext
+import Display
 import SwiftSignalKit
 import TelegramCore
 import UIKit
+
+public extension NagramSensitiveMediaDisplay {
+    // mediaGridMessagePhoto requests the largest non-progressive photo for tiny previews.
+    static func mediaGridThumbnail(_ media: EngineMedia?, width: Int = 127, videoPoster: NagramSensitiveMediaVideoPoster? = nil) -> Self {
+        if case let .file(file)? = media, file.isVideo, let videoPoster { return .videoPoster(videoPoster) }
+        guard case let .image(image)? = media else { return .smallest }
+        if width < 40, progressiveImageRepresentation(image.representations) == nil, let largest = largestImageRepresentation(image.representations) {
+            return .representation(id: EngineMediaResource.Id(largest.resource.id))
+        }
+        return .photo(width: width)
+    }
+
+    // chatMessagePhotoThumbnail scales this representation to create its cached thumbnail.
+    static func messageThumbnail(_ media: EngineMedia?, videoPoster: NagramSensitiveMediaVideoPoster? = nil) -> Self {
+        if case let .file(file)? = media, file.isVideo, let videoPoster { return .videoPoster(videoPoster) }
+        if case let .image(image)? = media, let representation = image.representationForDisplayAtSize(PixelDimensions(width: 1280, height: 1280)) {
+            return .representation(id: EngineMediaResource.Id(representation.resource.id))
+        }
+        return .smallest
+    }
+}
 
 /// Adds a cover to media rendered in a layer, preserving its existing tap and fetch controls.
 public final class NagramSensitiveMediaLayerBinding {
     private weak var context: AccountContext?
     private weak var host: CALayer?
     private var isThumbnail = true
+    private var mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280)
+    private var allowsPersistentCache = true
     private var media: EngineMedia?
     private let disposable = MetaDisposable()
     private let spoilerImageDisposable = MetaDisposable()
     private var cover: NagramSensitiveMediaCoverLayer?
+    private let belowHostControls: Bool
 
     public var isCovered: Bool { self.cover != nil }
     public var badgeInsets: UIEdgeInsets = .zero {
-        didSet { self.cover?.badgeInsets = self.badgeInsets }
+        didSet {
+            if self.badgeInsets != oldValue { self.cover?.badgeInsets = self.badgeInsets }
+        }
+    }
+    public var cornerRadius: CGFloat = 0.0 {
+        didSet {
+            guard let cover = self.cover, cover.cornerRadius != self.cornerRadius else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            cover.cornerRadius = self.cornerRadius
+            CATransaction.commit()
+        }
     }
 
-    public init() {
+    public init(belowHostControls: Bool = false) {
+        self.belowHostControls = belowHostControls
     }
 
     deinit {
@@ -36,20 +73,22 @@ public final class NagramSensitiveMediaLayerBinding {
         self.cover = nil
     }
 
-    public func update(context: AccountContext, media: EngineMedia?, host: CALayer, isThumbnail: Bool = true, imageData: Signal<Data, NoError>? = nil) {
+    public func update(context: AccountContext, media: EngineMedia?, host: CALayer, isThumbnail: Bool = true, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
         guard let media else {
             self.reset()
             return
         }
-        guard self.context !== context || self.media != media || self.host !== host || self.isThumbnail != isThumbnail else {
+        guard self.context !== context || self.media != media || self.host !== host || self.isThumbnail != isThumbnail || self.mediaDisplay != display || self.allowsPersistentCache != allowsPersistentCache else {
             return
         }
         self.reset()
         self.context = context
         self.host = host
         self.isThumbnail = isThumbnail
+        self.mediaDisplay = display
+        self.allowsPersistentCache = allowsPersistentCache
         self.media = media
-        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, isThumbnail: isThumbnail, imageData: imageData)
+        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData)
         |> deliverOnMainQueue).startStrict(next: { [weak self, weak host] state in
             guard let self, let host else { return }
             CATransaction.begin()
@@ -66,10 +105,15 @@ public final class NagramSensitiveMediaLayerBinding {
                     cover = current
                 } else {
                     cover = NagramSensitiveMediaCoverLayer()
-                    // Keep image crossfades below the protection layer.
-                    cover.zPosition = 1.0
+                    cover.cornerRadius = self.cornerRadius
                     cover.badgeInsets = self.badgeInsets
-                    host.addSublayer(cover)
+                    if self.belowHostControls {
+                        // TransformImageNode draws its image in the host's contents.
+                        host.insertSublayer(cover, at: 0)
+                    } else {
+                        cover.zPosition = 1.0
+                        host.addSublayer(cover)
+                    }
                     self.cover = cover
                     self.spoilerImageDisposable.set(nagramSensitiveMediaSpoilerImage(context: context, media: media, imageData: imageData).startStrict(next: { [weak cover] image in
                         cover?.spoilerImage = image
@@ -81,11 +125,15 @@ public final class NagramSensitiveMediaLayerBinding {
         }))
     }
 
-    public func layout(in bounds: CGRect) {
-        guard let cover, cover.frame != bounds else { return }
+    public func layout(in bounds: CGRect, badgeInsets: UIEdgeInsets? = nil, transition: ContainedViewLayoutTransition = .immediate) {
+        let insets = badgeInsets ?? self.badgeInsets
+        let insetsChanged = self.badgeInsets != insets
+        self.badgeInsets = insets
+        guard let cover, cover.frame != bounds || insetsChanged else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         cover.frame = bounds
+        cover.layoutBadge(transition: transition)
         CATransaction.commit()
     }
 }

@@ -54,6 +54,7 @@ private func externalImagePixelDimensions(data: Data) -> PixelDimensions? {
 
 final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExternalMediaDimensionsNode {
     private let context: AccountContext
+    private let allowsSensitiveMediaDiskCache: Bool // MARK: NAGRAM
     private let webPage: TelegramMediaWebpage
     private var theme: InstantPageTheme
     private(set) var media: InstantPageMedia
@@ -84,6 +85,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
 
     private let pinchContainerNode: PinchSourceContainerNode
     private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
     private var externalAnalysisData: Promise<Data>? // MARK: NAGRAM
     private let imageNode: TransformImageNode
     private let statusNode: RadialStatusNode
@@ -126,6 +128,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
 
     init(context: AccountContext, sourceLocation: InstantPageSourceLocation, theme: InstantPageTheme, webPage: TelegramMediaWebpage, media: InstantPageMedia, attributes: [InstantPageImageAttribute], interactive: Bool, roundCorners: Bool, fit: Bool, openMedia: @escaping (InstantPageMedia) -> Void, longPressMedia: @escaping (InstantPageMedia) -> Void, activatePinchPreview: ((PinchSourceContainerNode) -> Void)?, pinchPreviewFinished: ((InstantPageNode) -> Void)?, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)? = nil, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)? = nil, autoDownloadImage: ((TelegramMediaImage) -> Bool)? = nil, autoDownloadFile: ((TelegramMediaFile) -> Bool)? = nil, emptyColor: UIColor? = nil, getPreloadedResource: @escaping (String) -> Data?) {
         self.context = context
+        self.allowsSensitiveMediaDiskCache = sourceLocation.allowsSensitiveMediaDiskCache // MARK: NAGRAM
         self.theme = theme
         self.webPage = webPage
         self.media = media
@@ -202,7 +205,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
                 } else {
                     // `autoFetchFullSizeThumbnail` as in a standalone video message: without it a file that has a
                     // stripped `immediateThumbnailData` never fetches its preview representation and stays blurred.
-                    self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: sourceLocation.userLocation, videoReference: fileReference, autoFetchFullSizeThumbnail: true))
+                    self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: sourceLocation.userLocation, videoReference: fileReference, autoFetchFullSizeThumbnail: true, generatedFrameChanged: self.sensitiveVideoPoster.observe(file))) // MARK: NAGRAM
                 }
                 self.contentBlurredSignal = chatSecretMessageVideo(account: context.account, userLocation: sourceLocation.userLocation, videoReference: fileReference)
                 if file.isVideo {
@@ -384,7 +387,16 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
             self.sensitiveMedia.reset()
             return
         }
-        self.sensitiveMedia.update(context: self.context, media: source, host: self.imageNode.layer, imageData: self.externalAnalysisData?.get())
+        let display: NagramSensitiveMediaDisplay
+        let isThumbnail: Bool
+        if case let .file(file) = source {
+            isThumbnail = !(file.resource is InstantPageExternalMediaResource) && !file.mimeType.hasPrefix("image/")
+            display = isThumbnail ? .videoPoster(self.sensitiveVideoPoster) : .photo(width: 1280)
+        } else {
+            isThumbnail = true
+            display = .photo(width: 1280)
+        }
+        self.sensitiveMedia.update(context: self.context, media: source, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: self.allowsSensitiveMediaDiskCache, imageData: self.externalAnalysisData?.get())
     }
     
     private func loadExternalImage(resourceUrl: String) {

@@ -40,7 +40,8 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
         return nil
     }
     
-    init(context: AccountContext, userLocation: MediaResourceUserLocation, webPage: TelegramMediaWebpage, theme: InstantPageTheme, media: InstantPageMedia, interactive: Bool, openMedia: @escaping (InstantPageMedia) -> Void) {
+    // MARK: NAGRAM
+    init(context: AccountContext, userLocation: MediaResourceUserLocation, allowsSensitiveMediaDiskCache: Bool, webPage: TelegramMediaWebpage, theme: InstantPageTheme, media: InstantPageMedia, interactive: Bool, openMedia: @escaping (InstantPageMedia) -> Void) {
         self.context = context
         self.userLocation = userLocation
         self.media = media
@@ -68,7 +69,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
         super.init()
         
         self.addSubnode(self.videoNode)
-        self.sensitiveMedia.update(context: context, media: media.media, host: self.videoNode.layer, isThumbnail: false) // MARK: NAGRAM
+        self.sensitiveMedia.update(context: context, media: media.media, host: self.videoNode.layer, isThumbnail: false, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         
         if case let .file(file) = media.media {
             self.fetchedDisposable.set(context.engine.resources.fetch(reference: AnyMediaReference.webPage(webPage: WebpageReference(webPage), media: file).resourceReference(file.resource), userLocation: userLocation, userContentType: .video).start())

@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -37,6 +38,10 @@ private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
 
     // MARK: NAGRAM
     var sensitiveMediaSource: (AccountContext, EngineMedia)? { (self.context, self.entry.sensitiveGalleryMedia) }
+    var sensitiveMediaDisplay: NagramSensitiveMediaDisplay {
+        guard let representation = imageRepresentationLargerThan(self.content.map { $0.representation }, size: PixelDimensions(width: 127, height: 127)) else { return .smallest }
+        return .representation(id: EngineMediaResource.Id(representation.resource.id))
+    }
     var content: [ImageRepresentationWithReference] { self.entry.representations }
 
     func image(synchronous: Bool) -> (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, CGSize) {
@@ -49,7 +54,8 @@ private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
     
     func isEqual(to: GalleryThumbnailItem) -> Bool {
         if let to = to as? PeerAvatarImageGalleryThumbnailItem {
-            return self.entry == to.entry // MARK: NAGRAM — Includes video resources for reused thumbnails.
+            // MARK: NAGRAM — Rebind only when the image source or analysis input changes.
+            return self.content == to.content && self.entry.sensitiveGalleryMedia == to.entry.sensitiveGalleryMedia
         } else {
             return false
         }
@@ -326,7 +332,8 @@ final class PeerAvatarImageGalleryItemNode: ZoomableContentGalleryItemNode {
             // MARK: NAGRAM
             let media = entry.sensitiveGalleryMedia
             let playsVideo = !entry.videoRepresentations.isEmpty
-            self.bindSensitiveMedia(context: self.context, media: playsVideo ? nil : media)
+            let display = largestImageRepresentation(entry.representations.map { $0.representation }).map { NagramSensitiveMediaDisplay.representation(id: EngineMediaResource.Id($0.resource.id)) } ?? .smallest
+            self.bindSensitiveMedia(context: self.context, media: playsVideo ? nil : media, display: display)
             self.setOpenedVideo(context: self.context, media: playsVideo ? media : nil)
             self.entry = entry
             

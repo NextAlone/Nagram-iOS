@@ -66,6 +66,7 @@ public class UniversalVideoGalleryItem: GalleryItem {
     let content: UniversalVideoContent
     let originData: GalleryItemOriginData?
     let indexData: GalleryItemIndexData?
+    private let allowsSensitiveMediaDiskCache: Bool // MARK: NAGRAM
     let contentInfo: UniversalVideoGalleryItemContentInfo?
     let caption: NSAttributedString
     let description: NSAttributedString?
@@ -85,13 +86,14 @@ public class UniversalVideoGalleryItem: GalleryItem {
     let storeMediaPlaybackState: (MessageId, Double?, Double) -> Void
     let present: (ViewController, Any?) -> Void
 
-    public init(context: AccountContext, presentationData: PresentationData, content: UniversalVideoContent, originData: GalleryItemOriginData?, indexData: GalleryItemIndexData?, contentInfo: UniversalVideoGalleryItemContentInfo?, caption: NSAttributedString, description: NSAttributedString? = nil, credit: NSAttributedString? = nil, displayInfoOnTop: Bool = false, hideControls: Bool = false, fromPlayingVideo: Bool = false, isSecret: Bool = false, landscape: Bool = false, timecode: Double? = nil, peerIsCopyProtected: Bool = false, playbackRate: @escaping () -> Double?, configuration: GalleryConfiguration? = nil, playbackCompleted: @escaping () -> Void = {}, performAction: @escaping (GalleryControllerInteractionTapAction) -> Void, openActionOptions: @escaping (GalleryControllerInteractionTapAction, Message) -> Void, storeMediaPlaybackState: @escaping (MessageId, Double?, Double) -> Void, present: @escaping (ViewController, Any?) -> Void) {
+    public init(context: AccountContext, presentationData: PresentationData, content: UniversalVideoContent, originData: GalleryItemOriginData?, indexData: GalleryItemIndexData?, contentInfo: UniversalVideoGalleryItemContentInfo?, allowsSensitiveMediaDiskCache: Bool = true, caption: NSAttributedString, description: NSAttributedString? = nil, credit: NSAttributedString? = nil, displayInfoOnTop: Bool = false, hideControls: Bool = false, fromPlayingVideo: Bool = false, isSecret: Bool = false, landscape: Bool = false, timecode: Double? = nil, peerIsCopyProtected: Bool = false, playbackRate: @escaping () -> Double?, configuration: GalleryConfiguration? = nil, playbackCompleted: @escaping () -> Void = {}, performAction: @escaping (GalleryControllerInteractionTapAction) -> Void, openActionOptions: @escaping (GalleryControllerInteractionTapAction, Message) -> Void, storeMediaPlaybackState: @escaping (MessageId, Double?, Double) -> Void, present: @escaping (ViewController, Any?) -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.content = content
         self.originData = originData
         self.indexData = indexData
         self.contentInfo = contentInfo
+        self.allowsSensitiveMediaDiskCache = allowsSensitiveMediaDiskCache // MARK: NAGRAM
         self.caption = caption
         self.description = description
         self.credit = credit
@@ -130,6 +132,7 @@ public class UniversalVideoGalleryItem: GalleryItem {
             return nil
         }
         if case let .message(message, mediaSubject) = contentInfo {
+            let allowsPersistentCache = !self.isSecret && EngineMessage(message).allowsSensitiveMediaDiskCache // MARK: NAGRAM
             if let paidContent = message.paidContent {
                 var mediaReference: AnyMediaReference?
                 var mediaIndex: Int = 0
@@ -140,7 +143,7 @@ public class UniversalVideoGalleryItem: GalleryItem {
                     mediaReference = .message(message: MessageReference(message), media: m)
                 }
                 if let mediaReference = mediaReference {
-                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
+                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference, allowsSensitiveMediaDiskCache: allowsPersistentCache) { // MARK: NAGRAM
                         return (0, item)
                     }
                 }
@@ -150,7 +153,7 @@ public class UniversalVideoGalleryItem: GalleryItem {
                     mediaReference = .message(message: MessageReference(message), media: optionMedia)
                 }
                 if let mediaReference {
-                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
+                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference, allowsSensitiveMediaDiskCache: allowsPersistentCache) { // MARK: NAGRAM
                         return (0, item)
                     }
                 }
@@ -164,13 +167,13 @@ public class UniversalVideoGalleryItem: GalleryItem {
                     }
                 }
                 if let mediaReference = mediaReference {
-                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
+                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference, allowsSensitiveMediaDiskCache: allowsPersistentCache) { // MARK: NAGRAM
                         return (Int64(id), item)
                     }
                 }
             }
         } else if case let .webPage(webPage, media, _) = contentInfo, let file = media as? TelegramMediaFile  {
-            if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .other, mediaReference: .webPage(webPage: WebpageReference(webPage), media: file)) { // MARK: NAGRAM
+            if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .other, mediaReference: .webPage(webPage: WebpageReference(webPage), media: file), allowsSensitiveMediaDiskCache: self.allowsSensitiveMediaDiskCache) { // MARK: NAGRAM
                 return (0, item)
             }
         }

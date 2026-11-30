@@ -347,6 +347,7 @@ final class MediaGridLayoutLayer: CALayer {
         defer {
             cell.isBinding = false
         }
+        cell.targetPixelWidth = pixelSize.width // MARK: NAGRAM — The frame is applied after binding.
         cell.bind(index: index, detail: self.detail)
         cell.setSelected(self.detail == .full ? (self.isItemSelected?(index) ?? false) : false)
         cell.frame = frame

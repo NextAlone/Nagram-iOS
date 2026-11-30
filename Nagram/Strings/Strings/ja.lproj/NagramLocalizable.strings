@@ -220,7 +220,11 @@
 "Nagram.SkipSensitiveContentWarning" = "非表示のコンテンツを自動表示";
 "Nagram.MaskSensitiveMedia" = "センシティブな写真と動画を隠す";
 "Nagram.MaskSensitiveMedia.Footer" = "Apple の機能を使って端末上で検出します。センシティブな写真と動画は覆われ、右上に NSFW と表示されます。タップすると表示できます。";
+"Nagram.MaskSensitiveMedia.EnableWarningTitle" = "センシティブな内容の警告をオンにする";
+"Nagram.MaskSensitiveMedia.EnableWarningText" = "Nagramでセンシティブな写真やビデオを検出して隠すには、「設定」→「プライバシーとセキュリティ」→「センシティブな内容の警告」を開いてオンにし、Nagramでも有効になっていることを確認してください。";
 "Nagram.MaskSensitiveMedia.Unavailable" = "現在、システムの検出機能を利用できません。iOS 17 以降の設定で「センシティブな内容の警告」または「コミュニケーションの安全性」を Nagram に対して有効にしてください。";
+"Nagram.MaskSensitiveMedia.MissingCapability" = "このビルドには、写真やビデオのチェックに必要な Apple のエンタイトルメントが含まれていません。";
+"Nagram.MaskSensitiveMedia.UncheckedGuidance" = "この写真またはビデオのチェックはまだ完了していません。今すぐ表示しますか？";
 "Nagram.MaskSensitiveMedia.ShowUnchecked" = "未確認のメディアを表示";
 "Nagram.MaskSensitiveMedia.Reveal" = "センシティブな内容。タップして表示。";
 "Nagram.MaskSensitiveMedia.BeforeViewing" = "このメディアを表示しますか？";

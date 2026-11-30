@@ -485,6 +485,12 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var concealSensitiveMedia = false
     private var concealMediaSpoiler = false
     private let sensitiveMedia = NagramSensitiveMediaBinding()
+    private let sensitiveVideoPlayback = NagramSensitiveVideoPlayback()
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
+    private var imageUsesVideoPoster = false
+    private var canDisplayVideoFrames: Bool {
+        !self.sensitiveMedia.isCovered && (self.sensitiveVideoPlayback.allowsPlayback || self.sensitiveMedia.userRevealed)
+    }
     private var sensitiveMediaSpoilerNode: ExtendedMediaOverlayNode?
     private var mediaAllowsPinch = false
     
@@ -526,7 +532,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         let isPreview = self.themeAndStrings?.3 ?? false
         let visibility = self.visibility && self.internallyVisible && !isPreview
         // MARK: NAGRAM — Downloads still follow the normal visibility policy while analysis is waiting for their bytes.
-        let playbackVisible = visibility && !self.sensitiveMedia.isCovered
+        let playbackVisible = visibility && self.canDisplayVideoFrames
         
         if let videoNode = self.videoNode {
             if playbackVisible {
@@ -540,7 +546,17 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 videoNode.canAttachContent = false
             }
         }
-        self.animatedStickerNode?.visibility = playbackVisible // MARK: NAGRAM
+        // MARK: NAGRAM — A paused video sticker may still draw its last decoded frame.
+        if let animatedStickerNode = self.animatedStickerNode {
+            if !self.canDisplayVideoFrames {
+                animatedStickerNode.isHidden = true
+                self.imageNode.isHidden = false
+            } else if animatedStickerNode.isHidden {
+                animatedStickerNode.isHidden = false
+                self.imageNode.isHidden = animatedStickerNode.isPlaying
+            }
+            animatedStickerNode.visibility = playbackVisible
+        }
         self.visibilityPromise.set(visibility)
     }
     
@@ -681,7 +697,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     }
     
     public func isAvailableForGalleryTransition() -> Bool {
-        guard !self.sensitiveMedia.isCovered else { return false } // MARK: NAGRAM
+        guard self.canDisplayVideoFrames else { return false } // MARK: NAGRAM
         if let automaticPlayback = self.automaticPlayback, automaticPlayback, self.decoration != nil {
             return true
         } else {
@@ -769,6 +785,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         // MARK: NAGRAM
         if let cover = self.sensitiveMedia.cover, let result = cover.hitTest(self.view.convert(point, to: cover), with: event) {
+            if !self.dateAndStatusNode.isHidden, self.dateAndStatusNode.supernode != nil,
+               let dateControl = self.dateAndStatusNode.hitTest(self.view.convert(point, to: self.dateAndStatusNode.view), with: event) {
+                return dateControl
+            }
             if self.sensitiveMedia.state == .pending {
                 if let badge = self.badgeNode, badge.hasDownloadControl, let button = badge.hitTest(self.view.convert(point, to: badge.view), with: event) {
                     return button
@@ -915,6 +935,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     public func asyncLayout() -> (_ context: AccountContext, _ presentationData: ChatPresentationData, _ dateTimeFormat: PresentationDateTimeFormat, _ message: EngineMessage, _ associatedData: ChatMessageItemAssociatedData,  _ attributes: ChatMessageEntryAttributes, _ media: EngineMedia, _ mediaIndex: Int?, _ dateAndStatus: ChatMessageDateAndStatus?, _ automaticDownload: InteractiveMediaNodeAutodownloadMode, _ peerType: MediaAutoDownloadPeerType, _ peerId: EnginePeer.Id?, _ sizeCalculation: InteractiveMediaNodeSizeCalculation, _ layoutConstants: ChatMessageItemLayoutConstants, _ contentMode: InteractiveMediaNodeContentMode, _ presentationContext: ChatPresentationContext) -> (CGSize, CGFloat, (CGSize, Bool, Bool, ImageCorners) -> (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation, Bool) -> Void))) {
         let currentMessage = self.message?._asMessage()
         let currentMedia = self.media?._asMedia()
+        let sensitiveVideoPoster = self.sensitiveVideoPoster // MARK: NAGRAM
         let imageLayout = self.imageNode.asyncLayoutWithAnimation()
         let statusLayout = self.dateAndStatusNode.asyncLayout()
         
@@ -1278,6 +1299,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             drawingSize = nativeSize.aspectFilled(boundingSize)
                     }
                     
+                    var imageUsesVideoPoster = false // MARK: NAGRAM
                     var updateImageSignal: ((Bool, Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError>)?
                     var updateBlurredImageSignal: ((Bool, Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError>)?
                     var updatedStatusSignal: Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError>?
@@ -1440,6 +1462,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         }
                                     })
                                 } else if var file = media as? TelegramMediaFile {
+                                    let posterFile = file // MARK: NAGRAM
                                     if isSecretMedia {
                                         updateImageSignal = { synchronousLoad, _ in
                                             return chatSecretMessageVideo(account: context.account, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file))
@@ -1456,8 +1479,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                             }
                                         } else {
                                             onlyFullSizeVideoThumbnail = isSendingUpdated
-                                            updateImageSignal = { synchronousLoad, _ in
-                                                return storyPreviewWithAddedReactions(context: context, storyItem: item, signal: mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true))
+                                            // MARK: NAGRAM
+                                            imageUsesVideoPoster = true
+                                            updateImageSignal = { synchronousLoad, highQuality in
+                                                let posterChanged = highQuality ? nil : sensitiveVideoPoster.observe(posterFile)
+                                                return storyPreviewWithAddedReactions(context: context, storyItem: item, signal: mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true, generatedFrameChanged: posterChanged))
                                             }
                                             updateBlurredImageSignal = { synchronousLoad, _ in
                                                 return chatSecretMessageVideo(account: context.account, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: true)
@@ -1649,6 +1675,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             }
                         }
                         if var file = effectiveFile {
+                            let posterFile = file // MARK: NAGRAM
                             var uploading = false
                             if file.resource is VideoLibraryMediaResource {
                                 uploading = true
@@ -1741,7 +1768,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     let codecConfiguration = HLSCodecConfiguration(context: context)
                                     // When the chat preload below runs, the first frame comes from the quality it fetches.
                                     let preferredHLSQualityFileId = automaticDownload != .none ? HLSVideoContent.minimizedHLSQuality(file: .message(message: MessageReference(message), media: file), codecConfiguration: codecConfiguration)?.file.media.fileId.id : nil
-                                    updateImageSignal = { synchronousLoad, _ in
+                                    // MARK: NAGRAM
+                                    imageUsesVideoPoster = true
+                                    updateImageSignal = { synchronousLoad, highQuality in
+                                        let posterChanged = highQuality ? nil : sensitiveVideoPoster.observe(posterFile)
                                         let videoReference: FileMediaReference = .message(message: MessageReference(message), media: file)
                                         var hlsFiles: [(playlist: TelegramMediaFile, video: TelegramMediaFile)] = []
                                         if let qualitySet = HLSQualitySet(baseFile: videoReference, codecConfiguration: codecConfiguration) {
@@ -1751,7 +1781,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                                 }
                                             }
                                         }
-                                        return mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true, preferredHLSQualityFileId: preferredHLSQualityFileId)
+                                        return mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true, preferredHLSQualityFileId: preferredHLSQualityFileId, generatedFrameChanged: posterChanged)
                                     }
                                     updateBlurredImageSignal = { synchronousLoad, _ in
                                         return chatSecretMessageVideo(account: context.account, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: true)
@@ -1945,6 +1975,55 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     
                     return (boundingSize, { [context] transition, synchronousLoads in
                         if let strongSelf = self {
+                            // MARK: NAGRAM
+                            var analysisMedia: EngineMedia?
+                            switch engineMedia {
+                            case .image, .file, .webFile:
+                                analysisMedia = engineMedia
+                            case let .story(story):
+                                if let stored = message.associatedStories[story.storyId]?.get(Stories.StoredItem.self), case let .item(item) = stored {
+                                    analysisMedia = selectStoryMedia(item: item, preferredHighQuality: associatedData.preferredStoryHighQuality)
+                                }
+                            case let .invoice(invoice):
+                                if case let .full(media)? = invoice.extendedMedia {
+                                    analysisMedia = EngineMedia(media)
+                                }
+                            case let .paidContent(content):
+                                let index = mediaIndex ?? 0
+                                if content.extendedMedia.indices.contains(index), case let .full(media) = content.extendedMedia[index] {
+                                    analysisMedia = EngineMedia(media)
+                                }
+                            default:
+                                break
+                            }
+                            if updateImageSignal != nil {
+                                strongSelf.imageUsesVideoPoster = imageUsesVideoPoster
+                            }
+                            let isVideoPoster: Bool
+                            var analysisDisplay = NagramSensitiveMediaDisplay.photo(width: 1280)
+                            switch analysisMedia {
+                            case let .file(file)?:
+                                isVideoPoster = file.isVideo || file.mimeType.hasPrefix("video/")
+                                if isVideoPoster {
+                                    if case .story = engineMedia {
+                                        analysisDisplay = .smallest
+                                    } else if file.videoCover == nil || isSecretMedia {
+                                        analysisDisplay = .smallest
+                                    }
+                                }
+                            case let .image(image)?:
+                                isVideoPoster = image.video != nil || !image.videoRepresentations.isEmpty
+                            default:
+                                isVideoPoster = false
+                            }
+                            if strongSelf.message?.id != engineMessage.id || strongSelf.media != engineMedia {
+                                strongSelf.sensitiveMedia.reset()
+                            }
+                            let rendersMotion = automaticPlayback || updateVideoFile != nil || hasCurrentVideoNode || updateAnimatedStickerFile != nil || strongSelf.animatedStickerNode != nil
+                            let playableMedia = isVideoPoster && rendersMotion ? analysisMedia : nil
+                            strongSelf.sensitiveVideoPlayback.update(context: context, media: playableMedia, display: analysisDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] in
+                                strongSelf?.updateVisibility()
+                            }
                             strongSelf.context = context
                             // MARK: NAGRAM — A revealed overlay belongs to one message and concealment mode.
                             if strongSelf.message?.id != engineMessage.id || strongSelf.concealMediaSpoiler != hasSpoiler || strongSelf.concealSensitiveMedia != concealSensitiveMedia {
@@ -2249,7 +2328,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         guard let strongSelf = self else {
                                             return
                                         }
-                                        strongSelf.imageNode.isHidden = true
+                                        strongSelf.imageNode.isHidden = strongSelf.canDisplayVideoFrames // MARK: NAGRAM
                                     }
                                     strongSelf.animatedStickerNode = animatedStickerNode
                                     let dimensions = updatedAnimatedStickerFile.dimensions ?? PixelDimensions(width: 512, height: 512)
@@ -2258,7 +2337,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         animatedStickerNode.setup(source: AnimatedStickerResourceSource(account: context.account, resource: updatedAnimatedStickerFile.resource, isVideo: updatedAnimatedStickerFile.isVideo), width: Int(fittedDimensions.width), height: Int(fittedDimensions.height), mode: .direct(cachePathPrefix: nil))
                                     }
                                     strongSelf.pinchContainerNode.contentNode.insertSubnode(animatedStickerNode, aboveSubnode: strongSelf.imageNode)
-                                    animatedStickerNode.visibility = strongSelf.visibility
+                                    // MARK: NAGRAM
+                                    animatedStickerNode.isHidden = !strongSelf.canDisplayVideoFrames
+                                    animatedStickerNode.visibility = strongSelf.visibility && strongSelf.canDisplayVideoFrames
                                 }
                             }
                             
@@ -2291,7 +2372,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     transition.animator.updateFrame(layer: videoNode.layer, frame: CGRect(origin: CGPoint(), size: imageFrame.size), completion: nil)
                                 }
                                 
-                                if strongSelf.visibility && strongSelf.internallyVisible && !presentationData.isPreview && !strongSelf.sensitiveMedia.isCovered { // MARK: NAGRAM
+                                if strongSelf.visibility && strongSelf.internallyVisible && !presentationData.isPreview && strongSelf.canDisplayVideoFrames { // MARK: NAGRAM
                                     if !videoNode.canAttachContent {
                                         videoNode.canAttachContent = true
                                         if videoNode.hasAttachedContext {
@@ -2447,10 +2528,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             // MARK: NAGRAM — Do not carry a previous item's blur into reused nodes.
                             if reloadMedia {
                                 strongSelf.currentBlurredImageSignal = nil
+                                strongSelf.currentHighQualityImageSignal = nil
                             }
                             if let updateImageSignal = updateImageSignal {
                                 strongSelf.imageNode.captureProtected = ((associatedData.isCopyProtectionEnabled || message.isCopyProtected()) && !NagramSettings.shared.forceCopyEnabled) || isExtendedMedia // MARK: NAGRAM force-copy
-                                strongSelf.imageNode.setSignal(updateImageSignal(synchronousLoads, false), attemptSynchronously: synchronousLoads)
+                                // MARK: NAGRAM — The pinch overlay must show the same video frame whose result cleared the poster.
+                                let imageSignal = updateImageSignal(synchronousLoads, false)
+                                let displayedImage = strongSelf.imageUsesVideoPoster ? Promise(initializeOnFirstAccess: imageSignal).get() : imageSignal
+                                strongSelf.imageNode.setSignal(displayedImage, attemptSynchronously: synchronousLoads)
 
                                 var imageDimensions: CGSize?
                                 if let image = media as? TelegramMediaImage, let dimensions = largestImageRepresentation(image.representations)?.dimensions {
@@ -2464,7 +2549,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
 
                                 if let imageDimensions = imageDimensions {
-                                    strongSelf.currentHighQualityImageSignal = (updateImageSignal(false, true), imageDimensions)
+                                    let pinchImage = strongSelf.imageUsesVideoPoster ? displayedImage : updateImageSignal(false, true) // MARK: NAGRAM
+                                    strongSelf.currentHighQualityImageSignal = (pinchImage, imageDimensions)
                                     
                                     if let updateBlurredImageSignal = updateBlurredImageSignal {
                                         strongSelf.currentBlurredImageSignal = (updateBlurredImageSignal(false, true), drawingSize, boundingSize, Int32.random(in: 0..<Int32.max))
@@ -2629,38 +2715,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             // MARK: NAGRAM
                             strongSelf.mediaAllowsPinch = !isSecretMedia && !isExtendedMediaPreview && !hasSpoiler && !concealSensitiveMedia
                             strongSelf.pinchContainerNode.isPinchGestureEnabled = strongSelf.mediaAllowsPinch && !strongSelf.sensitiveMedia.isCovered
-                            var analysisMedia: EngineMedia?
-                            switch engineMedia {
-                            case .image, .file, .webFile:
-                                analysisMedia = engineMedia
-                            case let .story(story):
-                                if let stored = message.associatedStories[story.storyId]?.get(Stories.StoredItem.self), case let .item(item) = stored {
-                                    analysisMedia = selectStoryMedia(item: item, preferredHighQuality: associatedData.preferredStoryHighQuality)
-                                }
-                            case let .invoice(invoice):
-                                if case let .full(media)? = invoice.extendedMedia {
-                                    analysisMedia = EngineMedia(media)
-                                }
-                            case let .paidContent(content):
-                                let index = mediaIndex ?? 0
-                                if content.extendedMedia.indices.contains(index), case let .full(media) = content.extendedMedia[index] {
-                                    analysisMedia = EngineMedia(media)
-                                }
-                            default:
-                                break
-                            }
-                            // A still video poster can clear independently. Installing an inline player rebinds it to the full clip.
-                            let isVideoPoster: Bool
-                            switch analysisMedia {
-                            case let .file(file)?:
-                                isVideoPoster = file.isVideo || file.mimeType.hasPrefix("video/")
-                            case let .image(image)?:
-                                isVideoPoster = image.video != nil || !image.videoRepresentations.isEmpty
-                            default:
-                                isVideoPoster = false
-                            }
-                            let isThumbnail = isVideoPoster && strongSelf.videoNode == nil && strongSelf.animatedStickerNode == nil
-                            strongSelf.sensitiveMedia.update(context: context, identity: engineMessage.id, media: analysisMedia, isThumbnail: isThumbnail) { [weak strongSelf] cover in
+                            let posterDisplay: NagramSensitiveMediaDisplay = strongSelf.imageUsesVideoPoster ? .videoPoster(sensitiveVideoPoster) : analysisDisplay
+                            strongSelf.sensitiveMedia.update(context: context, identity: engineMessage.id, media: analysisMedia, isThumbnail: isVideoPoster, display: posterDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
                                 guard let strongSelf else { return }
                                 cover.revealsPendingOnMediaTap = true
                                 let host = strongSelf.pinchContainerNode.contentNode.view
@@ -2670,6 +2726,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 cover.layer.mask = mask
                                 strongSelf.displaySensitiveMediaSpoiler(cover: cover, context: context, corners: videoCorners, maskPath: mask.path, placeholderColor: emptyColor, isPreview: presentationData.isPreview)
                                 host.addSubview(cover)
+                                if strongSelf.dateAndStatusNode.supernode === strongSelf.pinchContainerNode.contentNode {
+                                    host.bringSubviewToFront(strongSelf.dateAndStatusNode.view)
+                                }
                                 if case .pending = strongSelf.sensitiveMedia.state {
                                     for control in [strongSelf.statusNode as ASDisplayNode?, strongSelf.badgeNode as ASDisplayNode?].compactMap({ $0 }) where control.supernode === strongSelf.pinchContainerNode.contentNode {
                                         host.bringSubviewToFront(control.view)
@@ -3336,7 +3395,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         return
                     }
                     switch fetchStatus {
-                        case .Remote, .Paused, .Fetching: // MARK: NAGRAM — The same download badge resumes a paused fetch.
+                        case .Paused where strongSelf.sensitiveMedia.isCovered: // MARK: NAGRAM
+                            strongSelf.progressPressed(canActivate: false)
+                        case .Remote, .Fetching:
                             strongSelf.progressPressed(canActivate: false)
                         default:
                             break
@@ -3893,7 +3954,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     }
     
     public func playMediaWithSound() -> (action: (Double?) -> Void, soundEnabled: Bool, isVideoMessage: Bool, isUnread: Bool, badgeNode: ASDisplayNode?)? {
-        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
+        guard self.canDisplayVideoFrames else { return nil } // MARK: NAGRAM
         var isAnimated = false
         if let file = self.media?._asMedia() as? TelegramMediaFile {
             if NativeVideoContent.isHLSVideo(file: file) {

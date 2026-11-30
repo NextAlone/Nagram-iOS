@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -79,6 +80,9 @@ final class ChatMessageNotificationItemNode: NotificationItemNode {
     private let titleNode: TextNode
     private let textNode: TextNodeWithEntities
     private var dustNode: InvisibleInkDustNode?
+    // MARK: NAGRAM
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding()
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
     private let imageNode: TransformImageNode
     
     private var titleAttributedText: NSAttributedString?
@@ -424,7 +428,7 @@ final class ChatMessageNotificationItemNode: NotificationItemNode {
                 if file.isSticker {
                     updateImageSignal = chatMessageSticker(account: item.context.account, userLocation: .peer(firstMessage.id.peerId), file: file, small: true, fetched: true)
                 } else if file.isVideo {
-                    updateImageSignal = mediaGridMessageVideo(postbox: item.context.account.postbox, userLocation: .peer(firstMessage.id.peerId), videoReference: .message(message: MessageReference(firstMessage), media: file), autoFetchFullSizeThumbnail: true)
+                    updateImageSignal = mediaGridMessageVideo(postbox: item.context.account.postbox, userLocation: .peer(firstMessage.id.peerId), videoReference: .message(message: MessageReference(firstMessage), media: file), autoFetchFullSizeThumbnail: true, generatedFrameChanged: self.sensitiveVideoPoster.observe(file)) // MARK: NAGRAM
                 }
             }
         }
@@ -439,6 +443,16 @@ final class ChatMessageNotificationItemNode: NotificationItemNode {
         if let updateImageSignal = updateImageSignal {
             self.imageNode.setSignal(updateImageSignal)
         }
+        // MARK: NAGRAM
+        let analysisMedia = updateImageSignal == nil ? nil : updatedMedia.map { EngineMedia($0) }
+        self.sensitiveMedia.cornerRadius = isRound ? (compact ? 20.0 : 27.0) : 20.0
+        let analysisDisplay: NagramSensitiveMediaDisplay
+        if case let .file(file)? = analysisMedia, file.isVideo && !file.isSticker {
+            analysisDisplay = .videoPoster(self.sensitiveVideoPoster)
+        } else {
+            analysisDisplay = .mediaGridThumbnail(analysisMedia)
+        }
+        self.sensitiveMedia.update(context: item.context, media: analysisMedia, host: self.imageNode.layer, display: analysisDisplay, allowsPersistentCache: item.messages.first.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? false)
         
         self.textAttributedText = attributedMessageText
         
@@ -504,6 +518,7 @@ final class ChatMessageNotificationItemNode: NotificationItemNode {
         transition.updateFrame(node: self.textNode.textNode, frame: textFrame)
         
         transition.updateFrame(node: self.imageNode, frame: CGRect(origin: CGPoint(x: width - 12.0 - imageSize.width, y: (panelHeight - imageSize.height) / 2.0), size: imageSize))
+        self.sensitiveMedia.layout(in: self.imageNode.bounds) // MARK: NAGRAM
         
         if !textLayout.spoilers.isEmpty, let item = self.item {
             let presentationData = item.context.sharedContext.currentPresentationData.with({ $0 })

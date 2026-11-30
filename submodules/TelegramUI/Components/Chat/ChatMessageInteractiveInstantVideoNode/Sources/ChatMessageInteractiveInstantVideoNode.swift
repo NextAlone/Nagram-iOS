@@ -92,6 +92,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     private var videoNode: UniversalVideoNode?
     // MARK: NAGRAM
     private let sensitiveMedia = NagramSensitiveMediaBinding()
+    private var hasCreatedProgressControl = false
     private let openedVideo = NagramOpenedVideo()
     private let secretVideoPlaceholderBackground: ASImageNode
     private let secretVideoPlaceholder: TransformImageNode
@@ -209,6 +210,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         // MARK: NAGRAM
         self.sensitiveMedia.coverageChanged = { [weak self] in
             guard let self else { return }
+            self.updateProgressInteraction()
             self.videoNode?.canAttachContent = self.shouldAcquireVideoContext
             self.updateStatus()
         }
@@ -1239,7 +1241,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     let video = updatedFile.map(EngineMedia.file)
                     let opened = item.associatedData.isStandalone || !scaleProgress.isZero || item.associatedData.currentlyPlayingMessageId == item.message.index
                     strongSelf.openedVideo.update(context: item.context, media: opened ? video : nil)
-                    strongSelf.sensitiveMedia.update(context: item.context, identity: item.message.id, media: opened ? nil : video) { [weak strongSelf] cover in
+                    strongSelf.sensitiveMedia.update(context: item.context, identity: item.message.id, media: opened ? nil : video, allowsPersistentCache: EngineMessage(item.message).allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
                         guard let strongSelf, let frame = strongSelf.videoFrame else { return }
                         strongSelf.view.addSubview(cover)
                         cover.frame = frame
@@ -1280,6 +1282,13 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         }
     }
     
+    // MARK: NAGRAM — Progress normally delegates taps to the enclosing bubble.
+    private func updateProgressInteraction() {
+        guard self.hasCreatedProgressControl else { return }
+        self.isUserInteractionEnabled = self.sensitiveMedia.isCovered
+        self.statusNode?.isUserInteractionEnabled = !self.sensitiveMedia.isCovered
+    }
+
     private func updateStatus(animator: ControlledTransitionAnimator? = nil) {
         guard let item = self.item, let status = self.status, let videoFrame = self.videoFrame else {
             return
@@ -1380,9 +1389,11 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     overlayForegroundNodeColor: item.presentationData.theme.theme.chat.message.mediaOverlayControlColors.foregroundColor
                 )
                 statusNode.displaysAsynchronously = !item.presentationData.isPreview
-                statusNode.isUserInteractionEnabled = false // MARK: NAGRAM — Keep the video's own controls interactive.
                 self.statusNode = statusNode
                 self.addSubnode(statusNode)
+                // MARK: NAGRAM
+                self.hasCreatedProgressControl = true
+                self.updateProgressInteraction()
             }
         } else {
             if let statusNode = self.statusNode {

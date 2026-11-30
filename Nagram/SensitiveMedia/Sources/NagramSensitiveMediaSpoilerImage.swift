@@ -54,12 +54,11 @@ func nagramSensitiveMediaSpoilerImage(context: AccountContext, media: EngineMedi
             }))
         }
         for resource in resources {
-            disposables.add((context.engine.resources.data(resource: resource)
-            |> filter { $0.isComplete && $0.availableSize > 0 }
-            |> take(1)
-            |> deliverOn(Queue.concurrentDefaultQueue())).start(next: { local in
-                emitImage(from: CGImageSourceCreateWithURL(URL(fileURLWithPath: local.path) as CFURL, nil))
-            }))
+            if let path = context.engine.resources.completedResourcePath(id: resource.id),
+               let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) {
+                emitImage(from: source)
+                break
+            }
         }
         return disposables
     }

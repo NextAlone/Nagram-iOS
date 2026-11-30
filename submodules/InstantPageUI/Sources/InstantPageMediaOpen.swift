@@ -36,6 +36,7 @@ public func openInstantPageMedia(
     webPage: TelegramMediaWebpage,
     context: AccountContext,
     userLocation: MediaResourceUserLocation,
+    allowsSensitiveMediaDiskCache: Bool = true, // MARK: NAGRAM
     captureProtected: Bool = false,
     present: (ViewController, Any?) -> Void,
     push: (ViewController) -> Void,
@@ -113,7 +114,8 @@ public func openInstantPageMedia(
     }
 
     if let centralIndex = centralIndex {
-        let controller = InstantPageGalleryController(context: context, userLocation: userLocation, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, captureProtected: captureProtected, replaceRootController: { _, _ in
+        // MARK: NAGRAM — Carry the article policy into the gallery.
+        let controller = InstantPageGalleryController(context: context, userLocation: userLocation, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, captureProtected: captureProtected, replaceRootController: { _, _ in
         }, baseNavigationController: baseNavigationController())
         let hiddenMediaDisposable = MetaDisposable()
         hiddenMediaDisposable.set((controller.hiddenMedia |> deliverOnMainQueue).start(next: { entry in

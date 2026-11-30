@@ -21,8 +21,8 @@ import PostboxImportCheck
 
 
 class ResolvedCodesigningData:
-    def __init__(self, aps_environment, use_xcode_managed_codesigning):
-        self.aps_environment = aps_environment
+    def __init__(self, app_entitlements, use_xcode_managed_codesigning):
+        self.app_entitlements = app_entitlements
         self.use_xcode_managed_codesigning = use_xcode_managed_codesigning
 
 
@@ -456,7 +456,7 @@ def resolve_codesigning(arguments, base_path, build_configuration, provisioning_
         profile_source.copy_certificates_to_destination(destination_path=additional_codesigning_output_path + '/certs')
 
     return ResolvedCodesigningData(
-        aps_environment=profile_source.resolve_aps_environment(),
+        app_entitlements=profile_source.resolve_app_entitlements(),
         use_xcode_managed_codesigning=profile_source.use_xcode_managed_codesigning()
     )
 
@@ -488,12 +488,12 @@ def resolve_configuration(base_path, bazel_command_line: BazelCommandLine, argum
         provisioning_profiles_path=provisioning_path,
         additional_codesigning_output_path=additional_codesigning_output_path
     )
-    if codesigning_data.aps_environment is None:
+    if codesigning_data.app_entitlements is None:
         print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
         sys.exit(1)
 
     if bazel_command_line is not None:
-        build_configuration.write_to_variables_file(bazel_path=bazel_command_line.bazel, use_xcode_managed_codesigning=codesigning_data.use_xcode_managed_codesigning, aps_environment=codesigning_data.aps_environment, path=configuration_repository_path + '/variables.bzl')
+        build_configuration.write_to_variables_file(bazel_path=bazel_command_line.bazel, use_xcode_managed_codesigning=codesigning_data.use_xcode_managed_codesigning, app_entitlements=codesigning_data.app_entitlements, path=configuration_repository_path + '/variables.bzl')
 
     provisioning_profile_files = []
     for file_name in os.listdir(provisioning_path):

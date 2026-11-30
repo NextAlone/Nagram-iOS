@@ -386,6 +386,14 @@ jobs:
           .Widget:Widget.mobileprovision
           .BroadcastUpload:BroadcastUpload.mobileprovision
           PROFILES
+          # The main push can reuse an older profile. Check the capability before building.
+          python3 - <<'PY'
+          import plistlib, subprocess
+          path = "build-input/codesigning/profiles/Telegram.mobileprovision"
+          profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", path]))
+          if "analysis" not in profile["Entitlements"].get("com.apple.developer.sensitivecontentanalysis.client", []):
+              raise SystemExit("Regenerate the main App Store profile with the Sensitive Content Analysis capability.")
+          PY
           rm -f /tmp/asc_key.json
 
       - name: Force iOS 15 deployment target

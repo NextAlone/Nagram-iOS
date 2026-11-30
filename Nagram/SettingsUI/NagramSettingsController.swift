@@ -415,6 +415,7 @@ private func nagramGroups(
     setHideCalls: @escaping (Bool) -> Void,
     sensitiveContentConfiguration: @escaping () -> ContentSettingsConfiguration?,
     setSensitiveContentEnabled: @escaping (Bool) -> Void,
+    setMaskSensitiveMedia: @escaping (Bool) -> Void,
     bottomBarLayoutAction: @escaping () -> Void,
     settingsPageItemsAction: @escaping () -> Void,
     messageMenuAction: @escaping () -> Void,
@@ -622,7 +623,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.PrivateNewContactDefaults", get: { NagramSettings.shared.privateNewContactDefaults }, set: { NagramSettings.shared.privateNewContactDefaults = $0 }),
             .toggleWithEnabled(titleKey: "Nagram.DisableFiltering", get: sensitiveContentEnabled, set: setSensitiveContentEnabled, enabled: sensitiveContentCanAdjust, enableInteractiveChanges: false),
             .toggle(titleKey: "Nagram.SkipSensitiveContentWarning", get: { NagramSettings.shared.autoShowMaskedContent }, set: { NagramSettings.shared.autoShowMaskedContent = $0 }),
-            .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: { NagramSettings.shared.maskSensitiveMedia = $0 }),
+            .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: setMaskSensitiveMedia),
             .toggle(titleKey: "Nagram.ForceCopy", get: { NagramSettings.shared.forceCopyEnabled }, set: { NagramSettings.shared.forceCopyEnabled = $0 }),
         ]),
         NagramGroup(tab: .other, headerKey: "Nagram.Section.AutoInlineBot", footerKeys: ["Nagram.AutoInlineBot.Footer"], rows: [
@@ -724,6 +725,7 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
         setHideCalls: { _ in },
         sensitiveContentConfiguration: { nil },
         setSensitiveContentEnabled: { _ in },
+        setMaskSensitiveMedia: { _ in },
         bottomBarLayoutAction: {},
         settingsPageItemsAction: {},
         messageMenuAction: {},
@@ -967,6 +969,22 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         } else {
             update()
         }
+    }, setMaskSensitiveMedia: { enabled in
+        guard NagramSettings.shared.maskSensitiveMedia != enabled else { return }
+        NagramSettings.shared.maskSensitiveMedia = enabled
+        guard enabled, #available(iOS 17.0, *),
+              Bundle.main.object(forInfoDictionaryKey: "NagramSensitiveContentAnalysisEnabled") as? Bool == true,
+              !nagramSensitiveMediaAnalysisAvailable else { return }
+
+        let strings = context.sharedContext.currentPresentationData.with { $0.strings }
+        let lang = strings.baseLanguageCode
+        let alert = textAlertController(context: context, title: ngI18n("Nagram.MaskSensitiveMedia.EnableWarningTitle", lang), text: ngI18n("Nagram.MaskSensitiveMedia.EnableWarningText", lang), actions: [
+            TextAlertAction(type: .genericAction, title: strings.Common_NotNow, action: {}),
+            TextAlertAction(type: .defaultAction, title: strings.AccessDenied_Settings, action: {
+                context.sharedContext.applicationBindings.openSettings()
+            })
+        ])
+        presentControllerImpl?(alert, nil)
     }, bottomBarLayoutAction: {
         pushControllerImpl?(nagramBottomBarSettingsController(context: context))
     }, settingsPageItemsAction: {
@@ -1201,8 +1219,13 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             stableId += 1
             if isCurrent, !group.footerKeys.isEmpty {
                 let footerText = group.footerKeys.map { key -> String in
-                    if key == "Nagram.MaskSensitiveMedia.Footer", NagramSettings.shared.maskSensitiveMedia, !nagramSensitiveMediaAnalysisAvailable {
-                        return ngI18n("Nagram.MaskSensitiveMedia.Unavailable", lang)
+                    if key == "Nagram.MaskSensitiveMedia.Footer", NagramSettings.shared.maskSensitiveMedia {
+                        guard Bundle.main.object(forInfoDictionaryKey: "NagramSensitiveContentAnalysisEnabled") as? Bool == true else {
+                            return ngI18n("Nagram.MaskSensitiveMedia.MissingCapability", lang)
+                        }
+                        if !nagramSensitiveMediaAnalysisAvailable {
+                            return ngI18n("Nagram.MaskSensitiveMedia.Unavailable", lang)
+                        }
                     }
                     return ngI18n(key, lang)
                 }.joined(separator: "\n\n")

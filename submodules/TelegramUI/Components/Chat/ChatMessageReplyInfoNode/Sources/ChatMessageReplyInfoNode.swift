@@ -154,6 +154,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
     private var dustNode: InvisibleInkDustNode?
     // MARK: NAGRAM
     private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
+    private var sensitiveVideoPoster: NagramSensitiveMediaVideoPoster?
     private var imageNode: TransformImageNode?
     private var previousMediaReference: AnyMediaReference?
     private var previousMediaSpoiler = false // MARK: NAGRAM
@@ -767,6 +768,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             mediaUpdated = mediaUpdated || hasSpoiler != previousMediaSpoiler
             
             var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
+            var sensitiveVideoPoster = maybeNode?.sensitiveVideoPoster // MARK: NAGRAM
             
             var mediaUserLocation: MediaResourceUserLocation = .other
             if let message = arguments.message {
@@ -778,7 +780,10 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     updateImageSignal = chatMessagePhotoThumbnail(account: arguments.context.account, userLocation: mediaUserLocation, photoReference: imageReference, blurred: hasSpoiler)
                 } else if let fileReference = updatedMediaReference.concrete(TelegramMediaFile.self) {
                     if fileReference.media.isVideo {
-                        updateImageSignal = chatMessageVideoThumbnail(account: arguments.context.account, userLocation: mediaUserLocation, fileReference: fileReference, blurred: hasSpoiler)
+                        // MARK: NAGRAM — Adopt this observer only if the prepared layout is applied.
+                        let poster = NagramSensitiveMediaVideoPoster()
+                        sensitiveVideoPoster = poster
+                        updateImageSignal = chatMessageVideoThumbnail(account: arguments.context.account, userLocation: mediaUserLocation, fileReference: fileReference, blurred: hasSpoiler, generatedFrameChanged: poster.observe(fileReference.media))
                     } else if let iconImageRepresentation = smallestImageRepresentation(fileReference.media.previewRepresentations) {
                         updateImageSignal = chatWebpageSnippetFile(account: arguments.context.account, userLocation: mediaUserLocation, mediaReference: fileReference.abstract, representation: iconImageRepresentation)
                     }
@@ -811,6 +816,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                 
                 node.previousMediaSpoiler = hasSpoiler // MARK: NAGRAM
                 node.previousMediaReference = updatedMediaReference
+                node.sensitiveVideoPoster = sensitiveVideoPoster // MARK: NAGRAM
                 
                 //node.textNode?.textNode.displaysAsynchronously = !arguments.presentationData.isPreview
                 
@@ -853,9 +859,10 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     imageNode.frame = CGRect(origin: CGPoint(x: 9.0, y: 4.0), size: CGSize(width: imageSide, height: imageSide))
                     
                     // MARK: NAGRAM
-                    imageNode.cornerRadius = hasRoundImage ? imageSide * 0.5 : 4.0
-                    imageNode.clipsToBounds = true
-                    node.sensitiveMediaBinding.update(context: arguments.context, media: updatedMediaReference.map { EngineMedia($0.media) }, host: imageNode.layer)
+                    node.sensitiveMediaBinding.cornerRadius = hasRoundImage ? imageSide * 0.5 : 4.0
+                    let allowsPersistentCache = EngineMessage(arguments.parentMessage).allowsSensitiveMediaDiskCache && (arguments.message.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? true)
+                    let previewMedia = updatedMediaReference.map { EngineMedia($0.media) }
+                    node.sensitiveMediaBinding.update(context: arguments.context, media: previewMedia, host: imageNode.layer, display: .messageThumbnail(previewMedia, videoPoster: sensitiveVideoPoster), allowsPersistentCache: allowsPersistentCache)
                     node.sensitiveMediaBinding.layout(in: imageNode.bounds)
                     if let updateImageSignal = updateImageSignal {
                         imageNode.setSignal(updateImageSignal)

@@ -28,7 +28,8 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
     
     private var fetchedDisposable = MetaDisposable()
     
-    init(context: AccountContext, item: InstantPageArticleItem, webPage: TelegramMediaWebpage, strings: PresentationStrings, theme: InstantPageTheme, contentItems: [InstantPageItem], contentSize: CGSize, cover: TelegramMediaImage?, url: String, webpageId: EngineMedia.Id, openUrl: @escaping (InstantPageUrlItem) -> Void) {
+    // MARK: NAGRAM
+    init(context: AccountContext, item: InstantPageArticleItem, allowsSensitiveMediaDiskCache: Bool, webPage: TelegramMediaWebpage, strings: PresentationStrings, theme: InstantPageTheme, contentItems: [InstantPageItem], contentSize: CGSize, cover: TelegramMediaImage?, url: String, webpageId: EngineMedia.Id, openUrl: @escaping (InstantPageUrlItem) -> Void) {
         self.item = item
         self.url = url
         self.webpageId = webpageId
@@ -61,7 +62,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
             
             self.imageNode = imageNode
             self.addSubnode(imageNode)
-            self.sensitiveMedia.update(context: context, media: .image(image), host: imageNode.layer) // MARK: NAGRAM
+            self.sensitiveMedia.update(context: context, media: .image(image), host: imageNode.layer, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         }
         
         self.buttonNode.addTarget(self, action: #selector(self.buttonPressed), forControlEvents: .touchUpInside)

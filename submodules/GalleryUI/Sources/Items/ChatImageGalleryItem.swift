@@ -31,6 +31,7 @@ import ComponentFlow
 import ComponentDisplayAdapters
 // MARK: NAGRAM
 import NagramMediaMetadata
+import NagramSensitiveMedia
 import NagramStrings // MARK: NAGRAM
 import NagramSettings
 
@@ -72,13 +73,17 @@ final class ChatMediaGalleryThumbnailItem: GalleryThumbnailItem {
     private let context: AccountContext
     private var account: Account { self.context.account }
     let sensitiveMediaSource: (AccountContext, EngineMedia)?
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
+    var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { .mediaGridThumbnail(self.sensitiveMediaSource?.1, videoPoster: self.sensitiveVideoPoster) }
+    let allowsSensitiveMediaDiskCache: Bool
     private let userLocation: MediaResourceUserLocation
     private let thumbnail: ChatMediaGalleryThumbnail
     
     // MARK: NAGRAM
-    init?(context: AccountContext, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference) {
+    init?(context: AccountContext, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference, allowsSensitiveMediaDiskCache: Bool = true) {
         self.context = context
         self.sensitiveMediaSource = (context, EngineMedia(mediaReference.media))
+        self.allowsSensitiveMediaDiskCache = allowsSensitiveMediaDiskCache
         self.userLocation = userLocation
         if let imageReference = mediaReference.concrete(TelegramMediaImage.self) {
             self.thumbnail = .image(imageReference)
@@ -95,7 +100,7 @@ final class ChatMediaGalleryThumbnailItem: GalleryThumbnailItem {
     
     func isEqual(to: GalleryThumbnailItem) -> Bool {
         if let to = to as? ChatMediaGalleryThumbnailItem {
-            return self.thumbnail == to.thumbnail
+            return self.thumbnail == to.thumbnail && self.allowsSensitiveMediaDiskCache == to.allowsSensitiveMediaDiskCache // MARK: NAGRAM
         } else {
             return false
         }
@@ -111,9 +116,9 @@ final class ChatMediaGalleryThumbnailItem: GalleryThumbnailItem {
                 }
             case let .video(fileReference):
                 if let representation = largestImageRepresentation(fileReference.media.previewRepresentations) {
-                    return (mediaGridMessageVideo(postbox: self.account.postbox, userLocation: self.userLocation, videoReference: fileReference), representation.dimensions.cgSize)
+                    return (mediaGridMessageVideo(postbox: self.account.postbox, userLocation: self.userLocation, videoReference: fileReference, generatedFrameChanged: self.sensitiveVideoPoster.observe(fileReference.media)), representation.dimensions.cgSize) // MARK: NAGRAM
                 } else if let dimensions = fileReference.media.dimensions {
-                    return (mediaGridMessageVideo(postbox: self.account.postbox, userLocation: self.userLocation, videoReference: fileReference), dimensions.cgSize)
+                    return (mediaGridMessageVideo(postbox: self.account.postbox, userLocation: self.userLocation, videoReference: fileReference, generatedFrameChanged: self.sensitiveVideoPoster.observe(fileReference.media)), dimensions.cgSize) // MARK: NAGRAM
                 } else {
                     return (.single({ _ in return nil }), CGSize(width: 128.0, height: 128.0))
                 }
@@ -184,6 +189,7 @@ class ChatImageGalleryItem: GalleryItem {
     }
     
     func thumbnailItem() -> (Int64, GalleryThumbnailItem)? {
+        let allowsPersistentCache = !self.isSecret && EngineMessage(self.message).allowsSensitiveMediaDiskCache // MARK: NAGRAM
         if let paidContent = self.message.paidContent {
             var mediaReference: AnyMediaReference?
             var mediaIndex: Int = 0
@@ -194,7 +200,7 @@ class ChatImageGalleryItem: GalleryItem {
                 mediaReference = .message(message: MessageReference(self.message), media: m)
             }
             if let mediaReference {
-                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
+                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference, allowsSensitiveMediaDiskCache: allowsPersistentCache) { // MARK: NAGRAM
                     return (0, item)
                 }
             }
@@ -204,7 +210,7 @@ class ChatImageGalleryItem: GalleryItem {
                 mediaReference = .message(message: MessageReference(self.message), media: optionMedia)
             }
             if let mediaReference {
-                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
+                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference, allowsSensitiveMediaDiskCache: allowsPersistentCache) { // MARK: NAGRAM
                     return (0, item)
                 }
             }
@@ -218,7 +224,7 @@ class ChatImageGalleryItem: GalleryItem {
                 }
             }
             if let mediaReference {
-                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
+                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference, allowsSensitiveMediaDiskCache: allowsPersistentCache) { // MARK: NAGRAM
                     return (Int64(id), item)
                 }
             }
@@ -235,6 +241,10 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     private var translateToLanguage: String?
     private var peerIsCopyProtected: Bool = false
     private var isSecret: Bool = false
+    // MARK: NAGRAM
+    private var allowsSensitiveMediaDiskCache: Bool {
+        !self.isSecret && (self.message.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? false)
+    }
     private let presentationData: PresentationData
     
     private var sendSticker: ((FileMediaReference) -> Void)?
@@ -505,7 +515,8 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     fileprivate func setImage(userLocation: MediaResourceUserLocation, imageReference: ImageMediaReference) {
-        self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media)) // MARK: NAGRAM
+        // MARK: NAGRAM
+        self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media), display: .photo(width: Int(fullScreenImageMaxSize.width)), allowsPersistentCache: self.allowsSensitiveMediaDiskCache)
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: imageReference.media) {
             if let largestSize = largestRepresentationForPhoto(imageReference.media, maxSize: PixelDimensions(fullScreenImageMaxSize)) {
                 let displaySize = largestSize.dimensions.cgSize.fitted(fullScreenImageMaxSize).dividedByScreenScale().integralFloor
@@ -936,7 +947,7 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     func setFile(context: AccountContext, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, force: Bool = false) {
-        self.bindSensitiveMedia(context: context, media: .file(fileReference.media)) // MARK: NAGRAM
+        self.bindSensitiveMedia(context: context, media: .file(fileReference.media), allowsPersistentCache: self.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: fileReference.media) || force {
             if var largestSize = (fileReference.media.dimensions ?? self.fetchedDimensions) {
                 var displaySize = largestSize.cgSize.dividedByScreenScale()
@@ -1130,11 +1141,6 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateOut(to node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
-        // MARK: NAGRAM — Gallery transitions otherwise animate a raw snapshot of the source.
-        if self.isSensitiveMediaCovered {
-            completion()
-            return
-        }
         if let controller = self.baseNavigationController()?.topViewController as? ViewController {
             controller.window?.forEachController({ controller in
                 if let controller = controller as? UndoOverlayController {
@@ -1150,6 +1156,11 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
         }
         
         self.fetchDisposable.set(nil)
+        // MARK: NAGRAM — Finish normal dismissal cleanup before skipping the raw snapshot.
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         
         let contentNode = self.tilingNode ?? self.imageNode
         

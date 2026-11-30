@@ -37,8 +37,8 @@ open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate
 
     public var isSensitiveMediaCovered: Bool { self.sensitiveMedia.isCovered }
 
-    public func bindSensitiveMedia(context: AccountContext, media: EngineMedia?, imageData: Signal<Data, NoError>? = nil) {
-        self.sensitiveMedia.update(context: context, identity: AnyHashable(media?.id), media: media, imageData: imageData) { [weak self] cover in
+    public func bindSensitiveMedia(context: AccountContext, media: EngineMedia?, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
+        self.sensitiveMedia.update(context: context, identity: AnyHashable(media?.id), media: media, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData) { [weak self] cover in
             guard let self else { return }
             cover.allowsPendingReveal = true
             if cover.superview !== self.view {
