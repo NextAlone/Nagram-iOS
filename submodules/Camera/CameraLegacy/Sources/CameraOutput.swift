@@ -147,10 +147,14 @@ final class CameraOutput: NSObject {
                 Logger.shared.log("Camera", "Can't get video port")
             }
         }
+        // MARK: NAGRAM — batch photo dimensions with the input and output connections.
+        if photo {
+            self.updatePhotoDimensions(videoInput: input.videoInput, preferredDimensions: device.photoDimensions)
+        }
     }
     
     // MARK: NAGRAM — photo dimensions belong to the video source connected to this output.
-    func updatePhotoDimensions(device: CameraDevice) {
+    private func updatePhotoDimensions(videoInput: AVCaptureDeviceInput?, preferredDimensions: CMVideoDimensions?) {
         let highResolution = self.captureMode == .photo
         guard highResolution || self.hasHighResolutionPhoto else {
             return
@@ -158,8 +162,12 @@ final class CameraOutput: NSObject {
         self.hasHighResolutionPhoto = false
         guard let connection = self.photoOutput.connection(with: .video),
               let port = connection.inputPorts.first(where: { $0.mediaType == .video }),
-              let input = port.input as? AVCaptureDeviceInput,
-              input.device === device.videoDevice else {
+              let input = port.input as? AVCaptureDeviceInput else {
+            Logger.shared.log("Camera", "Skipping photo dimensions: no video input connected to the photo output")
+            return
+        }
+        guard input === videoInput else {
+            Logger.shared.log("Camera", "Skipping photo dimensions: the photo output is connected to a different input")
             return
         }
         if #available(iOS 16.0, *) {
@@ -167,7 +175,8 @@ final class CameraOutput: NSObject {
             let supported = format.supportedMaxPhotoDimensions
             let dimensions: CMVideoDimensions?
             if highResolution {
-                guard let preferred = device.photoDimensions else {
+                guard let preferred = preferredDimensions else {
+                    Logger.shared.log("Camera", "Skipping photo dimensions: no preferred dimensions for the selected format")
                     return
                 }
                 dimensions = supported.first(where: { $0.width == preferred.width && $0.height == preferred.height })
@@ -177,6 +186,7 @@ final class CameraOutput: NSObject {
                     ?? supported.min(by: { Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height) })
             }
             guard let dimensions else {
+                Logger.shared.log("Camera", "Skipping photo dimensions: no matching dimensions in the connected camera's active format")
                 return
             }
             let current = self.photoOutput.maxPhotoDimensions
@@ -253,6 +263,7 @@ final class CameraOutput: NSObject {
         let connection = self.photoOutput.connection(with: .video)
 #if !targetEnvironment(simulator)
         guard connection?.isActive == true, connection?.isEnabled == true else {
+            Logger.shared.log("Camera", "Cannot take photo: video connection present=\(connection != nil), active=\(connection?.isActive == true), enabled=\(connection?.isEnabled == true)")
             return .single(.failed)
         }
 #endif

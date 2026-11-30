@@ -568,10 +568,6 @@ private final class CameraContext {
         self.session.session.beginConfiguration()
         f()
         self.session.session.commitConfiguration()
-        // MARK: NAGRAM — input changes take effect when the capture session commits.
-        if let context = self.mainDeviceContext {
-            context.output.updatePhotoDimensions(device: context.device)
-        }
         // A configuration that changes an input makes the previews' connections anew (the first input, camera flips,
         // dual and mode changes), and a new connection starts in portrait, which is not the body's orientation on
         // iPhone Duo's inner screen.
