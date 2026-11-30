@@ -82,21 +82,40 @@ final class PeerRemarkTests: XCTestCase {
         XCTAssertEqual(a.remarks(account: 3), b.remarks(account: 3))
     }
 
-    func testLateLegacySnapshotAndDestinationDeletionSurviveRestart() {
+    func testLateOldIdSnapshotAndDestinationDeletionSurviveRestart() {
         let defaults = self.defaults()
         let a = NagramPeerRemarkStore(defaults: defaults)
         var cloud: Any?
-        let legacy = ["10": ["modified": 1.0, "name": "旧群"]]
+        let old = NagramPeerRemarkStore(defaults: self.defaults())
+        XCTAssertTrue(old.set("旧群", account: 5, peer: 10))
+        _ = old.reconcile(account: 5, read: { cloud }, write: { cloud = $0 })
         XCTAssertFalse(a.migrate(account: 5, from: 10, to: 20))
         let b = NagramPeerRemarkStore(defaults: defaults)
-        _ = b.reconcile(account: 5, legacy: legacy, read: { cloud }, write: { cloud = $0 })
+        _ = b.reconcile(account: 5, read: { cloud }, write: { cloud = $0 })
         XCTAssertEqual(b.remarks(account: 5), [20: "旧群"])
         XCTAssertTrue(b.set(nil, account: 5, peer: 20))
-        _ = b.reconcile(account: 5, legacy: legacy, read: { cloud }, write: { cloud = $0 })
+        _ = b.reconcile(account: 5, read: { cloud }, write: { cloud = $0 })
         let c = NagramPeerRemarkStore(defaults: self.defaults())
-        _ = c.reconcile(account: 5, legacy: legacy, read: { cloud }, write: { cloud = $0 })
+        _ = c.reconcile(account: 5, read: { cloud }, write: { cloud = $0 })
         XCTAssertEqual(c.remarks(account: 5), [:])
         XCTAssertEqual(c.remarks(account: 1), [:])
+    }
+
+    func testConfirmedRedirectsAreWrittenTogether() {
+        let defaults = self.defaults()
+        let store = NagramPeerRemarkStore(defaults: defaults, redirectWriteDelay: 0.2)
+        var writes = 0
+        let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: nil) { _ in writes += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for id: Int64 in 1 ... 50 { XCTAssertFalse(store.migrate(account: 7, from: id, to: id + 1000)) }
+        XCTAssertEqual(writes, 0)
+        let written = self.expectation(description: "redirects written")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { written.fulfill() }
+        self.wait(for: [written], timeout: 5.0)
+        XCTAssertEqual(writes, 1)
+        let reopened = NagramPeerRemarkStore(defaults: defaults)
+        XCTAssertTrue(reopened.set("旧群", account: 7, peer: 1))
+        XCTAssertEqual(reopened.remarks(account: 7), [1001: "旧群"])
     }
 
     func testNewGroupValueOrDeletionWinsOverLaterOldId() {
@@ -129,41 +148,6 @@ final class PeerRemarkTests: XCTestCase {
         sync(a)
         XCTAssertEqual(a.remarks(account: 1), [:])
         XCTAssertEqual(b.remarks(account: 1), [:])
-    }
-
-    func testLegacyLocalValuesAndTombstonesImportWithoutResurrection() {
-        let defaults = self.defaults()
-        let key = NagramPeerRemarkStore.legacyKeyPrefix + "1"
-        defaults.set(["10": ["modified": 20.0, "name": ""], "11": ["modified": 5.0, "name": "旧备注"]], forKey: key)
-        let a = NagramPeerRemarkStore(defaults: defaults)
-        XCTAssertEqual(a.remarks(account: 1), [11: "旧备注"])
-        XCTAssertNil(defaults.object(forKey: key))
-        var cloud: Any?
-        _ = a.reconcile(account: 1, legacy: ["10": ["modified": 19.0, "name": "滞后的旧备注"]], read: { cloud }, write: { cloud = $0 })
-        XCTAssertEqual(a.remarks(account: 1), [11: "旧备注"])
-        let b = NagramPeerRemarkStore(defaults: self.defaults())
-        _ = b.reconcile(account: 1, read: { cloud }, write: { cloud = $0 })
-        XCTAssertEqual(b.remarks(account: 1), [11: "旧备注"])
-    }
-
-    func testLaterLegacyDeletionWinsAndEqualLegacyTimestampsAreDeterministic() {
-        let device = NagramPeerRemarkStore(defaults: self.defaults())
-        var cloud: Any?
-        func merge(_ name: String, at time: Double) {
-            _ = device.reconcile(account: 1, legacy: ["10": ["name": name, "modified": time]], read: { cloud }, write: { cloud = $0 })
-        }
-        merge("z", at: 1)
-        merge("a", at: 1)
-        XCTAssertEqual(device.remark(account: 1, peer: 10), "a")
-        XCTAssertTrue(device.set("新版编辑", account: 1, peer: 10))
-        merge("", at: 1)
-        XCTAssertEqual(device.remark(account: 1, peer: 10), "新版编辑")
-        let later = Date().timeIntervalSinceReferenceDate + 60
-        merge("", at: later)
-        XCTAssertNil(device.remark(account: 1, peer: 10))
-        XCTAssertTrue(device.set("再次编辑", account: 1, peer: 10))
-        merge("", at: later)
-        XCTAssertEqual(device.remark(account: 1, peer: 10), "再次编辑")
     }
 
     func testTwoRedirectSourcesResolveIdenticallyInListAndHeader() {

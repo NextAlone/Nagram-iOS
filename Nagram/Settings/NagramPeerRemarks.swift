@@ -7,9 +7,9 @@ public extension Notification.Name {
 /// Only live values travel with a snapshot. A clock per installation records which
 /// writes it has seen, so an old snapshot cannot bring a removed value back.
 final class NagramPeerRemarkStore {
-    static let shared = NagramPeerRemarkStore(defaults: NagramDemoMode.userDefaults, author: installationWriter())
+    static let shared = NagramPeerRemarkStore(defaults: NagramDemoMode.userDefaults, author: installationWriter(), redirectWriteDelay: 1.0)
     static let keyPrefix = "nagram.peerRemarkState."
-    static let legacyKeyPrefix = "nagram.peerRemarks."
+    private static let redirectKeyPrefix = "nagram.peerRemarkRedirects."
 
     private struct Entry: Equatable {
         let name: String
@@ -31,7 +31,7 @@ final class NagramPeerRemarkStore {
                 if entry.modified > other.clock {
                     result.entries[peer] = entry
                 } else if let counterpart = other.entries[peer], counterpart.modified == entry.modified {
-                    // The original schema broke equal timestamp conflicts by name.
+                    // Both sides still hold the entry, so neither has removed it.
                     result.entries[peer] = entry.newest(with: counterpart)
                 }
             }
@@ -49,17 +49,7 @@ final class NagramPeerRemarkStore {
         var claimed: Set<Int64> = []
 
         func merged(with other: Self) -> Self {
-            var result = Self(replicas: replicas.merging(other.replicas) { $0.merged(with: $1) }, redirects: redirects.merging(other.redirects) { local, _ in local }, claimed: claimed.union(other.claimed))
-            // A v1 client knows only wall-clock timestamps. Carry its deletion
-            // into the observed history of all older v2 writes to this peer.
-            for (writer, replica) in result.replicas {
-                for (peer, entry) in replica.entries {
-                    if let legacy = result.replicas[String(peer)], legacy.entries[peer] == nil, entry.modified <= legacy.clock {
-                        result.replicas[writer]?.entries.removeValue(forKey: peer)
-                    }
-                }
-            }
-            return result
+            return Self(replicas: replicas.merging(other.replicas) { $0.merged(with: $1) }, redirects: redirects.merging(other.redirects) { local, _ in local }, claimed: claimed.union(other.claimed))
         }
 
         func visible(_ peer: Int64) -> Entry? {
@@ -116,17 +106,12 @@ final class NagramPeerRemarkStore {
         }
 
         mutating func set(_ name: String, peer: Int64, author: String, pendingDeletion: Bool) {
-            let legacy = String(peer)
-            let previous = max(self.visible(peer)?.modified ?? 0, replicas[legacy]?.clock ?? 0)
+            let previous = self.visible(peer)?.modified ?? 0
             let modified = max(Date().timeIntervalSinceReferenceDate, max(replicas[author]?.clock ?? 0, previous).nextUp)
             self.clear(peer)
-            if replicas[legacy] != nil {
-                replicas[legacy]?.clock = modified
-            }
             if !name.isEmpty || pendingDeletion {
                 var replica = replicas[author] ?? Replica()
-                // Keep a new write above the legacy removal fence.
-                replica.clock = modified.nextUp
+                replica.clock = modified
                 replica.entries[peer] = Entry(name: name, modified: replica.clock)
                 replicas[author] = replica
             }
@@ -144,9 +129,6 @@ final class NagramPeerRemarkStore {
             for (key, new) in fields["redirects"] as? [String: Int64] ?? [:] {
                 if let old = Int64(key), old != new { redirects[old] = new }
             }
-            for (key, clock) in fields["legacyClocks"] as? [String: Double] ?? [:] where Int64(key) != nil && clock.isFinite {
-                replicas[key] = Replica(clock: clock)
-            }
             for (author, values) in fields["replicas"] as? [String: [String: Any]] ?? [:] {
                 guard let clock = values["clock"] as? Double, clock.isFinite else { continue }
                 var replica = Replica(clock: clock)
@@ -160,31 +142,16 @@ final class NagramPeerRemarkStore {
             }
         }
 
-        init(legacy: Any?) {
-            // Old records had no writer identity. Give each old peer a stable
-            // writer so two different devices can independently import the same edit.
-            for (key, fields) in legacy as? [String: [String: Any]] ?? [:] {
-                guard let id = Int64(key), let name = fields["name"] as? String,
-                      let modified = fields["modified"] as? Double, modified.isFinite else { continue }
-                replicas[key] = Replica(clock: modified, entries: name.isEmpty ? [:] : [id: Entry(name: name, modified: modified)])
-            }
-        }
-
         var encoded: [String: Any] {
-            var legacyClocks: [String: Double] = [:]
             var records: [String: [String: Any]] = [:]
             for (author, replica) in replicas {
-                if replica.entries.isEmpty, Int64(author) != nil {
-                    legacyClocks[author] = replica.clock
-                    continue
-                }
                 let entries: [String: [String: Any]] = Dictionary(uniqueKeysWithValues: replica.entries.map {
                     (String($0.key), ["name": $0.value.name, "modified": $0.value.modified])
                 })
                 records[author] = ["clock": replica.clock, "entries": entries]
             }
             let mapping = Dictionary(uniqueKeysWithValues: redirects.map { (String($0.key), $0.value) })
-            return ["replicas": records, "legacyClocks": legacyClocks, "redirects": mapping, "claimed": Array(claimed)]
+            return ["replicas": records, "redirects": mapping, "claimed": Array(claimed)]
         }
     }
 
@@ -196,6 +163,10 @@ final class NagramPeerRemarkStore {
     // then migrate even when this device is offline.
     private var redirects: [Int64: [Int64: Int64]] = [:]
     private var checkedDestinations: [Int64: Set<Int64>] = [:]
+    // The first dialog sync confirms many redirects in a row. They are written
+    // together; one lost to a crash is confirmed again by the next peer update.
+    private let redirectWriteDelay: TimeInterval
+    private var redirectWritesScheduled: Set<Int64> = []
 
     // A restored iPhone must not reuse the original phone's writer identity.
     // Caches are local to the installation and excluded from device backups.
@@ -213,16 +184,15 @@ final class NagramPeerRemarkStore {
         }
     }
 
-    init(defaults: UserDefaults, author: String = UUID().uuidString) {
+    init(defaults: UserDefaults, author: String = UUID().uuidString, redirectWriteDelay: TimeInterval = 0.0) {
         self.defaults = defaults
         self.author = author
+        self.redirectWriteDelay = redirectWriteDelay
     }
 
     static func accountId(forKey key: String) -> Int64? {
-        for prefix in [keyPrefix, legacyKeyPrefix] where key.hasPrefix(prefix) {
-            return Int64(key.dropFirst(prefix.count))
-        }
-        return nil
+        guard key.hasPrefix(keyPrefix) else { return nil }
+        return Int64(key.dropFirst(keyPrefix.count))
     }
 
     func remarks(account: Int64) -> [Int64: String] {
@@ -239,19 +209,12 @@ final class NagramPeerRemarkStore {
 
     private func snapshot(account: Int64) -> Snapshot {
         if let existing = cached[account] { return existing }
-        let redirectKey = "nagram.peerRemarkRedirects." + String(account)
+        let redirectKey = Self.redirectKeyPrefix + String(account)
         redirects[account] = Dictionary(uniqueKeysWithValues: (defaults.dictionary(forKey: redirectKey) ?? [:]).compactMap { key, value in
             guard let old = Int64(key), let new = value as? Int64 else { return nil }
             return (old, new)
         })
-        let key = Self.keyPrefix + String(account)
-        let legacyKey = Self.legacyKeyPrefix + String(account)
-        var value = Snapshot(encoded: defaults.object(forKey: key))
-        if let legacy = defaults.object(forKey: legacyKey) {
-            value = value.merged(with: Snapshot(legacy: legacy))
-            defaults.set(value.encoded, forKey: key)
-            defaults.removeObject(forKey: legacyKey)
-        }
+        let value = Snapshot(encoded: defaults.object(forKey: Self.keyPrefix + String(account)))
         cached[account] = value
         return value
     }
@@ -281,7 +244,7 @@ final class NagramPeerRemarkStore {
     }
 
     private func applyRedirect(from old: Int64, to new: Int64, value: inout Snapshot) {
-        if value.visible(new) != nil || value.replicas[String(new)] != nil {
+        if value.visible(new) != nil {
             value.claimed.insert(new)
         }
         if value.visible(old) != nil || value.claimed.contains(new) { value.redirects[old] = new }
@@ -298,13 +261,33 @@ final class NagramPeerRemarkStore {
         let local = snapshot(account: account)
         guard redirects[account]?[old] != new else { return false }
         redirects[account, default: [:]][old] = new
-        let mapping = Dictionary(uniqueKeysWithValues: redirects[account, default: [:]].map { (String($0.key), $0.value) })
-        defaults.set(mapping, forKey: "nagram.peerRemarkRedirects." + String(account))
+        scheduleRedirectWrite(account: account)
         var value = local
         applyRedirect(from: old, to: new, value: &value)
         guard value != local else { return false }
         persist(value, account: account)
         return true
+    }
+
+    /// Called with the lock held.
+    private func scheduleRedirectWrite(account: Int64) {
+        guard redirectWriteDelay > 0.0 else {
+            writeRedirects(account: account)
+            return
+        }
+        guard redirectWritesScheduled.insert(account).inserted else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + redirectWriteDelay) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            defer { self.lock.unlock() }
+            self.redirectWritesScheduled.remove(account)
+            self.writeRedirects(account: account)
+        }
+    }
+
+    private func writeRedirects(account: Int64) {
+        let mapping = Dictionary(uniqueKeysWithValues: redirects[account, default: [:]].map { (String($0.key), $0.value) })
+        defaults.set(mapping, forKey: Self.redirectKeyPrefix + String(account))
     }
 
     func pendingDeletions(account: Int64) -> Set<Int64> {
@@ -327,12 +310,12 @@ final class NagramPeerRemarkStore {
         return true
     }
 
-    func reconcile(account: Int64, legacy: Any? = nil, read: () -> Any?, write: (Any) -> Void) -> Bool {
+    func reconcile(account: Int64, read: () -> Any?, write: (Any) -> Void) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         let local = snapshot(account: account)
         let remote = Snapshot(encoded: read())
-        var merged = local.merged(with: remote).merged(with: Snapshot(legacy: legacy))
+        var merged = local.merged(with: remote)
         for (old, new) in (redirects[account] ?? [:]).merging(merged.redirects, uniquingKeysWith: { local, _ in local }) {
             if local.visible(new) != nil && merged.visible(new) == nil { merged.claimed.insert(new) }
             applyRedirect(from: old, to: new, value: &merged)
