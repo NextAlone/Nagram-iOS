@@ -383,6 +383,8 @@
 "Nagram.GroupProfileSettings.Item.deleteGroup" = "グループを削除";
 "Nagram.GroupProfileSettings.Item.other" = "その他の設定";
 "Nagram.HidePhoneInSettings" = "設定の電話番号を非表示";
+"Nagram.PrivateNewContactDefaults" = "連絡先追加時の共有と同期を既定でオフ";
+"Nagram.PrivateNewContactDefaults.Footer" = "連絡先を追加するとき、自分の電話番号の共有と端末の連絡先への保存が既定でオフになります。必要な項目は連絡先ごとにオンにできます。";
 "Nagram.ConfirmCalls" = "通話前に確認";
 "Nagram.HideTabBarPermissionWarnings" = "タブバーの権限警告を非表示";
 "Nagram.HideContactsLimitedAccessBanner" = "連絡先の制限付きアクセス通知を非表示";

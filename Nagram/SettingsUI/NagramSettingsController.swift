@@ -614,8 +614,9 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.GroupProfileSettings", action: groupProfileSettingsAction),
             .navigation(titleKey: "Nagram.ProfileTabs", action: profileTabsAction),
         ]),
-        NagramGroup(tab: .other, headerKey: "Nagram.Section.Privacy", footerKeys: ["Nagram.DisableFiltering.Footer", "Nagram.ForceCopy.Footer"], rows: [
+        NagramGroup(tab: .other, headerKey: "Nagram.Section.Privacy", footerKeys: ["Nagram.PrivateNewContactDefaults.Footer", "Nagram.DisableFiltering.Footer", "Nagram.ForceCopy.Footer"], rows: [
             .toggle(titleKey: "Nagram.HidePhoneInSettings", get: { NagramSettings.shared.hidePhoneInSettings }, set: { NagramSettings.shared.hidePhoneInSettings = $0 }),
+            .toggle(titleKey: "Nagram.PrivateNewContactDefaults", get: { NagramSettings.shared.privateNewContactDefaults }, set: { NagramSettings.shared.privateNewContactDefaults = $0 }),
             .toggleWithEnabled(titleKey: "Nagram.DisableFiltering", get: sensitiveContentEnabled, set: setSensitiveContentEnabled, enabled: sensitiveContentCanAdjust, enableInteractiveChanges: false),
             .toggle(titleKey: "Nagram.SkipSensitiveContentWarning", get: { NagramSettings.shared.skipSensitiveContentWarning }, set: { NagramSettings.shared.skipSensitiveContentWarning = $0 }),
             .toggle(titleKey: "Nagram.ForceCopy", get: { NagramSettings.shared.forceCopyEnabled }, set: { NagramSettings.shared.forceCopyEnabled = $0 }),

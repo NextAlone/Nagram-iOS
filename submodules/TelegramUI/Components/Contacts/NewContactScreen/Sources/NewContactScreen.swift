@@ -27,6 +27,8 @@ import PhoneNumberFormat
 import QrCodeUI
 import MessageUI
 import AvatarNode
+// MARK: NAGRAM
+import NagramSettings
 
 final class NewContactScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -275,9 +277,10 @@ final class NewContactScreenComponent: Component {
                     self.resolvedPeer = .peer(peer: peer, isContact: false)
                 }
                 
-                if component.initialData.shareViaException {
-                    self.addToPrivacyExceptions = true
-                }
+                // MARK: NAGRAM
+                let privateDefaults = NagramSettings.shared.privateNewContactDefaults
+                self.syncContactToPhone = !privateDefaults
+                self.addToPrivacyExceptions = component.initialData.shareViaException && !privateDefaults
                 
                 let countryCode: Int32
                 if let phone = component.initialData.phoneNumber {
@@ -1091,6 +1094,8 @@ public class NewContactScreen: ViewControllerComponentContainer {
     
     fileprivate func complete(result: NewContactScreenComponent.Result) {
         let entities = generateChatInputTextEntities(result.note)
+        // MARK: NAGRAM — The form is dismissed while saving the contact.
+        let completion = self.completion
         if let peer = result.peer {
             let _ = (self.context.engine.contacts.addContactInteractively(
                 peerId: peer.id,
@@ -1100,19 +1105,34 @@ public class NewContactScreen: ViewControllerComponentContainer {
                 noteText: result.note.string,
                 noteEntities: entities,
                 addToPrivacyExceptions: result.addToPrivacyExceptions
-            ) |> deliverOnMainQueue).startStandalone(completed: { [weak self] in
+            ) |> deliverOnMainQueue).startStandalone(completed: {
                 if !result.syncContactToPhone {
-                    self?.completion(result.peer, nil, nil)
+                    completion(peer, nil, nil)
                 }
             })
         } else {
-            let _ = self.context.engine.contacts.importContact(
+            let importContact = self.context.engine.contacts.importContact(
                 firstName: result.firstName,
                 lastName: result.lastName,
                 phoneNumber: result.phoneNumber,
                 noteText: result.note.string,
                 noteEntities: entities
-            ).startStandalone()
+            )
+            // MARK: NAGRAM — A Telegram-only import must deliver its own result.
+            if result.syncContactToPhone {
+                let _ = importContact.startStandalone()
+            } else {
+                let _ = (importContact
+                |> mapToSignal { [context = self.context] peerId -> Signal<EnginePeer?, NoError> in
+                    guard let peerId else {
+                        return .single(nil)
+                    }
+                    return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+                }
+                |> deliverOnMainQueue).startStandalone(next: { peer in
+                    completion(peer, nil, nil)
+                })
+            }
         }
         
         if result.syncContactToPhone, let contactDataManager = self.context.sharedContext.contactDataManager {
@@ -1156,9 +1176,10 @@ public class NewContactScreen: ViewControllerComponentContainer {
                 note: ""
             )
             let _ = (contactDataManager.createContactWithData(composedContactData)
-            |> deliverOnMainQueue).start(next: { [weak self] contactIdAndData in
-                if let self, let contactIdAndData {
-                    self.completion(result.peer, contactIdAndData.0, contactIdAndData.1)
+            |> deliverOnMainQueue).start(next: { contactIdAndData in
+                // MARK: NAGRAM
+                if let contactIdAndData {
+                    completion(result.peer, contactIdAndData.0, contactIdAndData.1)
                 }
             })
         }

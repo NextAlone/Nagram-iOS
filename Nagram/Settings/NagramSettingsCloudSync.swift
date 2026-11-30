@@ -119,6 +119,7 @@ enum NagramSettingsSyncKeys {
         "nagram.groupProfileSettingItems",
         "nagram.hiddenSettingsPageItems",
         "nagram.hidePhoneInSettings",
+        "nagram.privateNewContactDefaults",
         "nagram.hideContactsLimitedAccessBanner",
         "nagram.bottomBarLayout.version",
         "nagram.bottomBarLayout.isBottomBarVisible",

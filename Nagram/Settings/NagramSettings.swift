@@ -711,6 +711,9 @@ public final class NagramSettings {
     @NagramDefault("nagram.hidePhoneInSettings", false)
     public var hidePhoneInSettings: Bool
 
+    @NagramDefault("nagram.privateNewContactDefaults", false)
+    public var privateNewContactDefaults: Bool
+
     @NagramDefault("nagram.mediaMetadataEnabled", true)
     public var mediaMetadataEnabled: Bool
 

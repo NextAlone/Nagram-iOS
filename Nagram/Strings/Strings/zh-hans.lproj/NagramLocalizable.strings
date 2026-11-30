@@ -383,6 +383,8 @@
 "Nagram.GroupProfileSettings.Item.deleteGroup" = "删除群组";
 "Nagram.GroupProfileSettings.Item.other" = "其他设置";
 "Nagram.HidePhoneInSettings" = "隐藏设置页手机号";
+"Nagram.PrivateNewContactDefaults" = "新增联系人时默认关闭分享和同步";
+"Nagram.PrivateNewContactDefaults.Footer" = "添加联系人时，分享自己的手机号和保存到手机通讯录这两个选项默认关闭。你可以为当前联系人单独开启任一选项。";
 "Nagram.ConfirmCalls" = "通话前确认";
 "Nagram.HideTabBarPermissionWarnings" = "隐藏标签栏权限警告";
 "Nagram.HideContactsLimitedAccessBanner" = "隐藏通讯录受限访问提示";
