@@ -680,6 +680,14 @@ official_background_gpu_fragment = """
 """
 background_gpu_fragment = official_background_gpu_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
 
+# MARK: NAGRAM
+sensitive_content_analysis_fragment = """
+<key>com.apple.developer.sensitivecontentanalysis.client</key>
+<array>
+    <string>analysis</string>
+</array>
+""" if telegram_bundle_id == "xyz.nextalone.nagram" else ""
+
 plist_fragment(
     name = "TelegramEntitlements",
     extension = "entitlements",
@@ -696,6 +704,7 @@ plist_fragment(
         official_notification_filtering_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else "", # MARK: NAGRAM
         signin_fragment,
         background_gpu_fragment,
+        sensitive_content_analysis_fragment, # MARK: NAGRAM
     ])
 )
 

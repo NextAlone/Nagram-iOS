@@ -68,12 +68,17 @@ enum ChatMediaGalleryThumbnail: Equatable {
 }
 
 final class ChatMediaGalleryThumbnailItem: GalleryThumbnailItem {
-    private let account: Account
+    // MARK: NAGRAM
+    private let context: AccountContext
+    private var account: Account { self.context.account }
+    let sensitiveMediaSource: (AccountContext, EngineMedia)?
     private let userLocation: MediaResourceUserLocation
     private let thumbnail: ChatMediaGalleryThumbnail
     
-    init?(account: Account, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference) {
-        self.account = account
+    // MARK: NAGRAM
+    init?(context: AccountContext, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference) {
+        self.context = context
+        self.sensitiveMediaSource = (context, EngineMedia(mediaReference.media))
         self.userLocation = userLocation
         if let imageReference = mediaReference.concrete(TelegramMediaImage.self) {
             self.thumbnail = .image(imageReference)
@@ -189,7 +194,7 @@ class ChatImageGalleryItem: GalleryItem {
                 mediaReference = .message(message: MessageReference(self.message), media: m)
             }
             if let mediaReference {
-                if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) {
+                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
                     return (0, item)
                 }
             }
@@ -199,7 +204,7 @@ class ChatImageGalleryItem: GalleryItem {
                 mediaReference = .message(message: MessageReference(self.message), media: optionMedia)
             }
             if let mediaReference {
-                if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) {
+                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
                     return (0, item)
                 }
             }
@@ -213,7 +218,7 @@ class ChatImageGalleryItem: GalleryItem {
                 }
             }
             if let mediaReference {
-                if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) {
+                if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(self.message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
                     return (Int64(id), item)
                 }
             }
@@ -500,6 +505,7 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     fileprivate func setImage(userLocation: MediaResourceUserLocation, imageReference: ImageMediaReference) {
+        self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media)) // MARK: NAGRAM
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: imageReference.media) {
             if let largestSize = largestRepresentationForPhoto(imageReference.media, maxSize: PixelDimensions(fullScreenImageMaxSize)) {
                 let displaySize = largestSize.dimensions.cgSize.fitted(fullScreenImageMaxSize).dividedByScreenScale().integralFloor
@@ -930,6 +936,7 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     func setFile(context: AccountContext, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, force: Bool = false) {
+        self.bindSensitiveMedia(context: context, media: .file(fileReference.media)) // MARK: NAGRAM
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: fileReference.media) || force {
             if var largestSize = (fileReference.media.dimensions ?? self.fetchedDimensions) {
                 var displaySize = largestSize.cgSize.dividedByScreenScale()
@@ -1051,6 +1058,11 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateIn(from node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        // MARK: NAGRAM — Gallery transitions otherwise animate a raw snapshot of the source.
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         let contentNode = self.tilingNode ?? self.imageNode
         
         var transformedFrame = node.0.view.convert(node.0.view.bounds, to: contentNode.view)
@@ -1118,6 +1130,11 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateOut(to node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        // MARK: NAGRAM — Gallery transitions otherwise animate a raw snapshot of the source.
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         if let controller = self.baseNavigationController()?.topViewController as? ViewController {
             controller.window?.forEachController({ controller in
                 if let controller = controller as? UndoOverlayController {

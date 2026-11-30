@@ -12,6 +12,7 @@ import RadialStatusNode
 import TelegramStringFormatting
 import UniversalMediaPlayer
 import ListMessageItem
+import NagramSensitiveMedia // MARK: NAGRAM
 import ChatMessageInteractiveMediaBadge
 import GridMessageSelectionNode
 
@@ -46,6 +47,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
     
     private let containerNode: ContextControllerSourceNode
     private let imageNode: TransformImageNode
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private var statusNode: RadialStatusNode
     private let mediaBadgeNode: ChatMessageInteractiveMediaBadge
     private var selectionNode: GridMessageSelectionNode?
@@ -284,7 +286,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
                     }
                 }))
                 if self.statusNode.supernode == nil {
-                    self.imageNode.addSubnode(self.statusNode)
+                    self.containerNode.insertSubnode(self.statusNode, aboveSubnode: self.imageNode) // MARK: NAGRAM — Keep download progress over the cover.
                 }
             } else {
                 self.mediaBadgeNode.isHidden = true
@@ -302,6 +304,9 @@ private final class VisualMediaItemNode: ASDisplayNode {
         }
         
         let imageFrame = CGRect(origin: CGPoint(), size: size)
+        // MARK: NAGRAM
+        self.sensitiveMedia.update(context: self.context, media: media.map(EngineMedia.init), host: self.imageNode.layer)
+        self.sensitiveMedia.layout(in: imageFrame)
         
         if let (item, media, _, mediaDimensions) = self.item {
             self.item = (item, media, size, mediaDimensions)
@@ -368,6 +373,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
     }
     
     func transitionNode() -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
         let imageNode = self.imageNode
         return (self.imageNode, self.imageNode.bounds, { [weak self, weak imageNode] in
             var statusNodeHidden = false

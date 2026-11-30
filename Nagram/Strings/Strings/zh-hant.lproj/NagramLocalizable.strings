@@ -218,6 +218,15 @@
 "Nagram.DisableFiltering" = "關閉敏感內容過濾";
 "Nagram.DisableFiltering.Footer" = "「關閉敏感內容過濾」會變更 Telegram 帳號設定。「自動顯示遮罩內容」會直接顯示帶有劇透遮罩的文字、圖片和影片，以及 Telegram 允許查看的敏感媒體。需要年齡驗證時仍須完成驗證。";
 "Nagram.SkipSensitiveContentWarning" = "自動顯示遮罩內容";
+"Nagram.MaskSensitiveMedia" = "遮罩敏感照片和影片";
+"Nagram.MaskSensitiveMedia.Footer" = "在裝置上使用 Apple 的敏感內容偵測。偵測到敏感內容時，右上角會顯示 NSFW。點一下遮罩即可查看。";
+"Nagram.MaskSensitiveMedia.Unavailable" = "系統偵測目前無法使用。需要 iOS 17 或以上版本，並在系統設定中為 Nagram 開啟「敏感內容警告」或「通訊安全」。";
+"Nagram.MaskSensitiveMedia.ShowUnchecked" = "顯示未經偵測的內容";
+"Nagram.MaskSensitiveMedia.Reveal" = "敏感內容，點一下即可查看";
+"Nagram.MaskSensitiveMedia.BeforeViewing" = "要查看這項媒體嗎？";
+"Nagram.MaskSensitiveMedia.Guidance" = "這張照片或這段影片可能讓你感到不舒服。你可以讓它保持隱藏，也可以和信任的人聊聊。";
+"Nagram.MaskSensitiveMedia.KeepCovered" = "保持隱藏";
+"Nagram.MaskSensitiveMedia.View" = "查看";
 "Nagram.ICloudSync" = "iCloud 同步";
 "Nagram.ICloudSync.Footer" = "開啟後，Nagram 設定和部分 Telegram 原生本機設定會透過 iCloud 在同一 Apple ID 的裝置間同步。關閉不會刪除雲端既有設定。";
 "Nagram.ForceCopy" = "解除內容保護";

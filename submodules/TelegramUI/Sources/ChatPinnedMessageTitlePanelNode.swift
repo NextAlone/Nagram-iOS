@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -77,6 +78,8 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
 
     private var currentLayout: (CGFloat, CGFloat, CGFloat)?
     private var currentMessage: ChatPinnedMessage?
+    // MARK: NAGRAM
+    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
     private var previousMediaReference: AnyMediaReference?
     // MARK: NAGRAM
     private var previousMediaSpoiler = false
@@ -932,6 +935,8 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         
         strongSelf.previousMediaSpoiler = hasSpoiler // MARK: NAGRAM
         strongSelf.previousMediaReference = updatedMediaReference
+        // MARK: NAGRAM
+        strongSelf.sensitiveMediaBinding.update(context: strongSelf.context, media: updatedMediaReference.map { EngineMedia($0.media) }, host: strongSelf.imageNode.layer)
         
         animationTransition.updateFrameAdditive(node: strongSelf.contentTextContainer, frame: CGRect(origin: CGPoint(x: contentLeftInset + textLineInset, y: 0.0), size: CGSize(width: width, height: panelHeight)))
         
@@ -996,6 +1001,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         
         strongSelf.imageNodeContainer.frame = CGRect(origin: CGPoint(x: contentLeftInset + 9.0, y: 7.0), size: CGSize(width: 36.0, height: 36.0))
         strongSelf.imageNode.frame = CGRect(origin: CGPoint(), size: CGSize(width: 36.0, height: 36.0))
+        strongSelf.sensitiveMediaBinding.layout(in: strongSelf.imageNode.bounds) // MARK: NAGRAM
         
         if let applyImage = applyImage {
             applyImage()

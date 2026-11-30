@@ -11,7 +11,10 @@ import GalleryUI
 import Tuples
 
 private struct InstantImageGalleryThumbnailItem: GalleryThumbnailItem {
-    let account: Account
+    // MARK: NAGRAM
+    let context: AccountContext
+    var account: Account { self.context.account }
+    var sensitiveMediaSource: (AccountContext, EngineMedia)? { (self.context, EngineMedia(self.mediaReference.media)) }
     let userLocation: MediaResourceUserLocation
     let mediaReference: AnyMediaReference
     
@@ -95,7 +98,7 @@ class InstantImageGalleryItem: GalleryItem {
     }
     
     func thumbnailItem() -> (Int64, GalleryThumbnailItem)? {
-        return (0, InstantImageGalleryThumbnailItem(account: self.context.account, userLocation: self.userLocation, mediaReference: imageReference.abstract))
+        return (0, InstantImageGalleryThumbnailItem(context: self.context, userLocation: self.userLocation, mediaReference: imageReference.abstract)) // MARK: NAGRAM
     }
 }
 
@@ -166,6 +169,9 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
                 self.zoomableContent = (largestSize.dimensions.cgSize, self.imageNode)
                 
                 if let externalResource = largestSize.resource as? InstantPageExternalMediaResource {
+                    // MARK: NAGRAM — Use the bytes already fetched by the article's image renderer.
+                    let analysisData = Promise<Data>()
+                    self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media), imageData: analysisData.get())
                     var url = externalResource.url
                     if !url.hasPrefix("http") && !url.hasPrefix("https") && url.hasPrefix("//") {
                         url = "https:\(url)"
@@ -187,11 +193,16 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
                             }
                         }
                     }
-                    self.imageNode.setSignal(chatMessagePhotoInternal(photoData: photoData)
+                    // MARK: NAGRAM
+                    let displayedPhotoData = photoData |> afterNext { value in
+                        if let data = value._1, value._3 { analysisData.set(.single(data)) }
+                    }
+                    self.imageNode.setSignal(chatMessagePhotoInternal(photoData: displayedPhotoData)
                     |> map { _, _, generate in
                         return generate
                     })
                 } else {
+                    self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media)) // MARK: NAGRAM
                     self.imageNode.setSignal(chatMessagePhoto(postbox: self.context.account.postbox, userLocation: userLocation, photoReference: imageReference), dispatchOnDisplayLink: false)
                     self.fetchDisposable.set(self.context.engine.resources.fetch(reference: imageReference.resourceReference(largestSize.resource), userLocation: userLocation, userContentType: .image).start())
                 }
@@ -205,6 +216,7 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     func setFile(context: AccountContext, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference) {
+        self.bindSensitiveMedia(context: context, media: .file(fileReference.media)) // MARK: NAGRAM
         self.userLocation = userLocation
         
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: fileReference.media) {
@@ -222,6 +234,11 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateIn(from node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        // MARK: NAGRAM
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         var transformedFrame = node.0.view.convert(node.0.view.bounds, to: self.imageNode.view)
         let transformedSuperFrame = node.0.view.convert(node.0.view.bounds, to: self.imageNode.view.superview)
         let transformedSelfFrame = node.0.view.convert(node.0.view.bounds, to: self.view)
@@ -278,6 +295,11 @@ final class InstantImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateOut(to node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        // MARK: NAGRAM
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         self.fetchDisposable.set(nil)
         
         var transformedFrame = node.0.view.convert(node.0.view.bounds, to: self.imageNode.view)

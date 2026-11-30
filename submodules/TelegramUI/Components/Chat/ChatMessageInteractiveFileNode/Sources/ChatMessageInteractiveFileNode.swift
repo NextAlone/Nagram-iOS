@@ -13,6 +13,7 @@ import SemanticStatusNode
 import FileMediaResourceStatus
 import CheckNode
 import MusicAlbumArtResources
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramTranscription // MARK: NAGRAM
 import AudioBlob
 import ContextUI
@@ -43,7 +44,7 @@ private struct FetchControls {
     let cancel: () -> Void
 }
 
-public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+public final class ChatMessageInteractiveFileNode: ASDisplayNode, UIGestureRecognizerDelegate { // MARK: NAGRAM
     public final class Arguments {
         public let context: AccountContext
         public let presentationData: ChatPresentationData
@@ -145,6 +146,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     private let consumableContentNode: ASImageNode
     
     private var iconNode: TransformImageNode?
+    private let sensitiveMedia = NagramSensitiveMediaBinding() // MARK: NAGRAM
     public let statusContainerNode: ContextExtractedContentContainingNode
     public var statusNode: SemanticStatusNode?
     private var playbackAudioLevelNode: VoiceBlobNode?
@@ -298,6 +300,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     
     override public func didLoad() {
         let tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.fileTap(_:)))
+        tapRecognizer.delegate = self // MARK: NAGRAM
         self.view.addGestureRecognizer(tapRecognizer)
         self.tapRecognizer = tapRecognizer
     }
@@ -319,8 +322,21 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 break
         }
     }
+
+    // MARK: NAGRAM — A tap on the warning belongs to its reveal control.
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if let cover = self.sensitiveMedia.cover, let view = touch.view, view.isDescendant(of: cover) {
+            return false
+        }
+        return true
+    }
     
     @objc private func progressPressed() {
+        // MARK: NAGRAM — Opening by the file name also requires revealing a flagged thumbnail.
+        if self.sensitiveMedia.isCovered, case .sensitive = self.sensitiveMedia.state {
+            self.sensitiveMedia.cover?.sendActions(for: .touchUpInside)
+            return
+        }
         if let _ = self.arguments?.attributes.updatingMedia {
             if let message = self.message {
                 self.context?.account.pendingUpdateMessageManager.cancel(messageId: message.id)
@@ -1530,7 +1546,17 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                     iconNode.setSignal(updateImageSignal)
                                 }
                                 iconNode.frame = iconFrame
+                                // MARK: NAGRAM
+                                strongSelf.sensitiveMedia.update(context: arguments.context, identity: arguments.message.id, media: .file(arguments.file), isThumbnail: true) { [weak iconNode] cover in
+                                    guard let iconNode else { return }
+                                    cover.revealsPendingOnMediaTap = true
+                                    iconNode.view.addSubview(cover)
+                                    cover.frame = iconNode.bounds
+                                    cover.layer.cornerRadius = compactThumbnailSize != nil ? chatMessageBubblelessFileThumbnailCornerRadius : 8.0
+                                    cover.clipsToBounds = true
+                                }
                             } else if let iconNode = strongSelf.iconNode {
+                                strongSelf.sensitiveMedia.reset() // MARK: NAGRAM
                                 iconNode.removeFromSupernode()
                                 strongSelf.iconNode = nil
                             }
@@ -2245,6 +2271,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     }
     
     public func transitionNode(media: EngineRawMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
         if let iconNode = self.iconNode, let file = self.file, file.isEqual(to: media) {
             return (iconNode, iconNode.bounds, { [weak iconNode] in
                 return (iconNode?.view.snapshotContentTree(unhide: true), nil)
@@ -2284,6 +2311,20 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     }
     
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // MARK: NAGRAM
+        if self.iconNode?.isHidden == false, let cover = self.sensitiveMedia.cover, let result = cover.hitTest(self.view.convert(point, to: cover), with: event) {
+            if self.sensitiveMedia.state == .pending {
+                for status in [self.statusNode, self.streamingStatusNode].compactMap({ $0 }) where !status.isHidden && status.bounds.contains(self.view.convert(point, to: status.view)) {
+                    switch status.state {
+                    case .download, .progress(_, true, _, _):
+                        return self.view
+                    default:
+                        break
+                    }
+                }
+            }
+            return result
+        }
         if self.dateAndStatusNode.supernode != nil {
             if let result = self.dateAndStatusNode.hitTest(self.view.convert(point, to: self.dateAndStatusNode.view), with: event) {
                 return result
@@ -2303,6 +2344,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     }
     
     public func hasTapAction(at point: CGPoint) -> Bool {
+        // MARK: NAGRAM
+        if let cover = self.sensitiveMedia.cover, let _ = cover.hitTest(self.view.convert(point, to: cover), with: nil) {
+            return true
+        }
         if let _ = self.dateAndStatusNode.hitTest(self.view.convert(point, to: self.dateAndStatusNode.view), with: nil) {
             return true
         }

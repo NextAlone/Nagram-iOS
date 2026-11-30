@@ -28,6 +28,7 @@ import AppBundle
 import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import ShimmerEffect
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettings
 import NagramSettingsSignal // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
@@ -1103,6 +1104,8 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
     private let context: AccountContext
     let media: EngineMedia
     
+    // MARK: NAGRAM
+    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
     private let imageNode: TransformImageNode
     private let playIcon: ASImageNode
     
@@ -1134,6 +1137,7 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
         
         let hasSpoiler = self.context.shouldConcealMediaSpoiler(message) // MARK: NAGRAM
         
+        var analysisMedia = self.media // MARK: NAGRAM
         var isRound = false
         var dimensions = CGSize(width: 100.0, height: 100.0)
         if case let .image(image) = self.media {
@@ -1150,6 +1154,7 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
                 self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
             }
         } else if case let .action(action) = self.media, case let .suggestedProfilePhoto(image) = action.action, let image = image {
+            analysisMedia = .image(image) // MARK: NAGRAM
             isRound = true
             self.playIcon.isHidden = true
             if let largest = largestImageRepresentation(image.representations) {
@@ -1192,6 +1197,11 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
         self.imageNode.frame = CGRect(origin: CGPoint(), size: size)
         let apply = makeLayout(TransformImageArguments(corners: ImageCorners(radius: radius), imageSize: dimensions.aspectFilled(size), boundingSize: size, intrinsicInsets: UIEdgeInsets()))
         apply()
+        // MARK: NAGRAM
+        self.imageNode.cornerRadius = radius
+        self.imageNode.clipsToBounds = true
+        self.sensitiveMediaBinding.update(context: self.context, media: analysisMedia, host: self.imageNode.layer)
+        self.sensitiveMediaBinding.layout(in: self.imageNode.bounds)
     }
 }
 

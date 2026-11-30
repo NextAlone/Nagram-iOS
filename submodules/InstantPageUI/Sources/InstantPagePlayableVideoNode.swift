@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -23,6 +24,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
     private let openMedia: (InstantPageMedia) -> Void
     private var fetchControls: FetchControls?
     
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private let videoNode: UniversalVideoNode
     private let statusNode: RadialStatusNode
     
@@ -66,6 +68,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
         super.init()
         
         self.addSubnode(self.videoNode)
+        self.sensitiveMedia.update(context: context, media: media.media, host: self.videoNode.layer, isThumbnail: false) // MARK: NAGRAM
         
         if case let .file(file) = media.media {
             self.fetchedDisposable.set(context.engine.resources.fetch(reference: AnyMediaReference.webPage(webPage: WebpageReference(webPage), media: file).resourceReference(file.resource), userLocation: userLocation, userContentType: .video).start())
@@ -145,6 +148,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
             
             self.videoNode.frame = CGRect(origin: CGPoint(), size: size)
             self.videoNode.updateLayout(size: size, transition: .immediate)
+            self.sensitiveMedia.layout(in: self.videoNode.bounds) // MARK: NAGRAM
             
             let radialStatusSize: CGFloat = 50.0
             self.statusNode.frame = CGRect(x: floorToScreenPixels((size.width - radialStatusSize) / 2.0), y: floorToScreenPixels((size.height - radialStatusSize) / 2.0), width: radialStatusSize, height: radialStatusSize)
@@ -152,6 +156,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
     }
     
     func transitionNode(media: InstantPageMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
         if media == self.media {
             return (self, self.bounds, { [weak self] in
                 return (self?.view.snapshotContentTree(unhide: true), nil)

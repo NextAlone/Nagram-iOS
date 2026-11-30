@@ -248,6 +248,10 @@ public final class NagramSettings {
     @NagramDefault(NagramSettings.autoShowMaskedContentKey, false)
     public var autoShowMaskedContent: Bool
 
+    public static let maskSensitiveMediaKey = "nagram.maskSensitiveMedia"
+    @NagramDefault(NagramSettings.maskSensitiveMediaKey, false)
+    public var maskSensitiveMedia: Bool
+
     // MARK: 波次 3 批 A — 纯 UI 单点开关
     /// 隐藏消息反应
     @NagramDefault("nagram.hideReactions", false)

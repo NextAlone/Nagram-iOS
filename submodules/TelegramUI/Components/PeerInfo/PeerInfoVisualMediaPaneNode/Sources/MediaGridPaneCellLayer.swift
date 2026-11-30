@@ -5,6 +5,7 @@ import CheckNode
 import GridMessageSelectionNode
 import InvisibleInkDustNode
 import MediaGrid
+import NagramSensitiveMedia // MARK: NAGRAM
 
 struct MediaGridPaneCellState {
     var duration: Int32?
@@ -24,6 +25,7 @@ protocol MediaGridPaneCellProvider: AnyObject {
     var checkTheme: CheckNodeTheme { get }
     var shimmerColors: MediaGridPaneShimmerColors { get }
     var shimmerViewport: (offset: CGFloat, height: CGFloat) { get }
+    func updateSensitiveMedia(at index: Int, cell: MediaGridPaneCellLayer) // MARK: NAGRAM
     func cellState(at index: Int) -> MediaGridPaneCellState?
     func isRowReady(at index: Int) -> Bool
     func shimmerDidChange(_ cell: MediaGridPaneCellLayer, isActive: Bool)
@@ -56,6 +58,7 @@ private final class MediaGridPaneShimmerImage {
 }
 
 final class MediaGridPaneCellLayer: MediaGridCellLayer {
+    let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     weak var provider: MediaGridPaneCellProvider?
 
     private static let minDurationWidth: CGFloat = 80.0
@@ -137,6 +140,7 @@ final class MediaGridPaneCellLayer: MediaGridCellLayer {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        self.sensitiveMedia.reset() // MARK: NAGRAM
         self.isRevealed = false
         for layer in self.fadingShimmerLayers {
             layer.removeFromSuperlayer()
@@ -148,6 +152,7 @@ final class MediaGridPaneCellLayer: MediaGridCellLayer {
     }
 
     func refresh(animated: Bool) {
+        self.provider?.updateSensitiveMedia(at: self.index, cell: self) // MARK: NAGRAM
         let state = self.index >= 0 ? self.provider?.cellState(at: self.index) : nil
         let isFull = self.detail == .full
         self.isHidden = state?.isHidden ?? false
@@ -283,11 +288,13 @@ final class MediaGridPaneCellLayer: MediaGridCellLayer {
     }
 
     private func updateSelection(_ isSelected: Bool?, animated: Bool) {
+        self.sensitiveMedia.badgeInsets.top = isSelected == nil ? 0 : 28 // MARK: NAGRAM
         if let isSelected, let provider = self.provider {
             if let selectionLayer = self.selectionLayer {
                 selectionLayer.updateSelected(isSelected, animated: animated)
             } else {
                 let selectionLayer = GridMessageSelectionLayer(theme: provider.checkTheme)
+                selectionLayer.zPosition = 2 // MARK: NAGRAM — Above the sensitive-media cover.
                 selectionLayer.updateSelected(isSelected, animated: false)
                 self.selectionLayer = selectionLayer
                 self.addSublayer(selectionLayer)
@@ -316,6 +323,7 @@ final class MediaGridPaneCellLayer: MediaGridCellLayer {
         let size = self.bounds.size
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        self.sensitiveMedia.layout(in: self.bounds) // MARK: NAGRAM
         self.shimmerLayer?.frame = self.bounds
         if let livePhotoLayer = self.livePhotoLayer {
             let minFactor = min(1.0, size.height / 74.0)

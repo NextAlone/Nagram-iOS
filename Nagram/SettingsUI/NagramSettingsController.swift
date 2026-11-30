@@ -3,6 +3,7 @@ import Display
 import FaceScanScreen
 import Foundation
 import ItemListUI
+import NagramSensitiveMedia
 import NagramSessionBackupUI
 import NagramSettings
 import NagramStrings
@@ -252,6 +253,8 @@ private func nagramRowDeepLinkAliases(titleKey: String) -> [String] {
         return ["AdminActions", "KickUser", "RemoveMember", "DeleteAllMessages", "KickAndDelete"]
     case "Nagram.DisableFiltering":
         return ["DisableFiltering"]
+    case "Nagram.MaskSensitiveMedia":
+        return ["NSFW", "SensitiveContentAnalysis"]
     case "Nagram.SkipSensitiveContentWarning":
         return ["AutoShowMaskedContent", "Spoiler", "剧透", "自動顯示受限媒體", "自动显示受限媒体", "AutoShowRestrictedMedia", "Skip18PlusConfirmation", "SkipAgeRestrictionAlert"]
     case "Nagram.ForceCopy":
@@ -614,11 +617,12 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.GroupProfileSettings", action: groupProfileSettingsAction),
             .navigation(titleKey: "Nagram.ProfileTabs", action: profileTabsAction),
         ]),
-        NagramGroup(tab: .other, headerKey: "Nagram.Section.Privacy", footerKeys: ["Nagram.PrivateNewContactDefaults.Footer", "Nagram.DisableFiltering.Footer", "Nagram.ForceCopy.Footer"], rows: [
+        NagramGroup(tab: .other, headerKey: "Nagram.Section.Privacy", footerKeys: ["Nagram.PrivateNewContactDefaults.Footer", "Nagram.DisableFiltering.Footer", "Nagram.MaskSensitiveMedia.Footer", "Nagram.ForceCopy.Footer"], rows: [
             .toggle(titleKey: "Nagram.HidePhoneInSettings", get: { NagramSettings.shared.hidePhoneInSettings }, set: { NagramSettings.shared.hidePhoneInSettings = $0 }),
             .toggle(titleKey: "Nagram.PrivateNewContactDefaults", get: { NagramSettings.shared.privateNewContactDefaults }, set: { NagramSettings.shared.privateNewContactDefaults = $0 }),
             .toggleWithEnabled(titleKey: "Nagram.DisableFiltering", get: sensitiveContentEnabled, set: setSensitiveContentEnabled, enabled: sensitiveContentCanAdjust, enableInteractiveChanges: false),
             .toggle(titleKey: "Nagram.SkipSensitiveContentWarning", get: { NagramSettings.shared.autoShowMaskedContent }, set: { NagramSettings.shared.autoShowMaskedContent = $0 }),
+            .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: { NagramSettings.shared.maskSensitiveMedia = $0 }),
             .toggle(titleKey: "Nagram.ForceCopy", get: { NagramSettings.shared.forceCopyEnabled }, set: { NagramSettings.shared.forceCopyEnabled = $0 }),
         ]),
         NagramGroup(tab: .other, headerKey: "Nagram.Section.AutoInlineBot", footerKeys: ["Nagram.AutoInlineBot.Footer"], rows: [
@@ -1122,7 +1126,7 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
         tabPromise.get(),
-        updatePromise.get(),
+        combineLatest(updatePromise.get(), context.sharedContext.applicationBindings.applicationInForeground),
         contentSettingsConfigurationPromise.get(),
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -1196,7 +1200,12 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             let footerStableId = stableId
             stableId += 1
             if isCurrent, !group.footerKeys.isEmpty {
-                let footerText = group.footerKeys.map { ngI18n($0, lang) }.joined(separator: "\n\n")
+                let footerText = group.footerKeys.map { key -> String in
+                    if key == "Nagram.MaskSensitiveMedia.Footer", NagramSettings.shared.maskSensitiveMedia, !nagramSensitiveMediaAnalysisAvailable {
+                        return ngI18n("Nagram.MaskSensitiveMedia.Unavailable", lang)
+                    }
+                    return ngI18n(key, lang)
+                }.joined(separator: "\n\n")
                 entries.append(.footer(stableId: footerStableId, section: sectionId, text: footerText))
             }
         }

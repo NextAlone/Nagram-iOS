@@ -25,6 +25,7 @@ import ChatMessageBubbleContentNode
 import ChatMessageInteractiveInstantVideoNode
 import ChatMessageInteractiveFileNode
 import ChatMessageInteractiveMediaNode
+import NagramSensitiveMedia // MARK: NAGRAM
 import WallpaperPreviewMedia
 import ChatMessageAttachedContentButtonNode
 import MessageInlineBlockBackgroundView
@@ -92,6 +93,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
     private var subtitle: TextNodeWithEntities?
     private var text: TextNodeWithEntities?
     private var inlineMedia: TransformImageNode?
+    private let inlineSensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private var contentMedia: ChatMessageInteractiveMediaNode?
     private var contentInstantVideo: ChatMessageInteractiveInstantVideoNode?
     private var contentFile: ChatMessageInteractiveFileNode?
@@ -1178,8 +1180,17 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                             }
                             
                             inlineMedia.asyncLayout()(TransformImageArguments(corners: ImageCorners(radius: 4.0), imageSize: fittedImageSize, boundingSize: inlineMediaSize, intrinsicInsets: UIEdgeInsets(), emptyColor: mainColor.withMultipliedAlpha(0.1)))()
+                            // MARK: NAGRAM
+                            if case let .media(media) = inlineMediaValue {
+                                self.inlineSensitiveMedia.update(context: context, media: EngineMedia(media), host: inlineMedia.layer)
+                                self.inlineSensitiveMedia.layout(in: CGRect(origin: .zero, size: inlineMediaSize))
+                            } else {
+                                self.inlineSensitiveMedia.reset()
+                            }
                         } else {
                             if let inlineMedia = self.inlineMedia {
+                                if self.inlineSensitiveMedia.isCovered { inlineMedia.isHidden = true } // MARK: NAGRAM
+                                self.inlineSensitiveMedia.reset() // MARK: NAGRAM
                                 self.inlineMedia = nil
                                 
                                 let inlineMediaFrame = CGRect(origin: CGPoint(x: actualSize.width - insets.right - inlineMedia.bounds.width, y: backgroundInsets.top + inlineMediaEdgeInset), size: inlineMedia.bounds.size)
@@ -1711,6 +1722,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
         }
         // MARK: NAGRAM link preview images open in the gallery
         if let inlineMedia = self.inlineMedia, case let .media(inlineMediaValue) = self.inlineMediaValue, inlineMediaValue.isEqual(to: media) {
+            guard !self.inlineSensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
             return (inlineMedia, inlineMedia.bounds, { [weak inlineMedia] in
                 return (inlineMedia?.view.snapshotContentTree(unhide: true), nil)
             })

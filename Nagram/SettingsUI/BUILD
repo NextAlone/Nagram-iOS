@@ -22,6 +22,7 @@ swift_library(
         "//submodules/TelegramUIPreferences:TelegramUIPreferences",
         "//submodules/UndoUI:UndoUI",
         "//Nagram/Settings:NagramSettings",
+        "//Nagram/SensitiveMedia:NagramSensitiveMedia",
         "//Nagram/SessionBackupUI:NagramSessionBackupUI",
         "//Nagram/LinkMetadata:NagramLinkMetadata",
         "//Nagram/Strings:NagramStrings",

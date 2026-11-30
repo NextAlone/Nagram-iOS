@@ -218,6 +218,15 @@
 "Nagram.DisableFiltering" = "センシティブ内容のフィルターを無効化";
 "Nagram.DisableFiltering.Footer" = "「センシティブ内容のフィルターを無効化」は Telegram のアカウント設定を変更します。「非表示のコンテンツを自動表示」をオンにすると、ネタバレ指定のテキスト・写真・動画と、Telegram で閲覧が許可されているセンシティブなメディアが表示されます。年齢確認が必要な場合は認証が求められます。";
 "Nagram.SkipSensitiveContentWarning" = "非表示のコンテンツを自動表示";
+"Nagram.MaskSensitiveMedia" = "センシティブな写真と動画を隠す";
+"Nagram.MaskSensitiveMedia.Footer" = "Apple の機能を使って端末上で検出します。センシティブな写真と動画は覆われ、右上に NSFW と表示されます。タップすると表示できます。";
+"Nagram.MaskSensitiveMedia.Unavailable" = "現在、システムの検出機能を利用できません。iOS 17 以降の設定で「センシティブな内容の警告」または「コミュニケーションの安全性」を Nagram に対して有効にしてください。";
+"Nagram.MaskSensitiveMedia.ShowUnchecked" = "未確認のメディアを表示";
+"Nagram.MaskSensitiveMedia.Reveal" = "センシティブな内容。タップして表示。";
+"Nagram.MaskSensitiveMedia.BeforeViewing" = "このメディアを表示しますか？";
+"Nagram.MaskSensitiveMedia.Guidance" = "この写真や動画を見て、嫌な気持ちになるかもしれません。非表示のままにしたり、信頼できる人に相談したりできます。";
+"Nagram.MaskSensitiveMedia.KeepCovered" = "非表示のまま";
+"Nagram.MaskSensitiveMedia.View" = "表示する";
 "Nagram.ICloudSync" = "iCloud 同期";
 "Nagram.ICloudSync.Footer" = "有効にすると、Nagram の設定と一部の Telegram 標準ローカル設定は同じ Apple ID の端末間で iCloud 経由で同期されます。オフにしても既存のクラウド設定は削除されません。";
 "Nagram.ForceCopy" = "コンテンツ保護を解除";

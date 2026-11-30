@@ -405,6 +405,11 @@ public final class DirectMediaImageCache {
         return GetMediaResult(image: resultImage, blurredImage: blurredImage, loadSignal: self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: .image, resource: resource.resource, resourceSizeLimit: resource.size))
     }
 
+    // MARK: NAGRAM — use the grid's spoiler blur for already available media previews.
+    public static func spoilerThumbnail(_ image: CGImage) -> UIImage? {
+        return generateBlurredThumbnail(image: UIImage(cgImage: image), adjustSaturation: true)
+    }
+
     public func blurredImmediateThumbnail(media: Media) -> UIImage? {
         var immediateThumbnailData: Data?
         if let image = media as? TelegramMediaImage {

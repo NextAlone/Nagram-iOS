@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
@@ -44,6 +45,8 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
     private var isPhoto = false
     private var currentMessage: EngineMessage?
     private var currentEditMediaReference: AnyMediaReference?
+    // MARK: NAGRAM
+    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
     private var previousMediaReference: AnyMediaReference?
     private var previousMediaSpoiler = false // MARK: NAGRAM
     
@@ -234,6 +237,8 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
             mediaUpdated = true
         }
         self.previousMediaReference = updatedMediaReference
+        // MARK: NAGRAM
+        self.sensitiveMediaBinding.update(context: self.context, media: updatedMediaReference.map { EngineMedia($0.media) }, host: self.imageNode.layer)
         
         let hasSpoiler = message.map { self.context.shouldConcealMediaSpoiler(EngineMessage($0)) } ?? false // MARK: NAGRAM
         mediaUpdated = mediaUpdated || hasSpoiler != self.previousMediaSpoiler
@@ -439,6 +444,7 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
             imageTextInset = 9.0 + 35.0
         }
         self.imageNode.frame = CGRect(origin: CGPoint(x: leftInset + 9.0, y: 8.0), size: CGSize(width: 35.0, height: 35.0))
+        self.sensitiveMediaBinding.layout(in: self.imageNode.bounds) // MARK: NAGRAM
         self.dimNode.frame = self.imageNode.frame
         self.drawIconNode.frame = self.imageNode.frame
         

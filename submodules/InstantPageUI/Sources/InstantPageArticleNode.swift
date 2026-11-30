@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -16,6 +17,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
     
     private let contentTile: InstantPageTile
     private let contentTileNode: InstantPageTileNode
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private var imageNode: TransformImageNode?
     
     let url: String
@@ -59,6 +61,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
             
             self.imageNode = imageNode
             self.addSubnode(imageNode)
+            self.sensitiveMedia.update(context: context, media: .image(image), host: imageNode.layer) // MARK: NAGRAM
         }
         
         self.buttonNode.addTarget(self, action: #selector(self.buttonPressed), forControlEvents: .touchUpInside)
@@ -107,6 +110,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
         }
         
         if let imageNode = self.imageNode {
+            self.sensitiveMedia.layout(in: CGRect(origin: .zero, size: imageSize)) // MARK: NAGRAM
             if item.hasRTL {
                 imageNode.frame = CGRect(origin: CGPoint(x: inset, y: 11.0), size: imageSize)
             } else {

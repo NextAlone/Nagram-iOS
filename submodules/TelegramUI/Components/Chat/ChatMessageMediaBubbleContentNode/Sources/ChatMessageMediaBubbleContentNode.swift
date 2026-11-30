@@ -579,7 +579,7 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
     }
     
     override public func tapActionAtPoint(_ point: CGPoint, gesture: TapLongTapOrDoubleTapGesture, isEstimating: Bool) -> ChatMessageBubbleContentTapAction {
-        if self.interactiveImageNode.ignoreTapActionAtPoint(point) {
+        if self.interactiveImageNode.ignoreTapActionAtPoint(self.view.convert(point, to: self.interactiveImageNode.view)) { // MARK: NAGRAM
             return ChatMessageBubbleContentTapAction(content: .ignore)
         }
         return ChatMessageBubbleContentTapAction(content: .none)

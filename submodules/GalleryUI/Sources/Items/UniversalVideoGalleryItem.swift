@@ -35,6 +35,7 @@ import ComponentFlow
 import ComponentDisplayAdapters
 // MARK: NAGRAM
 import NagramMediaMetadata
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
 import NagramSettings
 import ToastComponent
@@ -50,6 +51,12 @@ public enum UniversalVideoGalleryItemContentInfo {
 }
 
 public class UniversalVideoGalleryItem: GalleryItem {
+    // MARK: NAGRAM
+    fileprivate var openedMedia: EngineMedia? {
+        let file = (self.content as? NativeVideoContent)?.fileReference.media ?? (self.content as? HLSVideoContent)?.fileReference.media
+        return file.map(EngineMedia.file)
+    }
+
     public var id: AnyHashable {
         return self.content.id
     }
@@ -133,7 +140,7 @@ public class UniversalVideoGalleryItem: GalleryItem {
                     mediaReference = .message(message: MessageReference(message), media: m)
                 }
                 if let mediaReference = mediaReference {
-                    if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) {
+                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
                         return (0, item)
                     }
                 }
@@ -143,7 +150,7 @@ public class UniversalVideoGalleryItem: GalleryItem {
                     mediaReference = .message(message: MessageReference(message), media: optionMedia)
                 }
                 if let mediaReference {
-                    if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) {
+                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
                         return (0, item)
                     }
                 }
@@ -157,13 +164,13 @@ public class UniversalVideoGalleryItem: GalleryItem {
                     }
                 }
                 if let mediaReference = mediaReference {
-                    if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) {
+                    if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .peer(message.id.peerId), mediaReference: mediaReference) { // MARK: NAGRAM
                         return (Int64(id), item)
                     }
                 }
             }
         } else if case let .webPage(webPage, media, _) = contentInfo, let file = media as? TelegramMediaFile  {
-            if let item = ChatMediaGalleryThumbnailItem(account: self.context.account, userLocation: .other, mediaReference: .webPage(webPage: WebpageReference(webPage), media: file)) {
+            if let item = ChatMediaGalleryThumbnailItem(context: self.context, userLocation: .other, mediaReference: .webPage(webPage: WebpageReference(webPage), media: file)) { // MARK: NAGRAM
                 return (0, item)
             }
         }
@@ -2095,6 +2102,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
         
         self.item = item
+        // MARK: NAGRAM — The gallery plays the video the user opened; only previews request analysis.
+        self.setOpenedVideo(context: item.context, media: item.openedMedia)
 
         if let _ = item.content as? NativeVideoContent {
             self.playbackRate = item.playbackRate()
@@ -3086,10 +3095,12 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             let context = self.context
             let baseNavigationController = self.baseNavigationController()
             let mediaManager = self.context.sharedContext.mediaManager
+            let openedVideo = NagramOpenedVideo() // MARK: NAGRAM — The overlay outlives the gallery.
             var expandImpl: (() -> Void)?
             let overlayNode = OverlayUniversalVideoNode(context: self.context, audioSession: context.sharedContext.mediaManager.audioSession, manager: context.sharedContext.mediaManager.universalVideoManager, content: item.content, expand: {
                 expandImpl?()
             }, close: { [weak mediaManager] in
+                openedVideo.update(context: context, media: nil) // MARK: NAGRAM
                 mediaManager?.setOverlayVideoNode(nil)
             })
 
@@ -3155,6 +3166,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 }
             }
             if customUnembedWhenPortrait(overlayNode) {
+                openedVideo.update(context: context, media: item.openedMedia) // MARK: NAGRAM
                 self.beginCustomDismiss(.default)
                 self.statusNode.isHidden = true
                 self.animateOut(toOverlay: overlayNode, completion: { [weak self] in

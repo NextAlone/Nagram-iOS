@@ -1,0 +1,222 @@
+import InvisibleInkDustNode
+import NagramStrings
+import SensitiveContentAnalysis
+import UIKit
+
+public final class NagramSensitiveMediaCoverLayer: CALayer {
+    private var dustLayer: MediaDustLayer?
+    public var spoilerImage: UIImage? {
+        didSet {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.dustLayer?.contents = self.spoilerImage?.cgImage
+            CATransaction.commit()
+        }
+    }
+    fileprivate var usesHostSpoiler = false {
+        didSet {
+            if self.usesHostSpoiler != oldValue {
+                self.updateSpoiler()
+            }
+        }
+    }
+    private let badge = CALayer()
+    public var badgeInsets: UIEdgeInsets = .zero {
+        didSet { if self.badgeInsets != oldValue { self.setNeedsLayout() } }
+    }
+
+    public override init() {
+        super.init()
+        self.masksToBounds = true
+        self.isHidden = true
+        self.badge.contents = NagramSensitiveMediaBadge.image
+        self.addSublayer(self.badge)
+    }
+
+    public override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    public required init?(coder: NSCoder) {
+        return nil
+    }
+
+    public func update(state: NagramSensitiveMediaState) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.isHidden = state == .unmasked
+        self.updateSpoiler()
+        self.badge.isHidden = state != .sensitive
+        CATransaction.commit()
+    }
+
+    private func updateSpoiler() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        // Cover the full bounds even before the thumbnail arrives or the dust layer lays out.
+        self.backgroundColor = self.usesHostSpoiler ? nil : UIColor(white: 0.14, alpha: 1).cgColor
+        guard !self.isHidden, !self.usesHostSpoiler else {
+            self.dustLayer?.removeFromSuperlayer()
+            self.dustLayer = nil
+            return
+        }
+        guard self.dustLayer == nil else { return }
+        let dustLayer = MediaDustLayer()
+        dustLayer.masksToBounds = true
+        dustLayer.contents = self.spoilerImage?.cgImage
+        self.insertSublayer(dustLayer, at: 0)
+        self.dustLayer = dustLayer
+        self.setNeedsLayout()
+    }
+
+    public override func layoutSublayers() {
+        super.layoutSublayers()
+        guard !self.bounds.isEmpty else { return }
+        if let dustLayer = self.dustLayer, dustLayer.frame != self.bounds {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            dustLayer.frame = self.bounds
+            dustLayer.updateLayout(size: self.bounds.size)
+            CATransaction.commit()
+        }
+        let size = NagramSensitiveMediaBadge.size
+        let availableWidth = max(0, self.bounds.width - self.badgeInsets.left - self.badgeInsets.right - 4)
+        let scale = min(1, availableWidth / size.width, self.bounds.height / 28)
+        let width = ceil(size.width * scale)
+        let height = ceil(size.height * scale)
+        let margin = ceil(6 * scale)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.badge.frame = CGRect(x: max(0, self.bounds.width - self.badgeInsets.right - margin - width), y: self.badgeInsets.top + margin, width: width, height: height)
+        CATransaction.commit()
+    }
+}
+
+// Chat's tap/double-tap recognizer yields to buttons so their touch-up action can finish.
+public final class NagramSensitiveMediaCover: UIButton {
+    public var spoilerImage: UIImage? {
+        get { self.maskLayer.spoilerImage }
+        set { self.maskLayer.spoilerImage = newValue }
+    }
+    /// The chat bubble already supplies its own blurred image and interactive media dust.
+    public var usesHostSpoiler: Bool {
+        get { self.maskLayer.usesHostSpoiler }
+        set { self.maskLayer.usesHostSpoiler = newValue }
+    }
+    public var revealed: (() -> Void)?
+    public private(set) var revealPoint: CGPoint?
+    public var allowsPendingReveal = false {
+        didSet { if self.allowsPendingReveal != oldValue { self.applyState() } }
+    }
+    public var revealsPendingOnMediaTap = false {
+        didSet { if self.revealsPendingOnMediaTap != oldValue { self.applyState() } }
+    }
+    public var languageCode = "en" {
+        didSet { if self.languageCode != oldValue { self.applyState() } }
+    }
+    public var badgeInsets: UIEdgeInsets {
+        get { self.maskLayer.badgeInsets }
+        set { self.maskLayer.badgeInsets = newValue }
+    }
+    private let maskLayer = NagramSensitiveMediaCoverLayer()
+    private let uncheckedLabel = UILabel()
+    private var analysisState = NagramSensitiveMediaState.unmasked
+    private var revealedState: NagramSensitiveMediaState?
+
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.clipsToBounds = true
+        self.layer.addSublayer(self.maskLayer)
+        self.uncheckedLabel.font = .preferredFont(forTextStyle: .subheadline)
+        self.uncheckedLabel.textColor = .white
+        self.uncheckedLabel.backgroundColor = UIColor(white: 0.27, alpha: 1)
+        self.uncheckedLabel.textAlignment = .center
+        self.uncheckedLabel.adjustsFontSizeToFitWidth = true
+        self.uncheckedLabel.layer.cornerRadius = 8
+        self.uncheckedLabel.clipsToBounds = true
+        self.addSubview(self.uncheckedLabel)
+        self.accessibilityTraits = .button
+        self.addTarget(self, action: #selector(self.reveal(_:for:)), for: .touchUpInside)
+        self.applyState()
+    }
+
+    public required init?(coder: NSCoder) {
+        return nil
+    }
+
+    public func reset() {
+        self.revealedState = nil
+        self.revealPoint = nil
+        self.update(state: .unmasked)
+    }
+
+    public func update(state: NagramSensitiveMediaState) {
+        if state == .unmasked {
+            self.revealedState = nil
+        }
+        self.analysisState = state
+        self.applyState()
+    }
+
+    private func applyState() {
+        let revealed = self.revealedState == .sensitive || self.analysisState == self.revealedState
+        let visibleState: NagramSensitiveMediaState = revealed ? .unmasked : self.analysisState
+        self.maskLayer.update(state: visibleState)
+        self.isHidden = visibleState == .unmasked
+        let showUnchecked = (self.allowsPendingReveal || self.revealsPendingOnMediaTap) && visibleState == .pending
+        self.isUserInteractionEnabled = visibleState == .sensitive || showUnchecked
+        self.isAccessibilityElement = self.isUserInteractionEnabled
+        self.uncheckedLabel.isHidden = !showUnchecked
+        if showUnchecked {
+            self.uncheckedLabel.text = ngI18n("Nagram.MaskSensitiveMedia.ShowUnchecked", self.languageCode)
+        }
+        self.accessibilityLabel = showUnchecked ? self.uncheckedLabel.text : ngI18n("Nagram.MaskSensitiveMedia.Reveal", self.languageCode)
+        self.setNeedsLayout()
+    }
+
+    @objc private func reveal(_ sender: UIControl, for event: UIEvent?) {
+        guard !self.isHidden, self.isUserInteractionEnabled else { return }
+        let point = event?.touches(for: sender)?.first?.location(in: self)
+        if #available(iOS 17.0, *), SCSensitivityAnalyzer().analysisPolicy == .descriptiveInterventions {
+            guard var presenter = self.window?.rootViewController else { return }
+            while let presented = presenter.presentedViewController {
+                presenter = presented
+            }
+            guard !(presenter is UIAlertController) else { return }
+            let alert = UIAlertController(title: ngI18n("Nagram.MaskSensitiveMedia.BeforeViewing", self.languageCode), message: ngI18n("Nagram.MaskSensitiveMedia.Guidance", self.languageCode), preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.KeepCovered", self.languageCode), style: .cancel))
+            let state = self.analysisState
+            alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.View", self.languageCode), style: .default) { [weak self] _ in
+                guard let self, self.window != nil, !self.isHidden, self.analysisState == state else { return }
+                self.showMedia(at: point)
+            })
+            presenter.present(alert, animated: true)
+        } else {
+            self.showMedia(at: point)
+        }
+    }
+
+    private func showMedia(at point: CGPoint?) {
+        self.revealPoint = point
+        self.revealedState = self.analysisState
+        self.applyState()
+        self.revealed?()
+    }
+
+    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if self.analysisState == .pending && !self.revealsPendingOnMediaTap {
+            return !self.uncheckedLabel.isHidden && self.uncheckedLabel.frame.contains(point)
+        }
+        return super.point(inside: point, with: event)
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        self.maskLayer.frame = self.bounds
+        guard !self.uncheckedLabel.isHidden else { return }
+        let width = min(self.bounds.width, self.uncheckedLabel.intrinsicContentSize.width + 24)
+        let height = min(self.bounds.height, max(44, self.uncheckedLabel.intrinsicContentSize.height + 12))
+        self.uncheckedLabel.frame = CGRect(x: (self.bounds.width - width) * 0.5, y: min(self.bounds.height - height, self.bounds.midY + 36), width: width, height: height)
+    }
+}

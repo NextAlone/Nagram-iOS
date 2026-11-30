@@ -40,6 +40,7 @@ import CoreLocation
 import Geocoding
 import ItemListUI
 import MultilineTextComponent
+import NagramSensitiveMedia // MARK: NAGRAM
 import LocationUI
 import TabSelectorComponent
 import LanguageSelectionScreen
@@ -518,6 +519,10 @@ private final class DurationLayer: SimpleLayer {
 }
 
 private final class ItemLayer: CALayer, SparseItemGridLayer {
+    // MARK: NAGRAM
+    let sensitiveMedia = NagramSensitiveMediaLayerBinding()
+    weak var sensitiveMediaContext: AccountContext?
+
     struct Params: Equatable {
         let size: CGSize
         let viewCount: Int32?
@@ -594,8 +599,11 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
         return nullAction
     }
 
-    func bind(item: VisualMediaItem) {
+    // MARK: NAGRAM
+    func bind(item: VisualMediaItem, context: AccountContext) {
         self.item = item
+        self.sensitiveMediaContext = context
+        self.sensitiveMedia.update(context: context, media: item.story.media, host: self)
     }
 
     func updateDuration(size: CGSize, viewCount: Int32?, duration: Int32?, topRightIcon: ItemTopRightIcon?, author: EnginePeer?, isMin: Bool, minFactor: CGFloat, directMediaImageCache: DirectMediaImageCache, synchronous: SparseItemGrid.Synchronous) {
@@ -808,6 +816,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
     }
 
     func unbind() {
+        self.sensitiveMedia.reset() // MARK: NAGRAM
         self.item = nil
     }
 
@@ -816,6 +825,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
     }
 
     func update(size: CGSize, insets: UIEdgeInsets, displayItem: SparseItemGridDisplayItem, binding: SparseItemGridBinding, item: SparseItemGrid.Item?) {
+        self.sensitiveMedia.layout(in: CGRect(origin: .zero, size: size)) // MARK: NAGRAM
         if let viewCountLayer = self.viewCountLayer {
             viewCountLayer.frame = CGRect(origin: CGPoint(x: 7.0, y: size.height - 4.0), size: CGSize())
         }
@@ -853,6 +863,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
             if previousItem.story.media.id != item.story.media.id {
                 binding.bindLayers(items: [item], layers: [displayItem], size: size, insets: insets, synchronous: .none)
             } else {
+                self.bind(item: item, context: binding.context) // MARK: NAGRAM
                 if let layer = displayItem.layer as? ItemLayer {
                     var selectedMedia: EngineRawMedia?
                     if let image = item.story.media._asMedia() as? TelegramMediaImage {
@@ -871,6 +882,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
 }
 
 private final class ItemTransitionView: UIView {
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private weak var itemLayer: CALayer?
     private var copyDurationLayer: SimpleLayer?
     private var copyViewCountLayer: SimpleLayer?
@@ -905,6 +917,10 @@ private final class ItemTransitionView: UIView {
             var topRightShadowLayer: CALayer?
             var topLeftShadowLayer: CALayer?
             if let itemLayer = itemLayer as? ItemLayer {
+                // MARK: NAGRAM — Extracted menu previews and dismissal transitions copy raw grid contents.
+                if let context = itemLayer.sensitiveMediaContext, let item = itemLayer.item {
+                    self.sensitiveMedia.update(context: context, media: item.story.media, host: self.layer)
+                }
                 viewCountLayer = itemLayer.viewCountLayer
                 durationLayer = itemLayer.durationLayer
                 privacyTypeLayer = itemLayer.privacyTypeLayer
@@ -1020,6 +1036,7 @@ private final class ItemTransitionView: UIView {
     
     func update(state: StoryContainerScreen.TransitionState, transition: ComponentTransition) {
         let size = state.sourceSize.interpolate(to: state.destinationSize, amount: state.progress)
+        self.sensitiveMedia.layout(in: CGRect(origin: .zero, size: size)) // MARK: NAGRAM
         
         if let copyDurationLayer = self.copyDurationLayer, let durationLayerBottomLeftPosition = self.durationLayerBottomLeftPosition {
             transition.setFrame(layer: copyDurationLayer, frame: CGRect(origin: CGPoint(x: size.width - durationLayerBottomLeftPosition.x - copyDurationLayer.bounds.width, y: size.height - durationLayerBottomLeftPosition.y - copyDurationLayer.bounds.height), size: copyDurationLayer.bounds.size))
@@ -1207,6 +1224,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding {
             }
             
             let story = item.story
+            layer.bind(item: item, context: self.context) // MARK: NAGRAM
             let hasSpoiler = false
             layer.updateHasSpoiler(hasSpoiler: hasSpoiler)
             
@@ -1317,7 +1335,6 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding {
             }
             layer.updateSelection(theme: self.checkNodeTheme, isSelected: isSelected, animated: false)
             
-            layer.bind(item: item)
         }
     }
     
@@ -2641,10 +2658,13 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                                 }
                                 
                                 if let imageSignal {
+                                    // MARK: NAGRAM — The folder menu renders this thumbnail outside the story grid.
+                                    let protectedImage = combineLatest(imageSignal, nagramSensitiveMediaState(context: self.context, media: story.media, isThumbnail: true))
+                                    |> map { image, state in state == .unmasked ? image : nil }
                                     iconSource = ContextMenuActionItemIconSource(
                                         size: CGSize(width: 24.0, height: 24.0),
                                         cornerRadius: 5.0,
-                                        signal: imageSignal
+                                        signal: protectedImage
                                     )
                                 }
                             }

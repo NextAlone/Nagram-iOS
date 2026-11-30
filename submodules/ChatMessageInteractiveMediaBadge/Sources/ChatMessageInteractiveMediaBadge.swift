@@ -45,6 +45,8 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
     public var pressed: (() -> Void)?
     
     private var mediaDownloadState: ChatMessageInteractiveMediaDownloadState?
+    // MARK: NAGRAM — Only a badge with a visible transfer control takes taps over a pending cover.
+    public var hasDownloadControl: Bool { self.mediaDownloadState != nil }
     
     private var previousContentSize: CGSize?
     private var backgroundNodeColor: UIColor?

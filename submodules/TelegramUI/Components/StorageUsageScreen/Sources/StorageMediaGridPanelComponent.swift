@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -26,6 +27,8 @@ private final class MediaGridLayer: SimpleLayer {
         case editing(isSelected: Bool)
     }
     
+    // MARK: NAGRAM
+    let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
     private(set) var message: EngineMessage?
     private var disposable: Disposable?
     
@@ -68,6 +71,7 @@ private final class MediaGridLayer: SimpleLayer {
     }
     
     func prepareForReuse() {
+        self.sensitiveMediaBinding.reset() // MARK: NAGRAM
         self.message = nil
         
         if let disposable = self.disposable {
@@ -79,11 +83,13 @@ private final class MediaGridLayer: SimpleLayer {
     func setup(context: AccountContext, strings: PresentationStrings, message: EngineMessage, size: Int64) {
         self.message = message
         
+        var analysisMedia: EngineMedia? // MARK: NAGRAM
         var isVideo = false
         var dimensions: CGSize?
         var signal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
         for media in message.media {
             if let file = media as? TelegramMediaFile, let representation = file.previewRepresentations.last {
+                analysisMedia = .file(file) // MARK: NAGRAM
                 isVideo = file.isVideo
                 signal = chatWebpageSnippetFile(
                     account: context.account,
@@ -94,6 +100,7 @@ private final class MediaGridLayer: SimpleLayer {
                 )
                 dimensions = representation.dimensions.cgSize
             } else if let image = media as? TelegramMediaImage, let representation = image.representations.last {
+                analysisMedia = .image(image) // MARK: NAGRAM
                 signal = mediaGridMessagePhoto(
                     account: context.account,
                     userLocation: .peer(message.id.peerId),
@@ -104,6 +111,7 @@ private final class MediaGridLayer: SimpleLayer {
             }
         }
         
+        self.sensitiveMediaBinding.update(context: context, media: analysisMedia, host: self) // MARK: NAGRAM
         if let signal, let dimensions {
             self.disposable = (signal
             |> map { generator -> UIImage? in
@@ -501,7 +509,8 @@ final class StorageMediaGridPanelComponent: Component {
                     foundItemLayer = itemLayer
                 }
             }
-            guard let itemLayer = foundItemLayer else {
+            // MARK: NAGRAM — the transition copies raw contents without sublayers.
+            guard let itemLayer = foundItemLayer, !itemLayer.sensitiveMediaBinding.isCovered else {
                 return nil
             }
             
@@ -677,6 +686,7 @@ final class StorageMediaGridPanelComponent: Component {
                     
                     let itemFrame = itemLayout.frame(itemIndex: index)
                     itemLayer.frame = itemFrame
+                    itemLayer.sensitiveMediaBinding.layout(in: itemLayer.bounds) // MARK: NAGRAM
                     
                     if setupItemLayer {
                         itemLayer.setup(context: component.context, strings: environment.strings, message: item.message, size: item.size)

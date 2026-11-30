@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -21,6 +22,7 @@ import MediaResources
 /// continues to route taps to the URL handler.
 final class InstantPageV2InlineImageView: UIView {
     let fileId: Int64
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private let imageNode: TransformImageNode
     private let media: EngineMedia
     private let theme: InstantPageTheme
@@ -57,6 +59,7 @@ final class InstantPageV2InlineImageView: UIView {
         self.isUserInteractionEnabled = false
         self.addSubview(self.imageNode.view)
 
+        self.sensitiveMedia.update(context: context, media: media, host: self.imageNode.layer) // MARK: NAGRAM
         self.bindSignal(webpage: webpage, context: context, userLocation: userLocation)
         self.applyLayout(size: frame.size)
     }
@@ -117,6 +120,7 @@ final class InstantPageV2InlineImageView: UIView {
     private func applyLayout(size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         self.imageNode.frame = CGRect(origin: .zero, size: size)
+        self.sensitiveMedia.layout(in: self.imageNode.bounds) // MARK: NAGRAM
 
         let intrinsic: CGSize
         switch self.media {

@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -314,6 +315,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
     private var spoilerOverlay: MediaSpoilerDustOverlay?
     // Inline autoplay player, present only when `shouldAutoplayVideo` is true for the current file
     // and (if spoilered) the cover has been revealed. Layered ABOVE the poster `wrappedNode`.
+    private let sensitiveVideo = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private var videoNode: UniversalVideoNode?
     // The media id the current `videoNode` was built for; drives teardown/rebuild on positional reuse.
     private var videoNodeMediaId: EngineMedia.Id?
@@ -406,6 +408,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
         let videoFrame = self.inlineVideoFrame(in: self.bounds)
         self.videoNode?.frame = videoFrame
         self.videoNode?.updateLayout(size: videoFrame.size, transition: .immediate)
+        self.sensitiveVideo.layout(in: CGRect(origin: .zero, size: videoFrame.size)) // MARK: NAGRAM
         if let overlay = self.spoilerOverlay {
             overlay.updateLayout(size: self.bounds.size)
             if let blurNode = overlay.blurredImageNode {
@@ -532,6 +535,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
             // the wrapper's own `clipsToBounds` tied to `cornerRadius`, as the image view's is.
             videoNode.clipsToBounds = true
             videoNode.frame = self.inlineVideoFrame(in: self.bounds)
+            self.sensitiveVideo.update(context: renderContext.context, media: .file(file), host: videoNode.layer, isThumbnail: false) // MARK: NAGRAM
             self.addSubview(videoNode.view)
             self.videoNode = videoNode
             self.videoNodeMediaId = mediaId
@@ -544,6 +548,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
     }
 
     private func tearDownVideoNode() {
+        self.sensitiveVideo.reset() // MARK: NAGRAM
         if let videoNode = self.videoNode {
             videoNode.canAttachContent = false
             videoNode.view.removeFromSuperview()
@@ -554,6 +559,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
     }
 
     func instantPageTransitionNode(for media: InstantPageMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+        guard !self.sensitiveVideo.isCovered else { return nil } // MARK: NAGRAM
         return self.wrappedNode.transitionNode(media: media)
     }
 

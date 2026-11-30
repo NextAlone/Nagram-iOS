@@ -19,6 +19,7 @@ import MessageInlineBlockBackgroundView
 import CheckNode
 import EmojiTextAttachmentView
 import ShimmerEffect
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettings // MARK: NAGRAM
 
 public enum ChatMessageReplyInfoType {
@@ -151,6 +152,8 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
     private var titleNode: TextNode?
     private var textNode: TextNodeWithEntities?
     private var dustNode: InvisibleInkDustNode?
+    // MARK: NAGRAM
+    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
     private var imageNode: TransformImageNode?
     private var previousMediaReference: AnyMediaReference?
     private var previousMediaSpoiler = false // MARK: NAGRAM
@@ -849,10 +852,16 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     }
                     imageNode.frame = CGRect(origin: CGPoint(x: 9.0, y: 4.0), size: CGSize(width: imageSide, height: imageSide))
                     
+                    // MARK: NAGRAM
+                    imageNode.cornerRadius = hasRoundImage ? imageSide * 0.5 : 4.0
+                    imageNode.clipsToBounds = true
+                    node.sensitiveMediaBinding.update(context: arguments.context, media: updatedMediaReference.map { EngineMedia($0.media) }, host: imageNode.layer)
+                    node.sensitiveMediaBinding.layout(in: imageNode.bounds)
                     if let updateImageSignal = updateImageSignal {
                         imageNode.setSignal(updateImageSignal)
                     }
                 } else if let imageNode = node.imageNode {
+                    node.sensitiveMediaBinding.reset() // MARK: NAGRAM
                     imageNode.removeFromSupernode()
                     node.imageNode = nil
                 }

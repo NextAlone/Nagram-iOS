@@ -44,6 +44,10 @@ public func nagramAutoShowMaskedContentSignal() -> Signal<Bool, NoError> {
     return nagramBoolSignal(NagramSettings.autoShowMaskedContentKey, defaultValue: false)
 }
 
+public func nagramMaskSensitiveMediaSignal() -> Signal<Bool, NoError> {
+    return nagramBoolSignal(NagramSettings.maskSensitiveMediaKey, defaultValue: false)
+}
+
 public func nagramChineseScriptModeSignal() -> Signal<NagramChineseScriptMode, NoError> {
     return nagramStringSignal(NagramSettings.chineseScriptModeKey, defaultValue: NagramChineseScriptMode.off.rawValue)
     |> map { NagramChineseScriptMode(rawValue: $0) ?? .off }
