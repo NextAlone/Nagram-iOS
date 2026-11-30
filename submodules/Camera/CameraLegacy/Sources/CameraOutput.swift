@@ -147,52 +147,46 @@ final class CameraOutput: NSObject {
                 Logger.shared.log("Camera", "Can't get video port")
             }
         }
-        
-        if photo, case .photo = captureMode {
-            self.configureHighResolutionPhoto(session: session, device: device)
-        } else if self.hasHighResolutionPhoto {
-            self.resetHighResolutionPhoto(device: device)
-        }
     }
     
-    private func resetHighResolutionPhoto(device: CameraDevice) {
+    // MARK: NAGRAM — photo dimensions belong to the video source connected to this output.
+    func updatePhotoDimensions(device: CameraDevice) {
+        let highResolution = self.captureMode == .photo
+        guard highResolution || self.hasHighResolutionPhoto else {
+            return
+        }
         self.hasHighResolutionPhoto = false
-        if #available(iOS 16.0, *) {
-            guard let format = device.videoDevice?.activeFormat else {
-                return
-            }
-            let videoDimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            let supported = format.supportedMaxPhotoDimensions
-            if let matching = supported.first(where: { $0.width == videoDimensions.width && $0.height == videoDimensions.height }) {
-                self.photoOutput.maxPhotoDimensions = matching
-            } else if let smallest = supported.min(by: { Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height) }) {
-                self.photoOutput.maxPhotoDimensions = smallest
-            }
-        } else {
-            if self.photoOutput.isHighResolutionCaptureEnabled {
-                self.photoOutput.isHighResolutionCaptureEnabled = false
-            }
-        }
-    }
-    
-    private func configureHighResolutionPhoto(session: CameraSession, device: CameraDevice) {
-        guard session.session.outputs.contains(where: { $0 === self.photoOutput }) else {
+        guard let connection = self.photoOutput.connection(with: .video),
+              let port = connection.inputPorts.first(where: { $0.mediaType == .video }),
+              let input = port.input as? AVCaptureDeviceInput,
+              input.device === device.videoDevice else {
             return
         }
         if #available(iOS 16.0, *) {
-            guard let photoDimensions = device.photoDimensions, let format = device.videoDevice?.activeFormat else {
+            let format = input.device.activeFormat
+            let supported = format.supportedMaxPhotoDimensions
+            let dimensions: CMVideoDimensions?
+            if highResolution {
+                guard let preferred = device.photoDimensions else {
+                    return
+                }
+                dimensions = supported.first(where: { $0.width == preferred.width && $0.height == preferred.height })
+            } else {
+                let video = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                dimensions = supported.first(where: { $0.width == video.width && $0.height == video.height })
+                    ?? supported.min(by: { Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height) })
+            }
+            guard let dimensions else {
                 return
             }
-            if format.supportedMaxPhotoDimensions.contains(where: { $0.width == photoDimensions.width && $0.height == photoDimensions.height }) {
-                self.photoOutput.maxPhotoDimensions = photoDimensions
-                self.hasHighResolutionPhoto = true
+            let current = self.photoOutput.maxPhotoDimensions
+            if dimensions.width != current.width || dimensions.height != current.height {
+                self.photoOutput.maxPhotoDimensions = dimensions
             }
-        } else {
-            if self.photoOutput.isHighResolutionCaptureEnabled == false {
-                self.photoOutput.isHighResolutionCaptureEnabled = true
-            }
-            self.hasHighResolutionPhoto = true
+        } else if self.photoOutput.isHighResolutionCaptureEnabled != highResolution {
+            self.photoOutput.isHighResolutionCaptureEnabled = highResolution
         }
+        self.hasHighResolutionPhoto = highResolution
     }
         
     func invalidate(for session: CameraSession, switchAudio: Bool = true) {
@@ -255,8 +249,15 @@ final class CameraOutput: NSObject {
     }
     
     func takePhoto(orientation: AVCaptureVideoOrientation, flashMode: AVCaptureDevice.FlashMode) -> Signal<PhotoCaptureResult, NoError> {
+        // MARK: NAGRAM — a missing camera must not submit a capture request.
+        let connection = self.photoOutput.connection(with: .video)
+#if !targetEnvironment(simulator)
+        guard connection?.isActive == true, connection?.isEnabled == true else {
+            return .single(.failed)
+        }
+#endif
         var mirror = false
-        if let connection = self.photoOutput.connection(with: .video) {
+        if let connection {
             connection.videoOrientation = orientation
             
             if #available(iOS 13.0, *) {
@@ -270,7 +271,10 @@ final class CameraOutput: NSObject {
             let codecType: AVVideoCodecType = self.photoOutput.availablePhotoCodecTypes.contains(.hevc) ? .hevc : .jpeg
             settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: codecType])
             if #available(iOS 16.0, *) {
-                settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
+                // MARK: NAGRAM — otherwise keep the default for the connected input.
+                if self.hasHighResolutionPhoto {
+                    settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
+                }
             } else {
                 settings.isHighResolutionPhotoEnabled = self.photoOutput.isHighResolutionCaptureEnabled
             }
