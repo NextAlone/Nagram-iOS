@@ -215,7 +215,11 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
     // compares the revealed prefix's height at this cursor vs the new cursor to decide when
     // to request a full bubble re-layout (so the bubble grows with the reveal).
     private var lastAppliedRevealedCount: Int = 0
-    private var displayContentsUnderSpoilers: Bool = false
+    // MARK: NAGRAM — Turning automatic display off restores the manual reveal state.
+    private var manuallyRevealedSpoilers = false
+    private var displayContentsUnderSpoilers: Bool {
+        return self.manuallyRevealedSpoilers || NagramSettings.shared.autoShowMaskedContent
+    }
     private var relativeDateTimer: (timer: SwiftSignalKit.Timer, period: Int32)?
 
     // "Show more" affordance for partial rich messages (instantPage.isComplete == false).
@@ -1510,8 +1514,10 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                                 size: pageLayout.contentSize
                             )
                             self.updatePageViewVisibilityRect()
-                            if self.displayContentsUnderSpoilers {
-                                pageView.setDisplayContentsUnderSpoilers(true, atLocation: nil, animated: false)
+                            // MARK: NAGRAM
+                            let spoilersAreVisible = self.displayContentsUnderSpoilers
+                            if pageView.displayContentsUnderSpoilers != spoilersAreVisible {
+                                pageView.setDisplayContentsUnderSpoilers(spoilersAreVisible, atLocation: nil, animated: false)
                             }
                             let showTextAsPlaceholder = item.associatedData.showTextAsPlaceholder
                             var isTranslating = resolvedContent.isTranslating
@@ -2132,7 +2138,7 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
         guard !self.displayContentsUnderSpoilers, let pageView = self.pageView else {
             return
         }
-        self.displayContentsUnderSpoilers = true
+        self.manuallyRevealedSpoilers = true // MARK: NAGRAM
         let local = self.view.convert(point, to: pageView)
         pageView.setDisplayContentsUnderSpoilers(true, atLocation: local, animated: true)
     }

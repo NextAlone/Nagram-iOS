@@ -5644,7 +5644,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     reveal()
                 })
             } else {
-                if NagramSettings.shared.skipSensitiveContentWarning { // MARK: NAGRAM
+                if NagramSettings.shared.autoShowMaskedContent { // MARK: NAGRAM
                     reveal()
                     return
                 }

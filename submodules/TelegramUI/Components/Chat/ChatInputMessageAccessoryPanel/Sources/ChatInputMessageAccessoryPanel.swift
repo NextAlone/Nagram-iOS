@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import TelegramPresentationData
 import ChatInputAccessoryPanel
@@ -274,6 +275,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
         private let lineView: UIImageView
         private let imageNode: TransformImageNode
         private var previousMediaReference: AnyMediaReference?
+        private var previousMediaSpoiler = false // MARK: NAGRAM
         private let titleNode: CompositeTextNode
         private let text = ComponentView<Empty>()
         private let tintText = ComponentView<Empty>()
@@ -468,12 +470,13 @@ public final class ChatInputMessageAccessoryPanel: Component {
             if self.component == nil || self.component.flatMap(messageIdsFromComponent) != messageIds {
                 self.contentDisposable?.dispose()
                 if !messageIds.isEmpty {
-                    self.contentDisposable = (component.context.engine.data.subscribe(
+                    let messages = component.context.engine.data.subscribe(
                         EngineDataList(messageIds.map { id in
                             return TelegramEngine.EngineData.Item.Messages.Message(id: id)
                         })
                     )
-                    |> deliverOnMainQueue).startStrict(next: { [weak self] messages in
+                    self.contentDisposable = (combineLatest(messages, nagramAutoShowMaskedContentSignal()) // MARK: NAGRAM
+                    |> deliverOnMainQueue).startStrict(next: { [weak self] messages, _ in
                         guard let self else {
                             return
                         }
@@ -573,7 +576,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
                 if thumbnailDimensions == nil {
                     thumbnailMediaReference = nil
                 }
-                thumbnailHasSpoiler = message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+                thumbnailHasSpoiler = component.context.shouldConcealMediaSpoiler(message) // MARK: NAGRAM
                 thumbnailPeerId = message.id.peerId
                 if thumbnailMediaReference?.concrete(TelegramMediaImage.self) != nil {
                     isPhoto = true
@@ -975,6 +978,8 @@ public final class ChatInputMessageAccessoryPanel: Component {
             } else if (thumbnailMediaReference != nil) != (self.previousMediaReference != nil) {
                 mediaUpdated = true
             }
+            mediaUpdated = mediaUpdated || thumbnailHasSpoiler != self.previousMediaSpoiler // MARK: NAGRAM
+            self.previousMediaSpoiler = thumbnailHasSpoiler
             self.previousMediaReference = thumbnailMediaReference
             
             let imageSize = CGSize(width: 35.0, height: 35.0)
@@ -1022,6 +1027,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
             
             let textRenderInsets = UIEdgeInsets(top: 2.0, left: 2.0, bottom: 2.0, right: 2.0)
             let textContainerWidth = availableSize.width - lineFrame.maxX - textInsets.left - textInsets.right
+            textString = nagramRevealingSpoilers(textString) // MARK: NAGRAM
             let textSize = self.text.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextWithEntitiesComponent(

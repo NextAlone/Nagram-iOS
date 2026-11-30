@@ -16,6 +16,7 @@ import TelegramNotices
 import TelegramStringFormatting
 import PeerInfoPaneNode
 import MediaGrid
+import NagramSettingsSignal // MARK: NAGRAM
 
 private final class MediaGridPaneHostNode: ASDisplayNode {
     let gridView: MediaGridView
@@ -173,6 +174,10 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
             for id in ids {
                 if case let .chat(accountId, messageId, media) = id, accountId == self.context.account.id {
                     hiddenMedia[messageId] = [EngineMedia(media)]
+                    // MARK: NAGRAM — Only remember a spoiler that was concealed when the gallery opened it.
+                    if self.hiddenMedia[messageId] == nil, let index = self.dataSource.index(of: messageId), let message = self.dataSource.message(at: index), self.context.mediaConcealment(for: message).spoiler {
+                        self.revealedSpoilerMessageIds.insert(messageId)
+                    }
                 }
             }
             self.hiddenMedia = hiddenMedia
@@ -185,8 +190,9 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
             self.updateHiddenMedia()
         })
 
-        self.presentationDataDisposable = (context.sharedContext.presentationData
-        |> deliverOnMainQueue).start(next: { [weak self] presentationData in
+        // MARK: NAGRAM — Refresh already-visible cells when spoiler presentation changes.
+        self.presentationDataDisposable = (combineLatest(context.sharedContext.presentationData, nagramAutoShowMaskedContentSignal())
+        |> deliverOnMainQueue).start(next: { [weak self] presentationData, _ in
             guard let self else {
                 return
             }
@@ -229,11 +235,9 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
         guard let message = self.dataSource.message(at: index) else {
             return nil
         }
-        let rawMessage = message._asMessage()
-        var hasSpoiler = rawMessage.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) && !self.revealedSpoilerMessageIds.contains(message.id)
-        if rawMessage.isSensitiveContent(platform: "ios", contentSettings: self.context.currentContentSettings.with { $0 }) {
-            hasSpoiler = true
-        }
+        // MARK: NAGRAM
+        let concealment = self.context.mediaConcealment(for: message)
+        var hasSpoiler = concealment.sensitive || (concealment.spoiler && !self.revealedSpoilerMessageIds.contains(message.id))
         let isHidden = self.hiddenMedia[message.id] != nil
         if isHidden {
             hasSpoiler = false
@@ -578,7 +582,7 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
         }
         if let selectionState = self.chatControllerInteraction.selectionState {
             self.chatControllerInteraction.toggleMessagesSelection([message.id], !selectionState.selectedIds.contains(message.id))
-        } else if !message._asMessage().isSensitiveContent(platform: "ios", contentSettings: self.context.currentContentSettings.with { $0 }) {
+        } else if !self.context.mediaConcealment(for: message).sensitive { // MARK: NAGRAM
             let _ = self.chatControllerInteraction.openMessage(message._asMessage(), OpenMessageParams(mode: .default))
         }
     }
@@ -842,9 +846,7 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
     }
 
     public func updateHiddenMedia() {
-        for id in self.hiddenMedia.keys {
-            self.revealedSpoilerMessageIds.insert(id)
-        }
+        // MARK: NAGRAM
         self.refreshVisibleCells(animated: false)
     }
 

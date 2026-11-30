@@ -1034,7 +1034,8 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                 
                 let attributedText: NSAttributedString
                 if !entities.isEmpty {
-                    attributedText = stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: nil)
+                    let formattedText = stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: nil)
+                    attributedText = isGiftMessageComposerPreview ? formattedText : nagramRevealingSpoilers(formattedText) // MARK: NAGRAM
                 } else {
                     attributedText = parseMarkdownIntoAttributedString(text, attributes: MarkdownAttributes(
                         body: MarkdownAttributeSet(font: Font.regular(13.0), textColor: subtitleColor),
@@ -1056,7 +1057,8 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                 let attributedGiftMessageText: NSAttributedString
                 if let giftMessageText {
                     if let giftMessageEntities, !giftMessageEntities.isEmpty {
-                        attributedGiftMessageText = stringWithAppliedEntities(giftMessageText, entities: giftMessageEntities, baseColor: giftMessageTextColor, linkColor: giftMessageTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: item.message, paragraphAlignment: .left)
+                        let formattedText = stringWithAppliedEntities(giftMessageText, entities: giftMessageEntities, baseColor: giftMessageTextColor, linkColor: giftMessageTextColor, baseFont: Font.regular(13.0), linkFont: Font.regular(13.0), boldFont: Font.semibold(13.0), italicFont: Font.italic(13.0), boldItalicFont: Font.semiboldItalic(13.0), fixedFont: Font.monospace(13.0), blockQuoteFont: Font.regular(13.0), message: item.message, paragraphAlignment: .left)
+                        attributedGiftMessageText = isGiftMessageComposerPreview ? formattedText : nagramRevealingSpoilers(formattedText) // MARK: NAGRAM
                     } else {
                         attributedGiftMessageText = NSAttributedString(string: giftMessageText, font: Font.regular(13.0), textColor: giftMessageTextColor, paragraphAlignment: .left)
                     }
@@ -1501,6 +1503,9 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                     giftMessageDustNode.frame = giftMessageTextFrame.insetBy(dx: -3.0, dy: -3.0).offsetBy(dx: 0.0, dy: 1.0)
                                     giftMessageDustNode.update(size: giftMessageDustNode.frame.size, color: primaryTextColor, textColor: primaryTextColor, rects: giftMessageTextLayout.spoilers.map { $0.1.offsetBy(dx: 3.0, dy: 3.0).insetBy(dx: 1.0, dy: 1.0) }, wordRects: giftMessageTextLayout.spoilerWords.map { $0.1.offsetBy(dx: 3.0, dy: 3.0).insetBy(dx: 1.0, dy: 1.0) })
                                 } else if let giftMessageDustNode = strongSelf.giftMessageDustNode {
+                                    // MARK: NAGRAM — Discard the old revealed text along with its mask.
+                                    strongSelf.giftMessageSpoilerTextNode?.textNode.removeFromSupernode()
+                                    strongSelf.giftMessageSpoilerTextNode = nil
                                     giftMessageDustNode.removeFromSupernode()
                                     strongSelf.giftMessageDustNode = nil
                                 }
@@ -1545,6 +1550,9 @@ public class ChatMessageGiftBubbleContentNode: ChatMessageBubbleContentNode {
                                 dustNode.frame = subtitleFrame.insetBy(dx: -3.0, dy: -3.0).offsetBy(dx: 0.0, dy: 1.0)
                                 dustNode.update(size: dustNode.frame.size, color: dustColor, textColor: dustColor, rects: subtitleLayout.spoilers.map { $0.1.offsetBy(dx: 3.0, dy: 3.0).insetBy(dx: 1.0, dy: 1.0) }, wordRects: subtitleLayout.spoilerWords.map { $0.1.offsetBy(dx: 3.0, dy: 3.0).insetBy(dx: 1.0, dy: 1.0) })
                             } else if let dustNode = strongSelf.dustNode {
+                                // MARK: NAGRAM — Discard the old revealed text along with its mask.
+                                strongSelf.spoilerSubtitleNode?.textNode.removeFromSupernode()
+                                strongSelf.spoilerSubtitleNode = nil
                                 dustNode.removeFromSupernode()
                                 strongSelf.dustNode = nil
                             }

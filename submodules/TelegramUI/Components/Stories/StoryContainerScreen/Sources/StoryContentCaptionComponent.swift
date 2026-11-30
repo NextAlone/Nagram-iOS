@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import Display
 import ComponentFlow
@@ -207,6 +208,12 @@ final class StoryContentCaptionComponent: Component {
         private var ignoreExternalState: Bool = false
         
         private var displayContentsUnderSpoilers: (value: Bool, location: CGPoint?) = (false, nil)
+        // MARK: NAGRAM — Keep the manual reveal state when automatic display changes.
+        private var autoShowMaskedContent = false
+        private var spoilerSettingsDisposable: Disposable?
+        private var spoilersAreVisible: Bool {
+            return self.autoShowMaskedContent || self.displayContentsUnderSpoilers.value
+        }
         private var expandedContentsBlocks: Set<Int> = Set()
         private var isExpanded: Bool = false
         
@@ -302,6 +309,13 @@ final class StoryContentCaptionComponent: Component {
             self.scrollViewContainer.mask = self.scrollMaskContainer
             
             self.addSubview(self.textSelectionKnobContainer)
+
+            // MARK: NAGRAM
+            self.spoilerSettingsDisposable = (nagramAutoShowMaskedContentSignal()
+            |> deliverOnMainQueue).start(next: { [weak self] enabled in
+                self?.autoShowMaskedContent = enabled
+                self?.state?.updated(transition: .immediate)
+            })
         }
         
         required init?(coder: NSCoder) {
@@ -311,6 +325,7 @@ final class StoryContentCaptionComponent: Component {
         deinit {
             self.codeHighlightState?.disposable.dispose()
             self.forwardInfoDisposable?.dispose()
+            self.spoilerSettingsDisposable?.dispose() // MARK: NAGRAM
         }
         
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -475,7 +490,7 @@ final class StoryContentCaptionComponent: Component {
                         let textLocalPoint = CGPoint(x: location.x - titleFrame.minX, y: location.y - titleFrame.minY)
                         if let (index, attributes) = textNode.textNode.attributesAtPoint(textLocalPoint) {
                             let action: Action?
-                            if case .tap = gesture, let _ = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)], !self.displayContentsUnderSpoilers.value {
+                            if case .tap = gesture, let _ = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)], !self.spoilersAreVisible { // MARK: NAGRAM
                                 self.updateDisplayContentsUnderSpoilers(value: true, at: recognizer.view?.convert(location, to: textNode.textNode.view) ?? location)
                                 return
                             } else if let url = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.URL)] as? String {
@@ -596,7 +611,7 @@ final class StoryContentCaptionComponent: Component {
                 }
             }
             
-            if let spoilerRects = spoilerRects, !spoilerRects.isEmpty, !self.displayContentsUnderSpoilers.value {
+            if let spoilerRects = spoilerRects, !spoilerRects.isEmpty, !self.spoilersAreVisible { // MARK: NAGRAM
             } else if let rects = rects {
                 let linkHighlightingNode: LinkHighlightingNode
                 if let current = contentItem.linkHighlightingNode {
@@ -709,7 +724,7 @@ final class StoryContentCaptionComponent: Component {
                 insets: textInsets,
                 textShadowColor: UIColor(white: 0.0, alpha: 0.25),
                 textShadowBlur: 4.0,
-                displayContentsUnderSpoilers: self.displayContentsUnderSpoilers.value,
+                displayContentsUnderSpoilers: self.spoilersAreVisible, // MARK: NAGRAM
                 customTruncationToken: customTruncationToken,
                 expandedBlocks: self.expandedContentsBlocks
             ))
@@ -721,7 +736,7 @@ final class StoryContentCaptionComponent: Component {
                 insets: textInsets,
                 textShadowColor: UIColor(white: 0.0, alpha: 0.25),
                 textShadowBlur: 4.0,
-                displayContentsUnderSpoilers: self.displayContentsUnderSpoilers.value,
+                displayContentsUnderSpoilers: self.spoilersAreVisible, // MARK: NAGRAM
                 expandedBlocks: self.expandedContentsBlocks
             ))
             
@@ -1007,7 +1022,7 @@ final class StoryContentCaptionComponent: Component {
                     
                     if let (index, attributes) = textNode.textNode.attributesAtPoint(CGPoint(x: location.x - titleFrame.minX, y: location.y - titleFrame.minY)) {
                         let action: Action?
-                        if let _ = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)], !self.displayContentsUnderSpoilers.value {
+                        if let _ = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)], !self.spoilersAreVisible { // MARK: NAGRAM
                             return false
                         } else if let url = attributes[NSAttributedString.Key(rawValue: TelegramTextAttributes.URL)] as? String {
                             var concealed = true

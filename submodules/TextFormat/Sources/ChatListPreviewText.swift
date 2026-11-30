@@ -1,7 +1,24 @@
 import Foundation
+import NagramSettings // MARK: NAGRAM
 import UIKit
 import TelegramCore
 import TelegramPresentationData
+
+// MARK: NAGRAM — Only strip the display attribute from the preview, preserving the message's entities.
+public func nagramRevealingSpoilers(_ text: NSAttributedString) -> NSAttributedString {
+    guard text.length > 0, NagramSettings.shared.autoShowMaskedContent else {
+        return text
+    }
+    let key = NSAttributedString.Key(rawValue: TelegramTextAttributes.Spoiler)
+    let range = NSRange(location: 0, length: text.length)
+    var firstRun = NSRange()
+    if text.attribute(key, at: 0, longestEffectiveRange: &firstRun, in: range) == nil && firstRun == range {
+        return text
+    }
+    let result = NSMutableAttributedString(attributedString: text)
+    result.removeAttribute(key, range: range)
+    return result
+}
 
 /// The entities a chat list preview keeps: spoilers, custom emoji, formatted dates and the inline styles.
 /// Links, mentions, hashtags, code, quotes and the rest are dropped. The News feed's rows use it too.

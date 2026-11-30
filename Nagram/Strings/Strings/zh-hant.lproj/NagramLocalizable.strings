@@ -216,8 +216,8 @@
 "Nagram.DisableGalleryCamera" = "停用圖庫內相機";
 "Nagram.DisableGalleryCameraPreview" = "停用圖庫相機預覽";
 "Nagram.DisableFiltering" = "關閉敏感內容過濾";
-"Nagram.DisableFiltering.Footer" = "「關閉敏感內容過濾」會修改 Telegram 同步的帳號設定；「自動顯示受限媒體」只會略過檢視前的確認提示，不會修改 Telegram 設定，也不會繞過年齡驗證。";
-"Nagram.SkipSensitiveContentWarning" = "自動顯示受限媒體";
+"Nagram.DisableFiltering.Footer" = "「關閉敏感內容過濾」會變更 Telegram 帳號設定。「自動顯示遮罩內容」會直接顯示帶有劇透遮罩的文字、圖片和影片，以及 Telegram 允許查看的敏感媒體。需要年齡驗證時仍須完成驗證。";
+"Nagram.SkipSensitiveContentWarning" = "自動顯示遮罩內容";
 "Nagram.ICloudSync" = "iCloud 同步";
 "Nagram.ICloudSync.Footer" = "開啟後，Nagram 設定和部分 Telegram 原生本機設定會透過 iCloud 在同一 Apple ID 的裝置間同步。關閉不會刪除雲端既有設定。";
 "Nagram.ForceCopy" = "解除內容保護";

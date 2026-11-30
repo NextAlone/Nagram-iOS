@@ -113,4 +113,24 @@ final class InteractiveTextTruncationEmbeddedItemTests: XCTestCase {
         XCTAssertEqual(items.map(\.value), (0 ..< wordCount).map { AnyHashable($0) })
         self.assertItemsTakeTheirOwnPlace(items)
     }
+
+    // MARK: NAGRAM — Reusing a text node must reveal and re-hide the emoji inside the spoiler.
+    func testCachedEmbeddedItemsFollowSpoilerVisibility() {
+        let string = NSMutableAttributedString(attributedString: self.makeString(wordCount: 2))
+        string.addAttribute(NSAttributedString.Key("TelegramSpoiler"), value: true, range: NSRange(location: 1, length: 1))
+        let node = InteractiveTextNode()
+        let applyArguments = InteractiveTextNode.ApplyArguments(animation: .None, spoilerTextColor: .black, spoilerEffectColor: .gray, areContentAnimationsEnabled: false, spoilerExpandRect: nil)
+
+        for revealed in [false, true, false] {
+            let (layout, apply) = InteractiveTextNode.asyncLayout(node)(InteractiveTextNodeLayoutArguments(
+                attributedString: string,
+                maximumNumberOfLines: 0,
+                truncationType: .end,
+                constrainedSize: CGSize(width: 240.0, height: 100.0),
+                displayContentsUnderSpoilers: revealed
+            ))
+            XCTAssertEqual(layout.segments.flatMap(\.embeddedItems).map(\.isHiddenBySpoiler), [!revealed, false])
+            _ = apply(applyArguments)
+        }
+    }
 }

@@ -84,6 +84,7 @@ swift_library(
         "//submodules/UIKitRuntimeUtils",
         # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings",
+        "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
     ],
     visibility = [
         "//visibility:public",

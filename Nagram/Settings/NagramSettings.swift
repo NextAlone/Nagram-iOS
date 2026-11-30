@@ -243,9 +243,10 @@ public final class NagramSettings {
     public var forceCopyEnabled: Bool
 
     // MARK: 敏感内容
-    /// 自动显示受限媒体；仅跳过确认弹窗，不绕过年龄验证
-    @NagramDefault("nagram.skipSensitiveContentWarning", false)
-    public var skipSensitiveContentWarning: Bool
+    /// 沿用旧键，保留用户已有的本地和 iCloud 设置。
+    public static let autoShowMaskedContentKey = "nagram.skipSensitiveContentWarning"
+    @NagramDefault(NagramSettings.autoShowMaskedContentKey, false)
+    public var autoShowMaskedContent: Bool
 
     // MARK: 波次 3 批 A — 纯 UI 单点开关
     /// 隐藏消息反应

@@ -21,10 +21,7 @@ import UndoUI
 import DeviceAccess
 
 public func requireAgeVerification(context: AccountContext) -> Bool {
-    if let value = context.currentAppConfiguration.with({ $0 }).data?["need_age_video_verification"] as? Bool, value {
-        return true
-    }
-    return false
+    return context.requiresAgeVerification // MARK: NAGRAM
 }
 
 public func requireAgeVerification(context: AccountContext, peer: EnginePeer) -> Signal<Bool, NoError> {

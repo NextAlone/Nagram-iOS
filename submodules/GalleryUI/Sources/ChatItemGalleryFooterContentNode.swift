@@ -39,6 +39,7 @@ import RasterizedCompositionComponent
 import BadgeComponent
 import UIKitRuntimeUtils
 import NagramSettings // MARK: NAGRAM
+import NagramSettingsSignal // MARK: NAGRAM
 
 private let deleteImage = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionTrash"), color: .white)
 private let actionImage = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionForward"), color: .white)
@@ -170,6 +171,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
     private let statusNode: RadialStatusNode
     
     private var currentMessageText: NSAttributedString?
+    private let maskedContentDisposable = MetaDisposable() // MARK: NAGRAM
     
     private var currentMessage: EngineRawMessage?
     private var currentWebPageAndMedia: (TelegramMediaWebpage, EngineRawMedia)?
@@ -708,9 +710,16 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             }
         }
         self.statusButtonNode.addTarget(self, action: #selector(self.statusPressed), forControlEvents: .touchUpInside)
+        // MARK: NAGRAM — Also refresh a gallery that is already showing the caption.
+        self.maskedContentDisposable.set((nagramAutoShowMaskedContentSignal() |> deliverOnMainQueue).start(next: { [weak self] _ in
+            guard let self, let caption = self.currentMessageText else { return }
+            self.setCaptionText(caption)
+            self.requestLayout?(.immediate)
+        }))
     }
     
     deinit {
+        self.maskedContentDisposable.dispose() // MARK: NAGRAM
         self.messageContextDisposable.dispose()
         self.codeHighlightState?.disposable.dispose()
     }
@@ -850,6 +859,14 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         }
     }
     
+    // MARK: NAGRAM — Keep the full caption so disabling automatic display restores its spoiler ranges.
+    private func setCaptionText(_ text: NSAttributedString) {
+        self.currentMessageText = text
+        self.textNode.isHidden = text.length == 0
+        self.textNode.attributedText = text.length == 0 ? nil : nagramRevealingSpoilers(text)
+        self.textSelectionNode?.isHidden = self.textNode.isHidden
+    }
+
     func setup(origin: GalleryItemOriginData?, caption: NSAttributedString, isAd: Bool = false) {
         var titleText = origin?.title
         
@@ -875,16 +892,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         }
         
         if self.currentMessageText != caption {
-            self.currentMessageText = caption
-            
-            if caption.length == 0 {
-                self.textNode.isHidden = true
-                self.textNode.attributedText = nil
-            } else {
-                self.textNode.isHidden = false
-                self.textNode.attributedText = caption
-            }
-            self.textSelectionNode?.isHidden = self.textNode.isHidden
+            self.setCaptionText(caption) // MARK: NAGRAM
             
             self.requestLayout?(.immediate)
         }
@@ -1086,17 +1094,7 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         var displayEditButton = false
                         
         do {
-            self.currentMessageText = messageText
-            
-            if messageText.length == 0 {
-                self.textNode.isHidden = true
-                self.textNode.attributedText = nil
-            } else {
-                self.textNode.isHidden = false
-                self.textNode.attributedText = messageText
-            }
-            
-            self.textSelectionNode?.isHidden = self.textNode.isHidden
+            self.setCaptionText(messageText) // MARK: NAGRAM
             
             if canFullscreen {
                 displayFullscreenButton = true

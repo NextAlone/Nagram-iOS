@@ -12,6 +12,7 @@ import TemporaryCachedPeerDataManager
 import InAppPurchaseManager
 import AnimationCache
 import MultiAnimationRenderer
+import NagramSettings // MARK: NAGRAM
 import Photos
 import TextFormat
 import WalletContext
@@ -1959,6 +1960,34 @@ public protocol AccountContext: AnyObject {
     func requestCall(peerId: EnginePeer.Id, isVideo: Bool, completion: @escaping () -> Void)
     
     func getAppConfigValue(_ key: String) -> Any?
+}
+
+// MARK: NAGRAM — Use Telegram's age-verification requirement for local spoiler presentation.
+public extension AccountContext {
+    var requiresAgeVerification: Bool {
+        return self.getAppConfigValue("need_age_video_verification") as? Bool == true
+    }
+
+    func mediaConcealment(for message: EngineMessage) -> (spoiler: Bool, sensitive: Bool) {
+        return self.mediaConcealment(for: message, concealSensitiveByDefault: true)
+    }
+
+    func shouldConcealMediaSpoiler(_ message: EngineMessage) -> Bool {
+        let concealment = self.mediaConcealment(for: message, concealSensitiveByDefault: false)
+        return concealment.spoiler || concealment.sensitive
+    }
+
+    private func mediaConcealment(for message: EngineMessage, concealSensitiveByDefault: Bool) -> (spoiler: Bool, sensitive: Bool) {
+        let autoShow = NagramSettings.shared.autoShowMaskedContent
+        let hasSpoiler = message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+        let concealSpoiler = hasSpoiler && (!autoShow || message.containsSecretMedia)
+        guard autoShow ? self.requiresAgeVerification : concealSensitiveByDefault else {
+            return (concealSpoiler, false)
+        }
+        let settings = self.currentContentSettings.with { $0 }
+        let concealSensitive = (!autoShow || !settings.ignoreContentRestrictionReasons.contains("sensitive")) && message._asMessage().isSensitiveContent(platform: "ios", contentSettings: settings)
+        return (concealSpoiler, concealSensitive)
+    }
 }
 
 public struct AntiSpamBotConfiguration {

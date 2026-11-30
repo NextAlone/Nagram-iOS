@@ -2335,7 +2335,9 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                     stringMatch = false
                 }
                 
-                if stringMatch {
+                // MARK: NAGRAM — Embedded emoji visibility is stored in the measured segments.
+                let canReuseEmbeddedItems = existingLayout.displayContentsUnderSpoilers == arguments.displayContentsUnderSpoilers || existingLayout.segments.allSatisfy { $0.embeddedItems.isEmpty }
+                if stringMatch && canReuseEmbeddedItems {
                     layout = existingLayout
                     if layout.displayContentsUnderSpoilers != arguments.displayContentsUnderSpoilers {
                         layout = layout.withUpdatedDisplayContentsUnderSpoilers(arguments.displayContentsUnderSpoilers)

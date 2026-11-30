@@ -40,6 +40,10 @@ public func nagramStringSignal(_ key: String, defaultValue: String) -> Signal<St
     return (initial |> then(changes)) |> distinctUntilChanged
 }
 
+public func nagramAutoShowMaskedContentSignal() -> Signal<Bool, NoError> {
+    return nagramBoolSignal(NagramSettings.autoShowMaskedContentKey, defaultValue: false)
+}
+
 public func nagramChineseScriptModeSignal() -> Signal<NagramChineseScriptMode, NoError> {
     return nagramStringSignal(NagramSettings.chineseScriptModeKey, defaultValue: NagramChineseScriptMode.off.rawValue)
     |> map { NagramChineseScriptMode(rawValue: $0) ?? .off }

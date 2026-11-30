@@ -153,6 +153,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
     private var dustNode: InvisibleInkDustNode?
     private var imageNode: TransformImageNode?
     private var previousMediaReference: AnyMediaReference?
+    private var previousMediaSpoiler = false // MARK: NAGRAM
     private var expiredStoryIconView: UIImageView?
     private var checkLayer: CheckLayer?
     private var giftEmojiLayer: InlineStickerItemLayer?
@@ -199,6 +200,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
         let titleNodeLayout = TextNode.asyncLayout(maybeNode?.titleNode)
         let textNodeLayout = TextNodeWithEntities.asyncLayout(maybeNode?.textNode)
         let imageNodeLayout = TransformImageNode.asyncLayout(maybeNode?.imageNode)
+        let previousMediaSpoiler = maybeNode?.previousMediaSpoiler ?? false // MARK: NAGRAM
         let previousMediaReference = maybeNode?.previousMediaReference
         
         let isQuoteExpanded = maybeNode?.isQuoteExpanded ?? false
@@ -566,6 +568,8 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                 }
             }
             
+            messageText = nagramRevealingSpoilers(messageText) // MARK: NAGRAM
+
             var leftInset: CGFloat = 11.0
             let spacing: CGFloat = 2.0
             
@@ -756,12 +760,8 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                 mediaUpdated = true
             }
             
-            let hasSpoiler: Bool
-            if let message = arguments.message {
-                hasSpoiler = message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
-            } else {
-                hasSpoiler = false
-            }
+            let hasSpoiler = arguments.message.map { arguments.context.shouldConcealMediaSpoiler(EngineMessage($0)) } ?? false // MARK: NAGRAM
+            mediaUpdated = mediaUpdated || hasSpoiler != previousMediaSpoiler
             
             var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
             
@@ -806,6 +806,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     animation = .None
                 }
                 
+                node.previousMediaSpoiler = hasSpoiler // MARK: NAGRAM
                 node.previousMediaReference = updatedMediaReference
                 
                 //node.textNode?.textNode.displaysAsynchronously = !arguments.presentationData.isPreview

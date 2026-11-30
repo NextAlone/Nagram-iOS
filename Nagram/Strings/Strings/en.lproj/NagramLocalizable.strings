@@ -216,8 +216,8 @@
 "Nagram.DisableGalleryCamera" = "Disable In-Gallery Camera";
 "Nagram.DisableGalleryCameraPreview" = "Disable Camera Preview";
 "Nagram.DisableFiltering" = "Disable Filtering";
-"Nagram.DisableFiltering.Footer" = "Disable Filtering changes the Telegram account setting. Auto-Show Restricted Media only skips the confirmation prompt; it does not change Telegram settings or bypass age verification.";
-"Nagram.SkipSensitiveContentWarning" = "Auto-Show Restricted Media";
+"Nagram.DisableFiltering.Footer" = "Disable Filtering changes your Telegram account setting. Auto-Show Masked Content reveals spoilers in text, photos and videos, and shows sensitive media when Telegram allows it. Telegram may still require age verification.";
+"Nagram.SkipSensitiveContentWarning" = "Auto-Show Masked Content";
 "Nagram.ICloudSync" = "iCloud Sync";
 "Nagram.ICloudSync.Footer" = "When enabled, Nagram settings and selected native Telegram local settings sync through iCloud across devices using the same Apple ID. Turning this off does not delete existing cloud settings.";
 "Nagram.ForceCopy" = "Bypass Content Protection";

@@ -26,6 +26,7 @@ import LegacyChatHeaderPanelComponent
 import UIKitRuntimeUtils
 import ShimmerEffect
 import NagramSettings // MARK: NAGRAM
+import NagramSettingsSignal // MARK: NAGRAM
 
 private enum PinnedMessageAnimation {
     case slideToTop
@@ -77,6 +78,10 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
     private var currentLayout: (CGFloat, CGFloat, CGFloat)?
     private var currentMessage: ChatPinnedMessage?
     private var previousMediaReference: AnyMediaReference?
+    // MARK: NAGRAM
+    private var previousMediaSpoiler = false
+    private var spoilerSettingsDisposable: Disposable?
+    private var currentInterfaceState: ChatPresentationInterfaceState?
     private var currentTranslateToLanguage: (fromLang: String, toLang: String)?
     private let translationDisposable = MetaDisposable()
     
@@ -175,6 +180,16 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         self.skeletonNode.alpha = 0.0
         
         super.init()
+
+        // MARK: NAGRAM — The pinned panel is cached separately from the message history.
+        self.spoilerSettingsDisposable = (nagramAutoShowMaskedContentSignal()
+        |> deliverOnMainQueue).start(next: { [weak self] _ in
+            guard let self, let (width, leftInset, rightInset) = self.currentLayout, let state = self.currentInterfaceState else {
+                return
+            }
+            self.currentLayout = nil
+            let _ = self.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, transition: .immediate, interfaceState: state)
+        })
         
         self.tapButton.highligthedChanged = { [weak self] highlighted in
             if let strongSelf = self {
@@ -247,6 +262,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
     }
     
     deinit {
+        self.spoilerSettingsDisposable?.dispose() // MARK: NAGRAM
         self.fetchDisposable.dispose()
         self.statusDisposable?.dispose()
         self.translationDisposable.dispose()
@@ -256,6 +272,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
     private var theme: PresentationTheme?
     
     override func updateLayout(width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition, interfaceState: ChatPresentationInterfaceState) -> LayoutResult {
+        self.currentInterfaceState = interfaceState // MARK: NAGRAM
         let panelHeight: CGFloat = 50.0
         var themeUpdated = false
         
@@ -806,7 +823,8 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
             mediaUpdated = true
         }
         
-        let hasSpoiler = message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+        let hasSpoiler = context.shouldConcealMediaSpoiler(EngineMessage(message)) // MARK: NAGRAM
+        mediaUpdated = mediaUpdated || hasSpoiler != self.previousMediaSpoiler
         
         var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
         var updatedFetchMediaSignal: Signal<EngineFetchResourceSourceType, EngineFetchResourceError>?
@@ -887,11 +905,12 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         }
         
         let textConstrainedSize = CGSize(width: width - textLineInset - contentLeftInset - rightInset - textRightInset - 10.0, height: CGFloat.greatestFiniteMagnitude)
-        let (textLayout, textApply) = makeTextLayout(TextNodeLayoutArguments(attributedString: messageText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets(top: 2.0, left: 0.0, bottom: 2.0, right: 0.0)))
+        let previewText = nagramRevealingSpoilers(messageText) // MARK: NAGRAM
+        let (textLayout, textApply) = makeTextLayout(TextNodeLayoutArguments(attributedString: previewText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets(top: 2.0, left: 0.0, bottom: 2.0, right: 0.0)))
         
         let spoilerTextLayoutAndApply: (TextNodeLayout, (TextNodeWithEntities.Arguments?) -> TextNodeWithEntities)?
         if !textLayout.spoilers.isEmpty {
-            spoilerTextLayoutAndApply = makeSpoilerTextLayout(TextNodeLayoutArguments(attributedString: messageText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets(top: 2.0, left: 0.0, bottom: 2.0, right: 0.0), displaySpoilers: true, displayEmbeddedItemsUnderSpoilers: true))
+            spoilerTextLayoutAndApply = makeSpoilerTextLayout(TextNodeLayoutArguments(attributedString: previewText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets(top: 2.0, left: 0.0, bottom: 2.0, right: 0.0), displaySpoilers: true, displayEmbeddedItemsUnderSpoilers: true))
         } else {
             spoilerTextLayoutAndApply = nil
         }
@@ -911,6 +930,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         }
         let _ = textApply(textArguments)
         
+        strongSelf.previousMediaSpoiler = hasSpoiler // MARK: NAGRAM
         strongSelf.previousMediaReference = updatedMediaReference
         
         animationTransition.updateFrameAdditive(node: strongSelf.contentTextContainer, frame: CGRect(origin: CGPoint(x: contentLeftInset + textLineInset, y: 0.0), size: CGSize(width: width, height: panelHeight)))

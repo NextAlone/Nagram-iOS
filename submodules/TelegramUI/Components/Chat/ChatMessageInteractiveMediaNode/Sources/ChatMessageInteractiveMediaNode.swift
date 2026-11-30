@@ -479,7 +479,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var automaticDownload: InteractiveMediaNodeAutodownloadMode?
     public var automaticPlayback: Bool?
     private var preferredStoryHighQuality: Bool = false
-    private var showSensitiveContent: Bool = false
+    // MARK: NAGRAM
+    private var concealSensitiveMedia = false
+    private var concealMediaSpoiler = false
     
     private let statusDisposable = MetaDisposable()
     private let fetchControls = Atomic<FetchControls?>(value: nil)
@@ -959,7 +961,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 }
             }
             
-            let hasSpoiler = message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+            // MARK: NAGRAM
+            let concealment = context.mediaConcealment(for: engineMessage)
+            let hasSpoiler = concealment.spoiler
+            let concealSensitiveMedia = !associatedData.showSensitiveContent && concealment.sensitive
             var isExtendedMediaPreview = false
             var isInlinePlayableVideo = false
             var isSticker = false
@@ -1071,6 +1076,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         }
                         isExtendedMediaPreview = true
                     case let .full(media):
+                        isExtendedMediaPreview = presentationData.isPreview // MARK: NAGRAM — The paid preview also keeps its pinch guard.
                         if let image = media as? TelegramMediaImage, let dimensions = largestImageRepresentation(image.representations)?.dimensions {
                             unboundSize = CGSize(width: max(10.0, floor(dimensions.cgSize.width * 0.5)), height: max(10.0, floor(dimensions.cgSize.height * 0.5)))
                         } else if let file = media as? TelegramMediaFile, var dimensions = file.dimensions {
@@ -1901,6 +1907,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     return (boundingSize, { [context] transition, synchronousLoads in
                         if let strongSelf = self {
                             strongSelf.context = context
+                            // MARK: NAGRAM — A revealed overlay belongs to one message and concealment mode.
+                            if strongSelf.message?.id != engineMessage.id || strongSelf.concealMediaSpoiler != hasSpoiler || strongSelf.concealSensitiveMedia != concealSensitiveMedia {
+                                strongSelf.extendedMediaOverlayNode?.removeFromSupernode()
+                                strongSelf.extendedMediaOverlayNode = nil
+                            }
+                            strongSelf.concealMediaSpoiler = hasSpoiler
+                            strongSelf.concealSensitiveMedia = concealSensitiveMedia
                             strongSelf.message = engineMessage
                             strongSelf.attributes = attributes
                             strongSelf.media = engineMedia
@@ -1912,7 +1925,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             strongSelf.automaticPlayback = automaticPlayback
                             strongSelf.automaticDownload = automaticDownload
                             strongSelf.preferredStoryHighQuality = associatedData.preferredStoryHighQuality
-                            strongSelf.showSensitiveContent = associatedData.showSensitiveContent
                             
                             #if DEBUG && false
                             if strongSelf.testDeferHLSMedia && maybeRestoreHLSMedia && strongSelf.deferHLSMediaTimer == nil {
@@ -2211,8 +2223,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
                             }
                             
-                            if message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }), strongSelf.extendedMediaOverlayNode == nil {
-                                strongSelf.internallyVisible = false
+                            // MARK: NAGRAM
+                            if strongSelf.extendedMediaOverlayNode == nil {
+                                let visible = !hasSpoiler && !concealSensitiveMedia
+                                if strongSelf.internallyVisible != visible {
+                                    strongSelf.internallyVisible = visible
+                                    strongSelf.updateVisibility()
+                                }
                             }
                                                         
                             if let videoNode = strongSelf.videoNode {
@@ -2566,7 +2583,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             
                             strongSelf.updateStatus(animated: synchronousLoads)
 
-                            strongSelf.pinchContainerNode.isPinchGestureEnabled = !isSecretMedia && !isExtendedMediaPreview && !hasSpoiler
+                            strongSelf.pinchContainerNode.isPinchGestureEnabled = !isSecretMedia && !isExtendedMediaPreview && !hasSpoiler && !concealSensitiveMedia // MARK: NAGRAM
                             
                             strongSelf.appliedHlsInlinePlaybackRange = hlsInlinePlaybackRange
                             
@@ -3213,15 +3230,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 icon = .lock
             }
             displaySpoiler = true
-        } else if message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
-            displaySpoiler = true
         } else if isSecretMedia {
             displaySpoiler = true
-        } else if let context = self.context, message.isSensitiveContent(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) {
-            if !self.showSensitiveContent {
-                displaySpoiler = true
-                icon = .eye
-            }
+        } else if self.concealSensitiveMedia { // MARK: NAGRAM — A mixed spoiler must still pass the sensitive-content gate.
+            displaySpoiler = true
+            icon = .eye
+        } else if self.concealMediaSpoiler {
+            displaySpoiler = true
         }
         
         if displaySpoiler, let context = self.context {
@@ -3349,6 +3364,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     }
     
     public func reveal() {
+        self.internallyVisible = true // MARK: NAGRAM
+        self.updateVisibility()
         self.extendedMediaOverlayNode?.reveal(animated: true)
     }
     
@@ -3397,7 +3414,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     }
     
     public func updateIsHidden(_ isHidden: Bool) {
-        if isHidden && !self.internallyVisible {
+        if isHidden && !self.internallyVisible && !self.concealSensitiveMedia { // MARK: NAGRAM
             self.internallyVisible = true
             self.updateVisibility()
             self.extendedMediaOverlayNode?.reveal()

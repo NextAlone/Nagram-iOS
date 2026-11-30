@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import TelegramCore
@@ -28,6 +29,7 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
     public let innerSubject: EngineMessageReplyInnerSubject?
     
     private var previousMediaReference: AnyMediaReference?
+    private var previousMediaSpoiler = false // MARK: NAGRAM
     
     public let closeButton: HighlightableButtonNode
     public let lineNode: ASImageNode
@@ -112,8 +114,8 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
         self.addSubnode(self.imageNode)
         self.addSubnode(self.actionArea)
         
-        self.messageDisposable.set((context.account.postbox.messageView(messageId)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] messageView in
+        self.messageDisposable.set((combineLatest(context.account.postbox.messageView(messageId), nagramAutoShowMaskedContentSignal()) // MARK: NAGRAM
+        |> deliverOnMainQueue).startStrict(next: { [weak self] messageView, _ in
             if let strongSelf = self {
                 if messageView.message == nil {
                     Queue.mainQueue().justDispatch {
@@ -223,7 +225,9 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 }
                 strongSelf.previousMediaReference = updatedMediaReference
                 
-                let hasSpoiler = message?.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) ?? false
+                let hasSpoiler = message.map { context.shouldConcealMediaSpoiler(EngineMessage($0)) } ?? false // MARK: NAGRAM
+                mediaUpdated = mediaUpdated || hasSpoiler != strongSelf.previousMediaSpoiler
+                strongSelf.previousMediaSpoiler = hasSpoiler
                 
                 var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
                 if mediaUpdated {
@@ -302,23 +306,24 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                     }
                 }
                 
-                strongSelf.textNode.attributedText = messageText
+                var previewTextToDisplay = messageText // MARK: NAGRAM
                 
                 if let quote = strongSelf.quote {
                     let textColor = strongSelf.theme.chat.inputPanel.primaryTextColor
                     let quoteText = stringWithAppliedEntities(trimToLineCount(quote.text, lineCount: 1), entities: quote.entities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: message)
                     
-                    strongSelf.textNode.attributedText = quoteText
+                    previewTextToDisplay = quoteText
                 } else if case let .todoItem(todoItemId) = strongSelf.innerSubject, let todo = message?.media.first(where: { $0 is TelegramMediaTodo }) as? TelegramMediaTodo, let todoItem = todo.items.first(where: { $0.id == todoItemId }) {
                     let textColor = strongSelf.theme.chat.inputPanel.primaryTextColor
                     let itemText = stringWithAppliedEntities(trimToLineCount(todoItem.text, lineCount: 1), entities: todoItem.entities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: message)
-                    strongSelf.textNode.attributedText = itemText
+                    previewTextToDisplay = itemText
                 } else if case let .pollOption(pollOptionId) = strongSelf.innerSubject, let poll = message?.media.first(where: { $0 is TelegramMediaPoll }) as? TelegramMediaPoll, let pollOption = poll.options.first(where: { $0.opaqueIdentifier == pollOptionId }) {
                     let textColor = strongSelf.theme.chat.inputPanel.primaryTextColor
                     let itemText = stringWithAppliedEntities(trimToLineCount(pollOption.text, lineCount: 1), entities: pollOption.entities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: message)
-                    strongSelf.textNode.attributedText = itemText
+                    previewTextToDisplay = itemText
                 }
                 
+                strongSelf.textNode.attributedText = nagramRevealingSpoilers(previewTextToDisplay) // MARK: NAGRAM
                 strongSelf.titleNode.components = titleText
                                 
                 let headerString: String

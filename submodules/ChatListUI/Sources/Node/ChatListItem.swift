@@ -1101,18 +1101,16 @@ private let playIconImage = UIImage(bundleImageName: "Chat List/MiniThumbnailPla
 
 private final class ChatListMediaPreviewNode: ASDisplayNode {
     private let context: AccountContext
-    let message: EngineMessage
     let media: EngineMedia
     
     private let imageNode: TransformImageNode
     private let playIcon: ASImageNode
     
-    private var requestedImage: Bool = false
+    private var requestedSpoiler: Bool? // MARK: NAGRAM — A cached thumbnail also depends on its blur.
     private var disposable: Disposable?
     
-    init(context: AccountContext, message: EngineMessage, media: EngineMedia) {
+    init(context: AccountContext, media: EngineMedia) {
         self.context = context
-        self.message = message
         self.media = media
         
         self.imageNode = TransformImageNode()
@@ -1129,12 +1127,12 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
         self.disposable?.dispose()
     }
     
-    func updateLayout(size: CGSize, synchronousLoads: Bool) {
+    func updateLayout(message: EngineMessage, size: CGSize, synchronousLoads: Bool) {
         if let image = self.playIcon.image {
             self.playIcon.frame = CGRect(origin: CGPoint(x: floor((size.width - image.size.width) / 2.0), y: floor((size.height - image.size.height) / 2.0)), size: image.size)
         }
         
-        let hasSpoiler = self.message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+        let hasSpoiler = self.context.shouldConcealMediaSpoiler(message) // MARK: NAGRAM
         
         var isRound = false
         var dimensions = CGSize(width: 100.0, height: 100.0)
@@ -1142,13 +1140,13 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
             self.playIcon.isHidden = true
             if let largest = largestImageRepresentation(image.representations) {
                 dimensions = largest.dimensions.cgSize
-                if !self.requestedImage {
-                    self.requestedImage = true
-                    let signal = mediaGridMessagePhoto(account: self.context.account, userLocation: .peer(self.message.id.peerId), photoReference: .message(message: MessageReference(self.message._asMessage()), media: image), fullRepresentationSize: CGSize(width: 36.0, height: 36.0), blurred: hasSpoiler, synchronousLoad: synchronousLoads)
+                if self.requestedSpoiler != hasSpoiler {
+                    self.requestedSpoiler = hasSpoiler
+                    let signal = mediaGridMessagePhoto(account: self.context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message._asMessage()), media: image), fullRepresentationSize: CGSize(width: 36.0, height: 36.0), blurred: hasSpoiler, synchronousLoad: synchronousLoads)
                     self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
                 }
             } else {
-                let signal = chatSecretPhoto(account: self.context.account, userLocation: .peer(self.message.id.peerId), photoReference: .standalone(media: image), ignoreFullSize: true, synchronousLoad: synchronousLoads)
+                let signal = chatSecretPhoto(account: self.context.account, userLocation: .peer(message.id.peerId), photoReference: .standalone(media: image), ignoreFullSize: true, synchronousLoad: synchronousLoads)
                 self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
             }
         } else if case let .action(action) = self.media, case let .suggestedProfilePhoto(image) = action.action, let image = image {
@@ -1156,9 +1154,9 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
             self.playIcon.isHidden = true
             if let largest = largestImageRepresentation(image.representations) {
                 dimensions = largest.dimensions.cgSize
-                if !self.requestedImage {
-                    self.requestedImage = true
-                    let signal = mediaGridMessagePhoto(account: self.context.account, userLocation: .peer(self.message.id.peerId), photoReference: .message(message: MessageReference(self.message._asMessage()), media: image), fullRepresentationSize: CGSize(width: 36.0, height: 36.0), synchronousLoad: synchronousLoads)
+                if self.requestedSpoiler != hasSpoiler {
+                    self.requestedSpoiler = hasSpoiler
+                    let signal = mediaGridMessagePhoto(account: self.context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message._asMessage()), media: image), fullRepresentationSize: CGSize(width: 36.0, height: 36.0), synchronousLoad: synchronousLoads)
                     self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
                 }
             }
@@ -1173,9 +1171,9 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
             }
             if let mediaDimensions = file.dimensions {
                 dimensions = mediaDimensions.cgSize
-                if !self.requestedImage {
-                    self.requestedImage = true
-                    let signal = mediaGridMessageVideo(postbox: self.context.account.postbox, userLocation: .peer(self.message.id.peerId), videoReference: .message(message: MessageReference(self.message._asMessage()), media: file), synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, useMiniThumbnailIfAvailable: true, blurred: hasSpoiler)
+                if self.requestedSpoiler != hasSpoiler {
+                    self.requestedSpoiler = hasSpoiler
+                    let signal = mediaGridMessageVideo(postbox: self.context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message._asMessage()), media: file), synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, useMiniThumbnailIfAvailable: true, blurred: hasSpoiler)
                     self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
                 }
             }
@@ -1531,7 +1529,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     var avatarVideoNode: AvatarVideoNode?
     var avatarTapRecognizer: UITapGestureRecognizer?
     private var avatarMediaNode: ChatListMediaPreviewNode?
-    private var nagramAvatarSettingsDisposable: Disposable? // MARK: NAGRAM
+    private var nagramRowSettingsDisposable: Disposable? // MARK: NAGRAM
     
     private var inlineNavigationMarkLayer: SimpleLayer?
     
@@ -2016,7 +2014,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
 
     deinit {
         self.cachedDataDisposable.dispose()
-        self.nagramAvatarSettingsDisposable?.dispose() // MARK: NAGRAM
+        self.nagramRowSettingsDisposable?.dispose() // MARK: NAGRAM
     }
     
     override public func secondaryAction(at point: CGPoint) {
@@ -2031,12 +2029,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         self.item = item
 
         // MARK: NAGRAM — 节点级订阅同时覆盖已有列表、搜索结果和节点复用。
-        if self.nagramAvatarSettingsDisposable == nil {
-            self.nagramAvatarSettingsDisposable = (combineLatest(
+        if self.nagramRowSettingsDisposable == nil {
+            self.nagramRowSettingsDisposable = (combineLatest(
                 nagramBoolSignal("nagram.hideStories", defaultValue: false),
                 nagramBoolSignal("nagram.disableChatAvatarStories", defaultValue: false),
                 nagramStringSignal("nagram.communityAvatarTapAction", defaultValue: NagramCommunityAvatarTapAction.community.rawValue),
-                nagramBoolSignal("nagram.disableCommunityChatGrouping", defaultValue: false)
+                nagramBoolSignal("nagram.disableCommunityChatGrouping", defaultValue: false),
+                nagramAutoShowMaskedContentSignal() // MARK: NAGRAM
             )
             |> deliverOnMainQueue).start(next: { [weak self] _ in
                 // 异步到下一轮，避免初始订阅重入和 UserDefaults setter 的独占访问。
@@ -3203,7 +3202,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             entities.append(contentsOf: customTextEntities.textEntities)
                         }
                         
-                        let messageString: NSAttributedString
+                        var messageString: NSAttributedString
                         if let foldedRichTextPreview {
                             let spoilerRanges = (customTextEntities?.textEntities ?? []).compactMap { entity -> NSRange? in
                                 guard case .Spoiler = entity.type else { return nil }
@@ -3240,6 +3239,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             messageString = mutableString
                         } else {
                             messageString = NSAttributedString(string: messageText, font: textFont, textColor: theme.messageTextColor)
+                        }
+                        // MARK: NAGRAM — Telegram masks sign-in codes separately in these two chats.
+                        if !message.id.peerId.isTelegramNotifications && !message.id.peerId.isVerificationCodes {
+                            messageString = nagramRevealingSpoilers(messageString)
                         }
                         var previewPrefix: NSAttributedString?
                         if let inlineAuthorPrefix {
@@ -5534,11 +5537,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         } else {
                             previewNodeTransition = .immediate
                             previewNodeAlphaTransition = .immediate
-                            previewNode = ChatListMediaPreviewNode(context: item.context, message: message, media: media)
+                            previewNode = ChatListMediaPreviewNode(context: item.context, media: media) // MARK: NAGRAM
                             strongSelf.mediaPreviewNodes[mediaId] = previewNode
                             strongSelf.mainContentContainerNode.addSubnode(previewNode)
                         }
-                        previewNode.updateLayout(size: mediaSize, synchronousLoads: synchronousLoads)
+                        previewNode.updateLayout(message: message, size: mediaSize, synchronousLoads: synchronousLoads)
                         previewNodeAlphaTransition.updateAlpha(node: previewNode, alpha: strongSelf.inputActivitiesNode.alpha.isZero ? 1.0 : 0.0)
                         previewNodeTransition.updateFrame(node: previewNode, frame: CGRect(origin: mediaPreviewOffset, size: mediaSize))
                         mediaPreviewOffset.x += mediaSize.width + contentImageSpacing
@@ -5570,13 +5573,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             avatarMediaNode = current
                         } else {
                             avatarMediaNodeTransition = .immediate
-                            avatarMediaNode = ChatListMediaPreviewNode(context: item.context, message: avatarContentImageSpec.message, media: avatarContentImageSpec.media)
+                            avatarMediaNode = ChatListMediaPreviewNode(context: item.context, media: avatarContentImageSpec.media) // MARK: NAGRAM
                             strongSelf.avatarMediaNode = avatarMediaNode
                             strongSelf.contextContainer.addSubnode(avatarMediaNode)
                         }
                         
                         avatarMediaNodeTransition.updateFrame(node: avatarMediaNode, frame: avatarFrame)
-                        avatarMediaNode.updateLayout(size: avatarFrame.size, synchronousLoads: synchronousLoads)
+                        avatarMediaNode.updateLayout(message: avatarContentImageSpec.message, size: avatarFrame.size, synchronousLoads: synchronousLoads)
                     } else {
                         strongSelf.avatarNode.isHidden = false
                         

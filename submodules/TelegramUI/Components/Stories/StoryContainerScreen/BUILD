@@ -12,6 +12,7 @@ swift_library(
     deps = [
         # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings",
+        "//Nagram/SettingsSignal:NagramSettingsSignal",
         "//submodules/UrlWhitelist",
         "//submodules/Display",
         "//submodules/AsyncDisplayKit",

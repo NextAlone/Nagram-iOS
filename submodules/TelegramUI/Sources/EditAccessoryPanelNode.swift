@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import TelegramCore
@@ -44,6 +45,7 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
     private var currentMessage: EngineMessage?
     private var currentEditMediaReference: AnyMediaReference?
     private var previousMediaReference: AnyMediaReference?
+    private var previousMediaSpoiler = false // MARK: NAGRAM
     
     override var interfaceInteraction: ChatPanelInterfaceInteraction? {
         didSet {
@@ -159,8 +161,8 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
         self.addSubnode(self.statusNode)
         self.addSubnode(self.tapNode)
         self.addSubnode(self.actionArea)
-        self.messageDisposable.set((context.account.postbox.messageAtId(messageId)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] message in
+        self.messageDisposable.set((combineLatest(context.account.postbox.messageAtId(messageId), nagramAutoShowMaskedContentSignal()) // MARK: NAGRAM
+        |> deliverOnMainQueue).startStrict(next: { [weak self] message, _ in
             self?.updateMessage(message.flatMap(EngineMessage.init))
         }))
     }
@@ -233,7 +235,9 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
         }
         self.previousMediaReference = updatedMediaReference
         
-        let hasSpoiler = message?.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) ?? false
+        let hasSpoiler = message.map { self.context.shouldConcealMediaSpoiler(EngineMessage($0)) } ?? false // MARK: NAGRAM
+        mediaUpdated = mediaUpdated || hasSpoiler != self.previousMediaSpoiler
+        self.previousMediaSpoiler = hasSpoiler
         
         var isPhoto = false
         var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
@@ -314,7 +318,7 @@ final class EditAccessoryPanelNode: AccessoryPanelNode {
             messageText = NSAttributedString(string: text, font: Font.regular(15.0), textColor: isMedia ? self.theme.chat.inputPanel.secondaryTextColor : self.theme.chat.inputPanel.primaryTextColor)
         }
         
-        self.textNode.attributedText = messageText
+        self.textNode.attributedText = nagramRevealingSpoilers(messageText) // MARK: NAGRAM
         
         let headerString: String = titleString
         self.actionArea.accessibilityLabel = "\(headerString).\n\(text)"

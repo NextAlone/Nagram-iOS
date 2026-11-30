@@ -29,6 +29,8 @@ import MediaPickerUI
 import ChatControllerInteraction
 import UIKitRuntimeUtils
 import PeerInfoPaneNode
+import NagramSettings // MARK: NAGRAM
+import NagramSettingsSignal // MARK: NAGRAM
 
 private final class FrameSequenceThumbnailNode: ASDisplayNode {
     private let context: AccountContext
@@ -914,6 +916,27 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
         return (list.map(\.0), list.map(\.1))
     }()
 
+    // MARK: NAGRAM
+    private func hasSpoiler(_ message: EngineMessage) -> Bool {
+        let concealment = self.context.mediaConcealment(for: message)
+        return concealment.sensitive || (concealment.spoiler && !self.revealedSpoilerMessageIds.contains(message.id))
+    }
+
+    func refreshSpoiler(in displayItem: SparseItemGridDisplayItem) {
+        guard let layer = displayItem.layer as? GenericItemLayer, !layer.isHidden, let item = layer.item else {
+            return
+        }
+        let hasSpoiler = self.hasSpoiler(item.message)
+        guard hasSpoiler != (layer.dustLayer != nil) else {
+            return
+        }
+        if hasSpoiler {
+            self.bindLayers(items: [item], layers: [displayItem], size: layer.bounds.size, insets: .zero, synchronous: .full)
+        } else {
+            layer.updateHasSpoiler(hasSpoiler: false)
+        }
+    }
+
     func bindLayers(items: [SparseItemGrid.Item], layers: [SparseItemGridDisplayItem], size: CGSize, insets: UIEdgeInsets, synchronous: SparseItemGrid.Synchronous) {
         for i in 0 ..< items.count {
             guard let item = items[i] as? VisualMediaItem else {
@@ -953,10 +976,8 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
                 }
 
                 let message = item.message._asMessage()
-                var hasSpoiler = message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) && !self.revealedSpoilerMessageIds.contains(message.id)
-                if message.isSensitiveContent(platform: "ios", contentSettings: self.context.currentContentSettings.with { $0 }) {
-                    hasSpoiler = true
-                }
+                // MARK: NAGRAM
+                let hasSpoiler = self.hasSpoiler(item.message)
                 layer.updateHasSpoiler(hasSpoiler: hasSpoiler)
                 
                 var selectedMedia: EngineMedia?
@@ -1442,12 +1463,8 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
                     toggledValue = false
                 }
                 strongSelf.chatControllerInteraction.toggleMessagesSelection([item.message.id], toggledValue)
-            } else {
-                if item.message._asMessage().isSensitiveContent(platform: "ios", contentSettings: strongSelf.context.currentContentSettings.with { $0 }) {
-//                    strongSelf.context.currentContentSettings.with { $0 }.ignoreContentRestrictionReasons
-                } else {
-                    let _ = strongSelf.chatControllerInteraction.openMessage(item.message._asMessage(), OpenMessageParams(mode: .default))
-                }
+            } else if !strongSelf.context.mediaConcealment(for: item.message).sensitive { // MARK: NAGRAM
+                let _ = strongSelf.chatControllerInteraction.openMessage(item.message._asMessage(), OpenMessageParams(mode: .default))
             }
         }
 
@@ -1821,8 +1838,10 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
             }
         }))
 
-        self.presentationDataDisposable = (self.context.sharedContext.presentationData
-        |> deliverOnMainQueue).start(next: { [weak self] presentationData in
+        // MARK: NAGRAM
+        var previousAutoShowMaskedContent = NagramSettings.shared.autoShowMaskedContent
+        self.presentationDataDisposable = (combineLatest(self.context.sharedContext.presentationData, nagramAutoShowMaskedContentSignal())
+        |> deliverOnMainQueue).start(next: { [weak self] presentationData, autoShowMaskedContent in
             guard let strongSelf = self, let (size, topInset, sideInset, bottomInset, _, _, _, _, _, _) = strongSelf.currentParams  else {
                 return
             }
@@ -1830,7 +1849,13 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
 
             strongSelf.itemGrid.updatePresentationData(theme: presentationData.theme)
 
+            // MARK: NAGRAM
+            let maskingChanged = previousAutoShowMaskedContent != autoShowMaskedContent
+            previousAutoShowMaskedContent = autoShowMaskedContent
             strongSelf.itemGrid.forEachVisibleItem { item in
+                if maskingChanged {
+                    strongSelf.itemGridBinding.refreshSpoiler(in: item)
+                }
                 guard let strongSelf = self, let itemView = item.view as? ItemView else {
                     return
                 }
@@ -2032,17 +2057,21 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
     }
     
     public func updateHiddenMedia() {
-        self.itemGrid.forEachVisibleItem { item in
-            guard let itemLayer = item.layer as? ItemLayer else {
+        self.itemGrid.forEachVisibleItem { displayItem in
+            guard let itemLayer = displayItem.layer as? ItemLayer else {
                 return
             }
             if let item = itemLayer.item {
                 if self.itemInteraction.hiddenMedia[item.message.id] != nil {
+                    // MARK: NAGRAM
+                    if !itemLayer.isHidden, self.context.mediaConcealment(for: item.message).spoiler {
+                        self.itemGridBinding.revealedSpoilerMessageIds.insert(item.message.id)
+                    }
                     itemLayer.isHidden = true
                     itemLayer.updateHasSpoiler(hasSpoiler: false)
-                    self.itemGridBinding.revealedSpoilerMessageIds.insert(item.message.id)
-                } else {
+                } else if itemLayer.isHidden {
                     itemLayer.isHidden = false
+                    self.itemGridBinding.refreshSpoiler(in: displayItem) // MARK: NAGRAM
                 }
             } else {
                 itemLayer.isHidden = false
