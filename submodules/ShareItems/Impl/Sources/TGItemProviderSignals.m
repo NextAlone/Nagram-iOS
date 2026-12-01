@@ -220,25 +220,11 @@ __unused static CGSize TGFitSize(CGSize size, CGSize maxSize) {
                 [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:3 userInfo:nil]];
                 return;
             }
-            CGSize dimensions = CGSizeMake(CGImageGetWidth(image), CGImageGetHeight(image));
-            NSMutableData *data = [[NSMutableData alloc] init];
-            CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, (__bridge CFStringRef)UTTypeJPEG.identifier, 1, NULL);
-            if (destination == NULL) {
-                CGImageRelease(image);
-                [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:4 userInfo:nil]];
-                return;
-            }
-            NSDictionary *properties = @{(id)kCGImageDestinationLossyCompressionQuality: @0.52};
-            CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)properties);
-            BOOL success = CGImageDestinationFinalize(destination);
-            CFRelease(destination);
+            UIImage *decodedImage = [UIImage imageWithCGImage:image];
             CGImageRelease(image);
-            if (!success || data.length == 0) {
-                [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:5 userInfo:nil]];
-                return;
-            }
-            MTLog(@"[SharePreparation] image decoded width=%.0f height=%.0f bytes=%lu", dimensions.width, dimensions.height, (unsigned long)data.length);
-            [subscriber putNext:@{@"scaledImageData": data, @"scaledImageDimensions": [NSValue valueWithCGSize:dimensions]}];
+            MTLog(@"[SharePreparation] image decoded width=%.0f height=%.0f", decodedImage.size.width, decodedImage.size.height);
+            // Encoded in ShareItems, the same way as photos sent from the app.
+            [subscriber putNext:@{@"image": decodedImage}];
             [subscriber putCompletion];
         };
         [itemProvider loadItemForTypeIdentifier:UTTypeImage.identifier options:imageOptions completionHandler:^(id<NSSecureCoding> item, NSError *error) {

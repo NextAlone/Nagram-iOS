@@ -10,6 +10,8 @@ import LocalMediaResources
 import AVFoundation
 import LegacyComponents
 import ShareItemsImpl
+// MARK: NAGRAM
+import ImageCompression
 import UIKit
 import SSignalKit
 
@@ -55,6 +57,15 @@ private func sharedPhotoMaxSize() -> CGSize {
     return CGSize(width: side, height: side)
 }
 
+// MARK: NAGRAM — Shared photos are encoded like photos sent from the app.
+private func sharedPhotoJPEGData(_ image: UIImage) -> Data? {
+    let tempFile = EngineTempBox.shared.tempFile(fileName: "file")
+    defer {
+        EngineTempBox.shared.dispose(tempFile)
+    }
+    return compressImageToJPEG(image, quality: 0.6, tempFilePath: tempFile.path)
+}
+
 public enum PreparedShareItemError {
     case generic
     case fileTooBig(Int64)
@@ -83,7 +94,8 @@ private func preparedShareItem(postbox: Postbox, network: Network, to peerId: Pe
     } else if let image = value["image"] as? UIImage {
         let nativeImageSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         let dimensions = nativeImageSize.fitted(sharedPhotoMaxSize())
-        if let scaledImage = scalePhotoImage(image, dimensions: dimensions), let imageData = scaledImage.jpegData(compressionQuality: 0.52) {
+        // MARK: NAGRAM
+        if let scaledImage = scalePhotoImage(image, dimensions: dimensions), let imageData = sharedPhotoJPEGData(scaledImage) {
             return .single(.preparing(false))
             |> then(
                 standaloneUploadedImage(postbox: postbox, network: network, peerId: peerId, text: "", source: .data(imageData), dimensions: PixelDimensions(width: Int32(dimensions.width), height: Int32(dimensions.height)))
@@ -275,7 +287,7 @@ private func preparedShareItem(postbox: Postbox, network: Network, to peerId: Pe
                 )
             } else {
                 // MARK: NAGRAM
-                guard let scaledImage = scalePhotoImage(image, dimensions: CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale).fitted(sharedPhotoMaxSize())), let imageData = scaledImage.jpegData(compressionQuality: 0.54) else {
+                guard let scaledImage = scalePhotoImage(image, dimensions: CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale).fitted(sharedPhotoMaxSize())), let imageData = sharedPhotoJPEGData(scaledImage) else {
                     return .fail(.preparationFailed("image-encoding"))
                 }
                 return .single(.preparing(false))
