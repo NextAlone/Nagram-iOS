@@ -284,6 +284,27 @@ public final class MediaBox {
         return "\(self.basePath)/\(cacheString)/\(fileNameForId(id)):\(representationId)"
     }
     
+    // MARK: NAGRAM — Reconcile derived cache files in the same queue as manual cache removal.
+    public func refreshCachedRepresentationSizes(at urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        self.dataQueue.async {
+            let reference = StorageBox.Reference(peerId: 0, messageNamespace: 0, messageId: 0)
+            var entries: [(reference: StorageBox.Reference, id: Data, contentType: UInt8, size: Int64)] = []
+            var removed: [Data] = []
+            for url in urls {
+                let path = url.path
+                let id = Data(path.utf8)
+                if let size = fileSize(path) {
+                    entries.append((reference, id, 0, size))
+                } else if errno == ENOENT {
+                    removed.append(id)
+                }
+            }
+            if !entries.isEmpty { self.cacheStorageBox.batchAdd(items: entries) }
+            if !removed.isEmpty { self.cacheStorageBox.remove(ids: removed) }
+        }
+    }
+
     public func cachedRepresentationCompletePath(_ id: MediaResourceId, representation: CachedMediaResourceRepresentation) -> String {
         let cacheString: String
         switch representation.keepDuration {

@@ -536,6 +536,11 @@ public extension TelegramEngine {
             return self.account.postbox.mediaBox.cachedRepresentationPathForId(id, representationId: representationId, keepDuration: keepDuration)
         }
 
+        // MARK: NAGRAM — Account for derived cache files written outside MediaBox.
+        public func refreshCachedRepresentationSizes(at urls: [URL]) {
+            self.account.postbox.mediaBox.refreshCachedRepresentationSizes(at: urls)
+        }
+
         public func fetchedResource(resource: EngineMediaResource) -> Signal<FetchResourceSourceType, FetchResourceError> {
             return self.account.postbox.mediaBox.fetchedResource(resource._asResource(), parameters: nil)
         }

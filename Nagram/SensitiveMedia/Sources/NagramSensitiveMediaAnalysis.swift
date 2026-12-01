@@ -64,6 +64,7 @@ private struct AnalysisKey {
     let path: String
     let reuse: NagramResourceVerdictReuse
     let namespace: String
+    let didWrite: (URL) -> Void
 
     var directory: URL { URL(fileURLWithPath: path).deletingLastPathComponent() }
 }
@@ -104,7 +105,7 @@ private enum AnalysisInput {
             }
             return (times.isEmpty ? nil : sensitive, times)
         case let .bytes(data, complete):
-            let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix"), allowsPersistentCache: key.reuse.allowsDisk) {
+            let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) {
                 let source = CGImageSourceCreateIncremental(nil)
                 CGImageSourceUpdateData(source, data as CFData, complete)
                 let options: [CFString: Any] = [
@@ -120,7 +121,7 @@ private enum AnalysisInput {
             // MediaBox names its files by resource ID. Give the framework a typed URL
             // for the duration of the scan, without leaving a second link in the cache.
             let file = AnalysisFile(path: path, fileExtension: fileExtension)
-            let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image"), allowsPersistentCache: key.reuse.allowsDisk) {
+            let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) {
                 defer { withExtendedLifetime(file) {} }
                 let url = URL(fileURLWithPath: file.file.path)
                 if !video {
@@ -206,7 +207,7 @@ private final class AnalysisQueue {
             self.verdictUpdates.putNext(request.key.path)
         }
         if request.key.reuse.disk, let data = try? JSONEncoder().encode(request.record) {
-            try? data.write(to: URL(fileURLWithPath: request.key.path), options: .atomic)
+            nagramWriteSensitiveMediaCache(data, at: URL(fileURLWithPath: request.key.path), didWrite: request.key.didWrite)
         }
     }
 
@@ -327,36 +328,43 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
     // Some gallery and layer-only callers have no message. Treat all representations of
     // an encrypted file/photo alike, including ordinary-looking previews and tiny images.
     let hasSecretResource: Bool
+    let stillPhoto: Bool
     switch media {
     case let .file(file):
+        stillPhoto = !file.isVideo && file.mimeType.lowercased().hasPrefix("image/")
         hasSecretResource = file.resource is SecretFileMediaResource
             || file.previewRepresentations.contains { $0.resource is SecretFileMediaResource }
             || file.videoCover?.representations.contains { $0.resource is SecretFileMediaResource } == true
     case let .image(image):
+        stillPhoto = image.video == nil && image.videoRepresentations.isEmpty
         hasSecretResource = image.representations.contains { $0.resource is SecretFileMediaResource }
             || image.video?.resource is SecretFileMediaResource
             || image.videoRepresentations.contains { $0.resource is SecretFileMediaResource }
     default:
+        stillPhoto = false
         hasSecretResource = false
     }
 
-    func key(for resource: EngineMediaResource, evidence: String) -> AnalysisKey {
-        let raw = resource._asResource()
+    func key(for resource: EngineMediaResource?, evidence: String) -> AnalysisKey {
+        let raw = resource?._asResource()
         // Telegram's cloud IDs identify immutable media. Mutable URLs and placeholder
-        // resources can only reuse a verdict after checking the actual content digest.
+        // or missing resources can only reuse a verdict through the actual content digest.
         let allowsDisk = allowsPersistentCache && !hasSecretResource && !(raw is SecretFileMediaResource)
         let stableId = raw is CloudDocumentMediaResource || raw is CloudPhotoSizeMediaResource
             || raw is CloudDocumentSizeMediaResource || raw is CloudFileMediaResource
             || (raw as? CloudPeerPhotoSizeMediaResource)?.photoId != nil
             || raw is LocalFileMediaResource || raw is SecretFileMediaResource
-        let id = stableId ? resource.id.stringRepresentation : UUID().uuidString
-        let path = resources.cachedRepresentationPath(id: id, representationId: "nagram-sensitive-\(namespace)-\(allowsDisk ? evidence : "ephemeral-" + evidence)", keepDuration: .general)
-        return AnalysisKey(path: path, reuse: NagramResourceVerdictReuse(stable: stableId, allowsDisk: allowsDisk), namespace: namespace)
+        let id = stableId ? resource?.id.stringRepresentation : nil
+        let path = resources.cachedRepresentationPath(id: id ?? UUID().uuidString, representationId: "nagram-sensitive-\(namespace)-\(allowsDisk ? evidence : "ephemeral-" + evidence)", keepDuration: .general)
+        return AnalysisKey(path: path, reuse: NagramResourceVerdictReuse(stable: stableId, allowsDisk: allowsDisk), namespace: namespace, didWrite: { url in
+            nagramSensitiveMediaCacheDidWrite(at: url, refreshSizes: resources.refreshCachedRepresentationSizes(at:))
+        })
     }
 
     func addCheck(_ input: Signal<AnalysisInput, NoError>, key: AnalysisKey, canClear: Bool, evidence: NagramImageEvidence = .complete, snapshots: Signal<AnalysisInput, NoError>? = nil) {
+        let clears = canClear && evidence.canClear(stillPhoto: stillPhoto)
         func state(for result: Bool?) -> NagramSensitiveMediaState {
-            NagramSensitiveMediaState(result: result, canClear: canClear, evidence: evidence)
+            NagramSensitiveMediaState(result: result, canClear: clears)
         }
         if cachedVideoOnly {
             checks.append(AnalysisQueue.shared.observeStoredVerdict(key: key) |> map(state(for:)))
@@ -368,7 +376,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
             return
         }
         let verdict = AnalysisQueue.shared.check(key: key, whenAvailable: input, snapshots: snapshots) |> map(state(for:))
-        let initial: NagramSensitiveMediaState = canClear && evidence.canClear && AnalysisQueue.shared.hasAnalyzedFrames(key: key) ? .unmasked : .pending
+        let initial: NagramSensitiveMediaState = clears && AnalysisQueue.shared.hasAnalyzedFrames(key: key) ? .unmasked : .pending
         checks.append(.single(initial) |> then(verdict))
     }
 
@@ -415,15 +423,31 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         guard let representation else { return }
         let resource = EngineMediaResource(representation.resource)
         addFile(resource, mimeType: "image/jpeg", video: false, canClear: canClear)
+        if stillPhoto {
+            // Chat can show the smallest thumbnail first, or an already downloaded original
+            // in place of the display-sized resource. Observe each without starting a fetch.
+            var observed = Set([resource.id])
+            for other in [smallestImageRepresentation(representations), largestImageRepresentation(representations)] {
+                guard let other else { continue }
+                let otherResource = EngineMediaResource(other.resource)
+                if observed.insert(otherResource.id).inserted {
+                    addFile(otherResource, mimeType: "image/jpeg", video: false, canClear: canClear)
+                }
+            }
+        }
         let sizes = representation.progressiveSizes
-        guard let prefix, prefix != .max, sizes.count > 1, let first = sizes.first, let total = sizes.last else { return }
+        guard sizes.count > 1, let first = sizes.first, let total = sizes.last else { return }
         func addPrefix(_ count: Int64) {
             guard count > 0, count <= total, count <= 16 * 1024 * 1024 else { return }
             let input = resources.rangeData(resource: resource, size: Int64(total), range: 0 ..< count)
             |> filter { data, complete in complete && data.count == count }
             |> map { data, _ in AnalysisInput.bytes(data, complete: false) }
-            addCheck(input, key: key(for: resource, evidence: "prefix-\(count)"), canClear: canClear, evidence: .progressive(bytes: count, firstScan: Int64(first), displayBytes: prefix))
+            addCheck(input, key: key(for: resource, evidence: "prefix-\(count)"), canClear: canClear, evidence: .progressive(bytes: count, firstScan: Int64(first), displayBytes: prefix ?? .max))
         }
+        if stillPhoto, prefix != Int64(first) {
+            addPrefix(Int64(first))
+        }
+        guard let prefix, prefix != .max else { return }
         addPrefix(min(prefix, Int64(total)))
         // A grid requesting only scan zero may still have a better scan from another zoom
         // level. Observe the same resource without requesting any bytes from the network.
@@ -432,7 +456,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         }
     }
 
-    func addImageBytes(resource: EngineMediaResource, tinyThumbnail: Data?, externalData: Signal<Data, NoError>?, canClear: Bool) {
+    func addImageBytes(resource: EngineMediaResource?, tinyThumbnail: Data?, externalData: Signal<Data, NoError>?, canClear: Bool) {
         if let externalData {
             addCheck(externalData |> map { .bytes($0, complete: true) }, key: key(for: resource, evidence: "image"), canClear: canClear)
         }
@@ -459,7 +483,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         // The grid can show an independently uploaded cover, and a Live Photo displays
         // its own still. A clean file/frame cannot vouch for a different poster.
         let hasPoster = !includesFilePoster || !(cover?.representations ?? file.previewRepresentations).isEmpty
-        let needsPosterVerdict = displaysPoster && hasPoster
+        let needsPosterVerdict = !stillPhoto && displaysPoster && hasPoster
         let resource = EngineMediaResource(file.resource)
         addFile(resource, size: file.size, mimeType: mimeType, video: video, canClear: !needsPosterVerdict)
         if !video || isThumbnail {
@@ -472,7 +496,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         if let cover {
             addPhotos(cover.representations, image: cover, canClear: displaysPoster)
         } else {
-            addPhotos(file.previewRepresentations, canClear: displaysPoster)
+            addPhotos(file.previewRepresentations, canClear: stillPhoto || displaysPoster)
         }
     }
 
@@ -480,9 +504,8 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
     case let .image(image):
         let canClear = isThumbnail || (image.video == nil && image.videoRepresentations.isEmpty)
         addPhotos(image.representations, image: image, canClear: canClear)
-        if let largest = largestImageRepresentation(image.representations) {
-            addImageBytes(resource: EngineMediaResource(largest.resource), tinyThumbnail: image.immediateThumbnailData, externalData: imageData, canClear: canClear)
-        }
+        let original = largestImageRepresentation(image.representations).map { EngineMediaResource($0.resource) }
+        addImageBytes(resource: original, tinyThumbnail: image.immediateThumbnailData, externalData: imageData, canClear: canClear)
         if let video = image.video {
             addMediaFile(video, displaysPoster: isThumbnail, includesFilePoster: false)
         }
@@ -503,7 +526,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         break
     }
 
-    if hasSensitiveResult { return .single(.sensitive) }
+    if hasSensitiveResult && !stillPhoto { return .single(.sensitive) }
     guard !checks.isEmpty else {
         if cachedVideoOnly { return .single(.pending) }
         if case .image = media { return .single(.pending) }
@@ -531,6 +554,10 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         }
     } else {
         result = base
+    }
+    // A thumbnail verdict must not unsubscribe from the original before it finishes downloading.
+    if stillPhoto {
+        return hasSensitiveResult ? .single(.sensitive) |> then(result) : result
     }
     return result
     |> take(until: { SignalTakeAction(passthrough: true, complete: $0 == .sensitive) })
@@ -573,7 +600,10 @@ public func nagramSensitiveMediaState(context: AccountContext, peerId: EnginePee
             guard included else { return .single(.unmasked) }
             if cachedVideoOnly {
                 let stored = analyzeMedia(media, resources: context.engine.resources, isThumbnail: false, display: .photo(width: 1280), allowsPersistentCache: allowsPersistentCache, imageData: nil, policy: policy, cachedVideoOnly: true)
-                return .single(.pending) |> then(nagramOpenedVideoState(context: context, media: media, policy: policy, stored: stored))
+                // Wait for the cache read, then let an unchecked video open without starting a scan.
+                let playback = nagramOpenedVideoState(context: context, media: media, policy: policy, stored: stored)
+                    |> map { $0 == .pending ? NagramSensitiveMediaState.unmasked : $0 }
+                return .single(.pending) |> then(playback)
             }
             return nagramWhileVideoIsClosed(context: context, media: media, policy: policy) {
                 analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policy: policy)

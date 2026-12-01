@@ -11,10 +11,10 @@ enum NagramImageEvidence {
     case progressive(bytes: Int64, firstScan: Int64, displayBytes: Int64)
     case complete
 
-    var canClear: Bool {
+    func canClear(stillPhoto: Bool) -> Bool {
         switch self {
-        case .tiny: return false
-        case let .progressive(bytes, firstScan, displayBytes): return bytes > firstScan && bytes >= displayBytes
+        case .tiny: return stillPhoto
+        case let .progressive(bytes, firstScan, displayBytes): return stillPhoto || (bytes > firstScan && bytes >= displayBytes)
         case .complete: return true
         }
     }
@@ -25,10 +25,10 @@ public enum NagramSensitiveMediaState: Equatable {
     case pending
     case sensitive
 
-    init(result: Bool?, canClear: Bool, evidence: NagramImageEvidence) {
+    init(result: Bool?, canClear: Bool) {
         switch result {
         case true?: self = .sensitive
-        case false? where canClear && evidence.canClear: self = .unmasked
+        case false? where canClear: self = .unmasked
         default: self = .pending
         }
     }

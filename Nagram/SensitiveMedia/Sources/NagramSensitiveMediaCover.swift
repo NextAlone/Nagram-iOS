@@ -45,9 +45,8 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
     public func update(state: NagramSensitiveMediaState) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        self.isHidden = state == .unmasked
+        self.isHidden = state != .sensitive
         self.updateSpoiler()
-        self.badge.isHidden = state != .sensitive
         CATransaction.commit()
     }
 
@@ -114,12 +113,6 @@ public final class NagramSensitiveMediaCover: UIButton {
     }
     public var revealed: (() -> Void)?
     public private(set) var revealPoint: CGPoint?
-    public var allowsPendingReveal = false {
-        didSet { if self.allowsPendingReveal != oldValue { self.applyState() } }
-    }
-    public var revealsPendingOnMediaTap = false {
-        didSet { if self.revealsPendingOnMediaTap != oldValue { self.applyState() } }
-    }
     public var languageCode = "en" {
         didSet { if self.languageCode != oldValue { self.applyState() } }
     }
@@ -129,22 +122,13 @@ public final class NagramSensitiveMediaCover: UIButton {
     }
     private let maskLayer = NagramSensitiveMediaCoverLayer()
     private var chatMask: (corners: ImageCorners, size: CGSize, image: UIImage)?
-    private let uncheckedLabel = UILabel()
     private var analysisState = NagramSensitiveMediaState.unmasked
-    private(set) var revealedState: NagramSensitiveMediaState?
+    private(set) var userRevealed = false
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
         self.clipsToBounds = true
         self.layer.addSublayer(self.maskLayer)
-        self.uncheckedLabel.font = .preferredFont(forTextStyle: .subheadline)
-        self.uncheckedLabel.textColor = .white
-        self.uncheckedLabel.backgroundColor = UIColor(white: 0.27, alpha: 1)
-        self.uncheckedLabel.textAlignment = .center
-        self.uncheckedLabel.adjustsFontSizeToFitWidth = true
-        self.uncheckedLabel.layer.cornerRadius = 8
-        self.uncheckedLabel.clipsToBounds = true
-        self.addSubview(self.uncheckedLabel)
         self.accessibilityTraits = .button
         self.addTarget(self, action: #selector(self.reveal(_:for:)), for: .touchUpInside)
         self.applyState()
@@ -210,43 +194,37 @@ public final class NagramSensitiveMediaCover: UIButton {
         return context.generateImage()?.resizableImage(withCapInsets: caps, resizingMode: .stretch)
     }
 
-    func restoreReveal(_ state: NagramSensitiveMediaState?) {
-        self.revealedState = state
+    func restoreReveal(_ revealed: Bool) {
+        self.userRevealed = revealed
     }
 
     func forgetReveal() {
-        self.revealedState = nil
+        self.userRevealed = false
         self.revealPoint = nil
         self.applyState()
     }
 
     public func reset() {
-        self.revealedState = nil
+        self.userRevealed = false
         self.revealPoint = nil
         self.update(state: .unmasked)
     }
 
     public func update(state: NagramSensitiveMediaState) {
-        if state == .unmasked || (state == .sensitive && self.revealedState == .pending) {
-            self.revealedState = nil
+        if state == .unmasked {
+            self.userRevealed = false
         }
         self.analysisState = state
         self.applyState()
     }
 
     private func applyState() {
-        let revealed = self.revealedState == .sensitive || self.analysisState == self.revealedState
-        let visibleState: NagramSensitiveMediaState = revealed ? .unmasked : self.analysisState
-        self.maskLayer.update(state: visibleState)
-        self.isHidden = visibleState == .unmasked
-        let showUnchecked = (self.allowsPendingReveal || self.revealsPendingOnMediaTap) && visibleState == .pending
-        self.isUserInteractionEnabled = visibleState == .sensitive || showUnchecked
-        self.isAccessibilityElement = self.isUserInteractionEnabled
-        self.uncheckedLabel.isHidden = !showUnchecked
-        if showUnchecked {
-            self.uncheckedLabel.text = ngI18n("Nagram.MaskSensitiveMedia.ShowUnchecked", self.languageCode)
-        }
-        self.accessibilityLabel = showUnchecked ? self.uncheckedLabel.text : ngI18n("Nagram.MaskSensitiveMedia.Reveal", self.languageCode)
+        let covered = self.analysisState == .sensitive && !self.userRevealed
+        self.maskLayer.update(state: covered ? .sensitive : .unmasked)
+        self.isHidden = !covered
+        self.isUserInteractionEnabled = covered
+        self.isAccessibilityElement = covered
+        self.accessibilityLabel = covered ? ngI18n("Nagram.MaskSensitiveMedia.Reveal", self.languageCode) : nil
         self.setNeedsLayout()
     }
 
@@ -259,12 +237,10 @@ public final class NagramSensitiveMediaCover: UIButton {
                 presenter = presented
             }
             guard !(presenter is UIAlertController) else { return }
-            let state = self.analysisState
-            let messageKey = state == .pending ? "Nagram.MaskSensitiveMedia.UncheckedGuidance" : "Nagram.MaskSensitiveMedia.Guidance"
-            let alert = UIAlertController(title: ngI18n("Nagram.MaskSensitiveMedia.BeforeViewing", self.languageCode), message: ngI18n(messageKey, self.languageCode), preferredStyle: .alert)
+            let alert = UIAlertController(title: ngI18n("Nagram.MaskSensitiveMedia.BeforeViewing", self.languageCode), message: ngI18n("Nagram.MaskSensitiveMedia.Guidance", self.languageCode), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.KeepCovered", self.languageCode), style: .cancel))
             alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.View", self.languageCode), style: .default) { [weak self] _ in
-                guard let self, self.window != nil, !self.isHidden, self.analysisState == state else { return }
+                guard let self, self.window != nil, !self.isHidden, self.analysisState == .sensitive else { return }
                 self.showMedia(at: point)
             })
             presenter.present(alert, animated: true)
@@ -275,24 +251,13 @@ public final class NagramSensitiveMediaCover: UIButton {
 
     private func showMedia(at point: CGPoint?) {
         self.revealPoint = point
-        self.revealedState = self.analysisState
+        self.userRevealed = true
         self.applyState()
         self.revealed?()
-    }
-
-    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        if self.analysisState == .pending && !self.revealsPendingOnMediaTap {
-            return !self.uncheckedLabel.isHidden && self.uncheckedLabel.frame.contains(point)
-        }
-        return super.point(inside: point, with: event)
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
         self.maskLayer.frame = self.bounds
-        guard !self.uncheckedLabel.isHidden else { return }
-        let width = min(self.bounds.width, self.uncheckedLabel.intrinsicContentSize.width + 24)
-        let height = min(self.bounds.height, max(44, self.uncheckedLabel.intrinsicContentSize.height + 12))
-        self.uncheckedLabel.frame = CGRect(x: (self.bounds.width - width) * 0.5, y: min(self.bounds.height - height, self.bounds.midY + 36), width: width, height: height)
     }
 }

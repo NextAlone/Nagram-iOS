@@ -19,8 +19,8 @@ private enum AnalysisSchedulingTests {
         precondition(!mutable.memory && !mutable.disk)
 
         let sizes: [Int32] = [10, 20, 30, 40, 50]
-        func verdict(_ result: Bool?, _ evidence: NagramImageEvidence, canClear: Bool = true) -> NagramSensitiveMediaState {
-            NagramSensitiveMediaState(result: result, canClear: canClear, evidence: evidence)
+        func verdict(_ result: Bool?, _ evidence: NagramImageEvidence, stillPhoto: Bool = false, canClear: Bool = true) -> NagramSensitiveMediaState {
+            NagramSensitiveMediaState(result: result, canClear: canClear && evidence.canClear(stillPhoto: stillPhoto))
         }
         func prefix(_ count: Int64, at width: Int) -> NagramImageEvidence {
             .progressive(bytes: count, firstScan: Int64(sizes[0]), displayBytes: directMediaProgressiveSize(width: width, sizes: sizes))
@@ -37,6 +37,14 @@ private enum AnalysisSchedulingTests {
         precondition(verdict(false, .complete, canClear: false) == .pending)
         precondition(NagramSensitiveMediaState.combined([verdict(true, .tiny), .unmasked]) == .sensitive)
         precondition(NagramSensitiveMediaState.combined([verdict(true, prefix(10, at: 150)), .unmasked]) == .sensitive)
+
+        for preview in [NagramImageEvidence.tiny, prefix(10, at: 800), .complete] {
+            let cleanPreview = verdict(false, preview, stillPhoto: true)
+            let sensitiveOriginal = verdict(true, .complete, stillPhoto: true)
+            precondition(NagramSensitiveMediaState.combined([cleanPreview, pendingFull]) == .unmasked)
+            precondition(NagramSensitiveMediaState.combined([cleanPreview, sensitiveOriginal]) == .sensitive)
+            precondition(NagramSensitiveMediaState.combined([verdict(true, preview, stillPhoto: true), .unmasked]) == .sensitive)
+        }
 
         var queue = NagramAnalysisScheduler<Job>()
         let videoA = Job(video: true)

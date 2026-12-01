@@ -10,7 +10,8 @@ private enum ContentCacheCleanupTests {
         defer { try? files.removeItem(at: directory) }
 
         let marker = directory.appendingPathComponent(".nagram-sensitive-cache-v2")
-        try Data().write(to: marker) // The previous migration used an empty marker.
+        // The previous migration wrote the OS generation without indexing current records.
+        try Data(nagramSensitiveMediaCacheGeneration.utf8).write(to: marker)
         let current = nagramSensitiveMediaCacheGeneration
         let old = current + "0" // Shares a prefix, but has a different OS patch.
         let tag = String(repeating: "a", count: 64)
@@ -32,28 +33,47 @@ private enum ContentCacheCleanupTests {
         for name in stale + retained {
             try Data([1]).write(to: directory.appendingPathComponent(name))
         }
-        nagramRemoveLegacySensitiveMediaCache(in: directory)
+        var refreshed = Set<String>()
+        func prune(limit: Int = 8192, registerExisting: Bool = false) {
+            refreshed.removeAll()
+            nagramPruneSensitiveMediaCache(in: directory, limit: limit, registerExisting: registerExisting) { urls in
+                refreshed.formUnion(urls.map(\.lastPathComponent))
+            }
+        }
+        prune(registerExisting: true)
+        precondition(refreshed == Set(stale + retained.prefix(3) + [marker.lastPathComponent]))
         let after = try files.contentsOfDirectory(atPath: directory.path)
-        precondition(Set(after) == Set(retained + [marker.lastPathComponent]))
-        let stamp = try Data(contentsOf: marker)
-        precondition(stamp == Data(current.utf8))
+        precondition(Set(after) == Set(retained))
 
-        // Repeat account setup without scanning, then retry an interrupted OS migration.
+        // Routine sweeps only report removed files.
+        prune()
+        precondition(refreshed.isEmpty)
+
+        // Retry an interrupted OS migration.
         let oldFile = directory.appendingPathComponent(stale[0])
         try Data([0]).write(to: oldFile)
-        nagramRemoveLegacySensitiveMediaCache(in: directory)
-        precondition(files.fileExists(atPath: oldFile.path))
-        try Data(old.utf8).write(to: marker)
+        prune()
+        precondition(!files.fileExists(atPath: oldFile.path))
         let blocked = directory.appendingPathComponent(stale[1], isDirectory: true)
         try files.createDirectory(at: blocked, withIntermediateDirectories: false)
-        nagramRemoveLegacySensitiveMediaCache(in: directory)
-        let incompleteStamp = try Data(contentsOf: marker)
-        precondition(incompleteStamp == Data(old.utf8))
+        prune()
+        precondition(files.fileExists(atPath: blocked.path))
+        precondition(!refreshed.contains(blocked.lastPathComponent))
         try files.removeItem(at: blocked)
-        nagramRemoveLegacySensitiveMediaCache(in: directory)
+        prune()
         let final = try files.contentsOfDirectory(atPath: directory.path)
-        let finalStamp = try Data(contentsOf: marker)
-        precondition(Set(final) == Set(after) && finalStamp == stamp)
-        print("PASS content and resource verdict cleanup, partial samples, live policies, unrelated files and migration retry")
+        precondition(Set(final) == Set(after))
+        // Cap only this account's detection files; order by last write, including partial snapshots.
+        for (index, name) in retained.prefix(3).enumerated() {
+            let url = directory.appendingPathComponent(name)
+            try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(index + 1))], ofItemAtPath: url.path)
+        }
+        prune(limit: 2)
+        precondition(refreshed == [retained[0]])
+        let capped = try files.contentsOfDirectory(atPath: directory.path)
+        precondition(Set(capped) == Set(after).subtracting([retained[0]]))
+        prune(limit: 2)
+        precondition(refreshed.isEmpty)
+        print("PASS migration, index backfill, same-OS pruning, unrelated files and interrupted cleanup")
     }
 }

@@ -39,10 +39,11 @@ public final class NagramSensitiveMediaBinding {
     private var allowsPersistentCache = true
     private var display: ((NagramSensitiveMediaCover) -> Void)?
 
-    public private(set) var userRevealed = false
+    public var userRevealed: Bool { self.cover?.userRevealed == true }
     public private(set) var cover: NagramSensitiveMediaCover?
     public private(set) var state = NagramSensitiveMediaState.unmasked
-    public var isCovered: Bool { self.cover?.isHidden == false }
+    // An opened video waits for its local verdict lookup before creating a player.
+    public var isCovered: Bool { self.cover?.isHidden == false || (self.openedVideo && self.state == .pending) }
     public var coverageChanged: (() -> Void)?
 
     public init() {
@@ -54,6 +55,7 @@ public final class NagramSensitiveMediaBinding {
     }
 
     public func reset() {
+        let wasCovered = self.isCovered
         self.disposable.set(nil)
         self.context = nil
         self.peerId = nil
@@ -64,8 +66,8 @@ public final class NagramSensitiveMediaBinding {
         self.media = nil
         self.display = nil
         self.state = .unmasked
-        self.userRevealed = false
         self.removeCover()
+        if wasCovered { self.coverageChanged?() }
     }
 
     public func update(
@@ -111,9 +113,8 @@ public final class NagramSensitiveMediaBinding {
         var receivedState = false
         self.disposable.set((nagramSensitiveMediaState(context: context, peerId: peerId, surface: surface, media: media, isThumbnail: isThumbnail, display: mediaDisplay, allowsPersistentCache: allowsPersistentCache, imageData: imageData, cachedVideoOnly: openedVideo, policyUpdated: { [weak self] policy in
             guard let self else { return }
-            if let previous = self.policy, previous != policy, self.revealSession?.policy == previous {
-                self.revealSession?.state = nil
-                self.revealSession?.policy = nil
+            if let previous = self.policy, previous != policy, self.revealSession?.revealedPolicy == previous {
+                self.revealSession?.revealedPolicy = nil
             }
             if policy == nil {
                 self.revealSession = nil
@@ -121,7 +122,6 @@ public final class NagramSensitiveMediaBinding {
                 self.revealSession = NagramMediaRevealSession.session(context: context, messageId: messageId, media: media)
             }
             if self.policy != policy, self.userRevealed {
-                self.userRevealed = false
                 self.cover?.forgetReveal()
                 if let cover = self.cover, self.isCovered { self.display?(cover) }
                 self.coverageChanged?()
@@ -140,12 +140,12 @@ public final class NagramSensitiveMediaBinding {
     }
 
     private func apply(state: NagramSensitiveMediaState, context: AccountContext, media: EngineMedia, imageData: Signal<Data, NoError>?) {
+        let wasCovered = self.isCovered
         self.state = state
         switch state {
-        case .unmasked:
+        case .pending, .unmasked:
             self.removeCover()
-        case .pending, .sensitive:
-            let wasCovered = self.isCovered
+        case .sensitive:
             let isNew = self.cover == nil
             let cover = self.cover ?? NagramSensitiveMediaCover(frame: .zero)
             if isNew {
@@ -153,20 +153,16 @@ public final class NagramSensitiveMediaBinding {
                 cover.languageCode = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
                 cover.revealed = { [weak self] in
                     guard let self else { return }
-                    self.userRevealed = true
                     if let policy = self.policy {
-                        self.revealSession?.policy = policy
-                        self.revealSession?.state = self.state
+                        self.revealSession?.revealedPolicy = policy
                     }
                     self.coverageChanged?()
                 }
             }
-            if let policy = self.policy, let session = self.revealSession, session.policy == policy {
-                if state == .sensitive && session.state == .pending { session.state = nil }
-                cover.restoreReveal(session.state)
+            if let policy = self.policy, let session = self.revealSession {
+                cover.restoreReveal(session.revealedPolicy == policy)
             }
             cover.update(state: state)
-            self.userRevealed = cover.revealedState != nil
             if self.isCovered {
                 self.display?(cover)
             }
@@ -175,20 +171,14 @@ public final class NagramSensitiveMediaBinding {
                     cover?.spoilerImage = image
                 }))
             }
-            if self.isCovered != wasCovered {
-                self.coverageChanged?()
-            }
         }
+        if self.isCovered != wasCovered { self.coverageChanged?() }
     }
 
     private func removeCover() {
         self.spoilerImageDisposable.set(nil)
-        let wasCovered = self.isCovered
         self.cover?.removeFromSuperview()
         self.cover = nil
-        if wasCovered {
-            self.coverageChanged?()
-        }
     }
 }
 

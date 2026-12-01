@@ -44,7 +44,6 @@ open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate
     }
 
     func displaySensitiveMediaCover(_ cover: NagramSensitiveMediaCover) {
-        cover.allowsPendingReveal = true
         if cover.superview !== self.view {
             self.view.insertSubview(cover, aboveSubview: self.scrollNode.view)
         }

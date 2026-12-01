@@ -929,7 +929,6 @@ final class StoryItemContentComponent: Component {
                 cover.layer.zPosition = 1
                 cover.frame = CGRect(origin: .zero, size: availableSize)
                 cover.badgeInsets.top = 56
-                cover.allowsPendingReveal = true
             }
             
             var fetchPriorityResourceId: String?

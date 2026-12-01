@@ -100,11 +100,11 @@ public final class NagramSensitiveMediaLayerBinding {
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
             switch state {
-            case .unmasked:
+            case .pending, .unmasked:
                 self.spoilerImageDisposable.set(nil)
                 self.cover?.removeFromSuperlayer()
                 self.cover = nil
-            case .pending, .sensitive:
+            case .sensitive:
                 let cover: NagramSensitiveMediaCoverLayer
                 if let current = self.cover {
                     cover = current

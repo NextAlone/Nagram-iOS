@@ -75,7 +75,7 @@ private actor ContentAnalysisRequests {
     }
     private var requests: [URL: Request] = [:]
 
-    func verdict(at url: URL, analyze: @escaping () async throws -> Bool?) async throws -> Bool? {
+    func verdict(at url: URL, didWrite: @escaping (URL) -> Void, analyze: @escaping () async throws -> Bool?) async throws -> Bool? {
         try Task.checkCancellation()
         if let bytes = try? Data(contentsOf: url), bytes.count == 1, let flag = bytes.first, flag <= 1 {
             return flag == 1
@@ -104,7 +104,7 @@ private actor ContentAnalysisRequests {
                     guard self.requests[url] === request else { return }
                     self.requests.removeValue(forKey: url)
                     if case let .success(verdict?) = result {
-                        try? Data([verdict ? 1 : 0]).write(to: url, options: .atomic)
+                        nagramWriteSensitiveMediaCache(Data([verdict ? 1 : 0]), at: url, didWrite: didWrite)
                     }
                     for waiter in request.waiters.values { waiter.resume(with: result) }
                 }
@@ -124,14 +124,20 @@ private actor ContentAnalysisRequests {
     }
 }
 
-func nagramContentVerdict(_ content: NagramAnalysisContent, directory: URL, namespace: String, allowsPersistentCache: Bool = true, analyze: @escaping () async throws -> Bool?) async throws -> Bool? {
+func nagramWriteSensitiveMediaCache(_ data: Data, at url: URL, didWrite: (URL) -> Void) {
+    if (try? data.write(to: url, options: .atomic)) != nil {
+        didWrite(url)
+    }
+}
+
+func nagramContentVerdict(_ content: NagramAnalysisContent, directory: URL, namespace: String, allowsPersistentCache: Bool = true, didWrite: @escaping (URL) -> Void, analyze: @escaping () async throws -> Bool?) async throws -> Bool? {
     try Task.checkCancellation()
     guard allowsPersistentCache, let key = await ContentAnalysisRequests.shared.cacheKey() else {
         return try await analyze()
     }
     let tag = try content.cacheTag(using: key)
     let url = directory.appendingPathComponent("nagram-sensitive-verdict-\(namespace)-\(tag)")
-    return try await ContentAnalysisRequests.shared.verdict(at: url, analyze: analyze)
+    return try await ContentAnalysisRequests.shared.verdict(at: url, didWrite: didWrite, analyze: analyze)
 }
 
 let nagramSensitiveMediaCacheGeneration: String = {
@@ -139,16 +145,56 @@ let nagramSensitiveMediaCacheGeneration: String = {
     return "v2-\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
 }()
 
-// Policies can change while analyses are running. Keep every policy for the
-// current OS, and discard older generations even when analysis is disabled.
-public func nagramRemoveLegacySensitiveMediaCache(in directory: URL) {
-    let marker = directory.appendingPathComponent(".nagram-sensitive-cache-v2")
-    let generation = Data(nagramSensitiveMediaCacheGeneration.utf8)
-    guard (try? Data(contentsOf: marker)) != generation else { return }
+// A verdict is cheap to recompute but even a one-byte file takes a directory entry.
+private let cacheEntryLimit = 8192
+private let cacheSweepInterval = 256
+private let maintenanceQueue = DispatchQueue(label: "NagramSensitiveMedia.cacheMaintenance", qos: .utility)
+private var writesUntilSweep: [URL: Int] = [:] // Only accessed on maintenanceQueue.
+
+public func nagramMaintainSensitiveMediaCache(in directory: URL, refreshSizes: @escaping ([URL]) -> Void) {
+    maintenanceQueue.async {
+        let count = nagramPruneSensitiveMediaCache(in: directory, limit: cacheEntryLimit, registerExisting: true, refreshSizes: refreshSizes)
+        writesUntilSweep[directory] = sweepInterval(afterKeeping: count)
+    }
+}
+
+func nagramSensitiveMediaCacheDidWrite(at url: URL, refreshSizes: @escaping ([URL]) -> Void) {
+    refreshSizes([url])
+    maintenanceQueue.async {
+        let directory = url.deletingLastPathComponent()
+        let remaining = (writesUntilSweep[directory] ?? cacheSweepInterval) - 1
+        if remaining > 0 {
+            writesUntilSweep[directory] = remaining
+        } else {
+            let count = nagramPruneSensitiveMediaCache(in: directory, limit: cacheEntryLimit, registerExisting: false, refreshSizes: refreshSizes)
+            writesUntilSweep[directory] = sweepInterval(afterKeeping: count)
+        }
+    }
+}
+
+private func sweepInterval(afterKeeping count: Int) -> Int {
+    return max(cacheSweepInterval, cacheEntryLimit - count)
+}
+
+// Account startup also reconciles sizes after an interrupted write or an upgrade
+// from a release that did not report cache sizes. Later sweeps only report removals.
+@discardableResult
+func nagramPruneSensitiveMediaCache(in directory: URL, limit: Int, registerExisting: Bool, refreshSizes: ([URL]) -> Void) -> Int {
     let files = FileManager.default
-    guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return }
+    guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return limit }
     let currentPrefix = nagramSensitiveMediaCacheGeneration + "-"
+    var current: [URL] = []
+    var removed: [URL] = []
+    func remove(_ url: URL) {
+        if unlink(url.path) == 0 || errno == ENOENT {
+            removed.append(url)
+        }
+    }
     for name in names {
+        if name == ".nagram-sensitive-cache-v2" {
+            remove(directory.appendingPathComponent(name))
+            continue
+        }
         let namespace: Substring
         if let separator = name.lastIndex(of: ":") {
             let representation = name[name.index(after: separator)...]
@@ -161,8 +207,26 @@ public func nagramRemoveLegacySensitiveMediaCache(in directory: URL) {
         } else {
             continue
         }
-        guard namespace.hasPrefix("v1-") || (namespace.hasPrefix("v2-") && !namespace.hasPrefix(currentPrefix)) else { continue }
-        if unlink(directory.appendingPathComponent(name).path) != 0 && errno != ENOENT { return }
+        let url = directory.appendingPathComponent(name)
+        if namespace.hasPrefix(currentPrefix) {
+            current.append(url)
+        } else if namespace.hasPrefix("v1-") || namespace.hasPrefix("v2-") {
+            remove(url)
+        }
     }
-    try? generation.write(to: marker, options: .atomic)
+    if current.count > limit {
+        let dated = current.compactMap { url -> (url: URL, modified: Date)? in
+            guard let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return nil }
+            return (url, modified)
+        }.sorted { lhs, rhs in
+            if lhs.modified != rhs.modified { return lhs.modified < rhs.modified }
+            return lhs.url.lastPathComponent < rhs.url.lastPathComponent
+        }
+        for entry in dated.prefix(current.count - limit) {
+            remove(entry.url)
+        }
+    }
+    // The index reads actual sizes on MediaBox's data queue, including racing rewrites.
+    refreshSizes(registerExisting ? Array(Set(current + removed)) : removed)
+    return min(current.count, limit)
 }

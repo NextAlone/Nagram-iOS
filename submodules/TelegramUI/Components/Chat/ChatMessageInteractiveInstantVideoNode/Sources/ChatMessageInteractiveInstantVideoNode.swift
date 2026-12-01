@@ -1247,12 +1247,8 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                         cover.frame = frame
                         cover.layer.cornerRadius = frame.width * 0.5
                         cover.clipsToBounds = true
-                        cover.revealsPendingOnMediaTap = true
                         let inset = frame.width * 0.15
                         cover.badgeInsets = UIEdgeInsets(top: inset, left: 0.0, bottom: 0.0, right: inset)
-                        if case .pending = strongSelf.sensitiveMedia.state, let statusNode = strongSelf.statusNode, statusNode.supernode === strongSelf {
-                            strongSelf.view.bringSubviewToFront(statusNode.view)
-                        }
                     }
                 }
             })
@@ -1717,18 +1713,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         guard let item = self.item, self.shouldOpen() else {
             return
         }
-        // MARK: NAGRAM — The complete clip can be analyzed after its normal download.
-        if self.sensitiveMedia.isCovered {
-            if case .pending = self.sensitiveMedia.state, let file = self.media, let status = self.status, case let .fetchStatus(fetchStatus) = status.mediaStatus {
-                switch fetchStatus {
-                case .Remote, .Paused:
-                    self.fetchDisposable.set(messageMediaFileInteractiveFetched(context: item.context, message: item.message, file: file, userInitiated: true).startStrict())
-                default:
-                    break
-                }
-            }
-            return
-        }
+        guard !self.sensitiveMedia.isCovered else { return } // MARK: NAGRAM
         if self.infoBackgroundNode.alpha.isZero {
             if let status = self.status, case let .fetchStatus(fetchStatus) = status.mediaStatus, case .Remote = fetchStatus {
                 item.context.sharedContext.mediaManager.playlistControl(.playback(.pause), type: .voice)
@@ -1745,14 +1730,6 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         // MARK: NAGRAM
         if let cover = self.sensitiveMedia.cover, let result = cover.hitTest(self.view.convert(point, to: cover), with: event) {
-            if self.sensitiveMedia.state == .pending, let status = self.statusNode, !status.isHidden, status.frame.contains(point) {
-                switch status.state {
-                case .download, .progress(_, true, _, _):
-                    return self.view
-                default:
-                    break
-                }
-            }
             return result
         }
         if let audioTranscriptionButton = self.audioTranscriptionButton, !audioTranscriptionButton.isHidden, audioTranscriptionButton.frame.contains(point) {

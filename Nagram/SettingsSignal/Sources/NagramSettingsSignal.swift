@@ -59,7 +59,9 @@ public func nagramSensitiveMediaContentTypesSignal() -> Signal<Set<NagramSensiti
 private func nagramSensitiveMediaSelectionSignal<T: Equatable>(_ read: @escaping () -> T) -> Signal<T, NoError> {
     return Signal { subscriber in
         let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: NagramDemoMode.userDefaults, queue: nil) { _ in
-            subscriber.putNext(read())
+            // UserDefaults posts inside its setter. Let the write finish before either
+            // the settings list or an active media filter reads the selected values.
+            DispatchQueue.main.async { subscriber.putNext(read()) }
         }
         subscriber.putNext(read())
         return ActionDisposable { NotificationCenter.default.removeObserver(observer) }

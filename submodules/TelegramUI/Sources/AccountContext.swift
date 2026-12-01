@@ -315,11 +315,10 @@ public final class AccountContextImpl: AccountContext {
         self.sharedContextImpl = sharedContext
         self.account = account
         self.engine = TelegramEngine(account: account)
-        // MARK: NAGRAM — Remove obsolete analysis records when opening the account.
-        let cacheDirectory = URL(fileURLWithPath: account.postbox.mediaBox.basePath).appendingPathComponent("cache", isDirectory: true)
-        DispatchQueue.global(qos: .utility).async {
-            nagramRemoveLegacySensitiveMediaCache(in: cacheDirectory)
-        }
+        // MARK: NAGRAM — Prune this account's analysis cache and register existing verdicts in Storage Usage.
+        let resources = self.engine.resources
+        let cacheDirectory = URL(fileURLWithPath: resources.mediaBasePath).appendingPathComponent("cache", isDirectory: true)
+        nagramMaintainSensitiveMediaCache(in: cacheDirectory, refreshSizes: resources.refreshCachedRepresentationSizes(at:))
         
         self.imageCache = DirectMediaImageCache(account: account)
         

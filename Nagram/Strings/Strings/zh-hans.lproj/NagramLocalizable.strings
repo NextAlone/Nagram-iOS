@@ -236,11 +236,9 @@
 "Nagram.MaskSensitiveMedia.EnableWarningTitle" = "开启系统敏感内容警告";
 "Nagram.MaskSensitiveMedia.EnableWarningText" = "要让 Nagram 检测并遮罩图片和视频，请前往系统“设置”→“隐私与安全”→“敏感内容警告”，打开此功能，并确认已为 Nagram 开启。";
 "Nagram.MaskSensitiveMedia.Unavailable" = "系统检测当前不可用。需要 iOS 17 或更高版本，并在系统设置中为 Nagram 开启“敏感内容警告”或“通信安全”。";
-"Nagram.MaskSensitiveMedia.ShowUnchecked" = "显示未经检测的内容";
 "Nagram.MaskSensitiveMedia.Reveal" = "敏感内容，轻点查看";
 "Nagram.MaskSensitiveMedia.BeforeViewing" = "要查看这条媒体吗？";
 "Nagram.MaskSensitiveMedia.MissingCapability" = "当前版本缺少 Apple 要求的敏感内容分析权限，无法检测图片和视频。";
-"Nagram.MaskSensitiveMedia.UncheckedGuidance" = "这张图片或这段视频尚未完成检测。要现在查看吗？";
 "Nagram.MaskSensitiveMedia.Guidance" = "这张图片或这段视频可能让你感到不舒服。你可以让它继续隐藏，也可以和信任的人聊一聊。";
 "Nagram.MaskSensitiveMedia.KeepCovered" = "保持隐藏";
 "Nagram.MaskSensitiveMedia.View" = "查看";

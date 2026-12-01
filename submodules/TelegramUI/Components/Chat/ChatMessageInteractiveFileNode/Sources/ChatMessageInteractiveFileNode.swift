@@ -333,7 +333,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode, UIGestureRecog
     
     @objc private func progressPressed() {
         // MARK: NAGRAM — Opening by the file name also requires revealing a flagged thumbnail.
-        if self.sensitiveMedia.isCovered, case .sensitive = self.sensitiveMedia.state {
+        if self.sensitiveMedia.isCovered {
             self.sensitiveMedia.cover?.sendActions(for: .touchUpInside)
             return
         }
@@ -1549,7 +1549,6 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode, UIGestureRecog
                                 // MARK: NAGRAM
                                 strongSelf.sensitiveMedia.update(context: arguments.context, peerId: arguments.message.id.peerId, identity: arguments.message.id, media: .file(arguments.file), isThumbnail: true, display: .smallest, allowsPersistentCache: EngineMessage(arguments.message).allowsSensitiveMediaDiskCache) { [weak iconNode] cover in
                                     guard let iconNode else { return }
-                                    cover.revealsPendingOnMediaTap = true
                                     iconNode.view.addSubview(cover)
                                     cover.frame = iconNode.bounds
                                     cover.layer.cornerRadius = compactThumbnailSize != nil ? chatMessageBubblelessFileThumbnailCornerRadius : 8.0
@@ -2313,16 +2312,6 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode, UIGestureRecog
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         // MARK: NAGRAM
         if self.iconNode?.isHidden == false, let cover = self.sensitiveMedia.cover, let result = cover.hitTest(self.view.convert(point, to: cover), with: event) {
-            if self.sensitiveMedia.state == .pending {
-                for status in [self.statusNode, self.streamingStatusNode].compactMap({ $0 }) where !status.isHidden && status.bounds.contains(self.view.convert(point, to: status.view)) {
-                    switch status.state {
-                    case .download, .progress(_, true, _, _):
-                        return self.view
-                    default:
-                        break
-                    }
-                }
-            }
             return result
         }
         if self.dateAndStatusNode.supernode != nil {

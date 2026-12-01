@@ -787,20 +787,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                let dateControl = self.dateAndStatusNode.hitTest(self.view.convert(point, to: self.dateAndStatusNode.view), with: event) {
                 return dateControl
             }
-            if self.sensitiveMedia.state == .pending {
-                if let badge = self.badgeNode, badge.hasDownloadControl, let button = badge.hitTest(self.view.convert(point, to: badge.view), with: event) {
-                    return button
-                }
-                if let status = self.statusNode, !status.isHidden, status.bounds.contains(self.view.convert(point, to: status.view)) {
-                    switch status.state {
-                    case .download, .progress(_, _, _, true, _):
-                        // The native radial control is driven by imageTap on the image view.
-                        return self.imageNode.view
-                    default:
-                        break
-                    }
-                }
-            }
             return result
         }
         return super.hitTest(point, with: event)
@@ -808,11 +794,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     
     @objc private func imageTap(_ recognizer: UITapGestureRecognizer) {
         if case .ended = recognizer.state {
-            // MARK: NAGRAM — A pending download control can transfer bytes, including for streamable video.
-            if self.sensitiveMedia.isCovered {
-                if self.sensitiveMedia.state == .pending { self.progressPressed(canActivate: false) }
-                return
-            }
+            guard !self.sensitiveMedia.isCovered else { return } // MARK: NAGRAM
             let point = recognizer.location(in: self.imageNode.view)
             if let _ = self.attributes?.updatingMedia {
                 if let statusNode = self.statusNode, statusNode.frame.contains(point) {
@@ -2719,7 +2701,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             let posterDisplay: NagramSensitiveMediaDisplay = strongSelf.imageUsesVideoPoster ? .videoPoster(sensitiveVideoPoster) : analysisDisplay
                             strongSelf.sensitiveMedia.update(context: context, peerId: engineMessage.id.peerId, surface: analysisSurface, messageId: engineMessage.id, identity: engineMessage.id, media: analysisMedia, isThumbnail: isVideoPoster, display: posterDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
                                 guard let strongSelf else { return }
-                                cover.revealsPendingOnMediaTap = true
                                 let host = strongSelf.pinchContainerNode.contentNode.view
                                 cover.frame = strongSelf.imageNode.frame
                                 cover.applyChatMask(to: cover, corners: videoCorners)
@@ -2727,11 +2708,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 host.addSubview(cover)
                                 if strongSelf.dateAndStatusNode.supernode === strongSelf.pinchContainerNode.contentNode {
                                     host.bringSubviewToFront(strongSelf.dateAndStatusNode.view)
-                                }
-                                if case .pending = strongSelf.sensitiveMedia.state {
-                                    for control in [strongSelf.statusNode as ASDisplayNode?, strongSelf.badgeNode as ASDisplayNode?].compactMap({ $0 }) where control.supernode === strongSelf.pinchContainerNode.contentNode {
-                                        host.bringSubviewToFront(control.view)
-                                    }
                                 }
                             }
                             
@@ -3394,8 +3370,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         return
                     }
                     switch fetchStatus {
-                        case .Paused where strongSelf.sensitiveMedia.isCovered: // MARK: NAGRAM
-                            strongSelf.progressPressed(canActivate: false)
                         case .Remote, .Fetching:
                             strongSelf.progressPressed(canActivate: false)
                         default:

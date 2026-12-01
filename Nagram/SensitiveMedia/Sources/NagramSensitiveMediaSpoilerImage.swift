@@ -67,8 +67,8 @@ func nagramSensitiveMediaSpoilerImage(context: AccountContext, media: EngineMedi
     |> deliverOnMainQueue
 }
 
-/// Compact composite icons cannot host a cover layer. Withhold their pixels until the preview is cleared.
+/// Compact composite icons cannot host a cover layer. Hide their preview when it is flagged.
 public func nagramSensitiveStoryThumbnail(context: AccountContext, media: EngineMedia, display: NagramSensitiveMediaDisplay = .grid(width: 48, prefersVideoCover: false), image: Signal<UIImage?, NoError>) -> Signal<UIImage?, NoError> {
     return combineLatest(image, nagramSensitiveMediaState(context: context, peerId: nil, surface: .story, media: media, isThumbnail: true, display: display))
-    |> map { image, state in state == .unmasked ? image : nil }
+    |> map { image, state in state == .sensitive ? nil : image }
 }
