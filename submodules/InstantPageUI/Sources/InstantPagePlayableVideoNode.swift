@@ -6,6 +6,7 @@ import Display
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
+import TelegramUIPreferences // MARK: NAGRAM
 import AccountContext
 import RadialStatusNode
 import GalleryUI
@@ -41,8 +42,9 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
     }
     
     // MARK: NAGRAM
-    init(context: AccountContext, userLocation: MediaResourceUserLocation, allowsSensitiveMediaDiskCache: Bool, webPage: TelegramMediaWebpage, theme: InstantPageTheme, media: InstantPageMedia, interactive: Bool, openMedia: @escaping (InstantPageMedia) -> Void) {
+    init(context: AccountContext, sourceLocation: InstantPageSourceLocation, webPage: TelegramMediaWebpage, theme: InstantPageTheme, media: InstantPageMedia, interactive: Bool, openMedia: @escaping (InstantPageMedia) -> Void) {
         self.context = context
+        let userLocation = sourceLocation.userLocation
         self.userLocation = userLocation
         self.media = media
         self.interactive = interactive
@@ -69,7 +71,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
         super.init()
         
         self.addSubnode(self.videoNode)
-        self.sensitiveMedia.update(context: context, peerId: userLocation.sensitiveMediaPeerId, surface: .instantView, media: media.media, host: self.videoNode.layer, isThumbnail: false, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+        self.sensitiveMedia.update(context: context, peerId: sourceLocation.sensitiveMediaPeerId, surface: .instantView, media: media.media, host: self.videoNode.layer, isThumbnail: false, allowsPersistentCache: sourceLocation.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         
         if case let .file(file) = media.media {
             self.fetchedDisposable.set(context.engine.resources.fetch(reference: AnyMediaReference.webPage(webPage: WebpageReference(webPage), media: file).resourceReference(file.resource), userLocation: userLocation, userContentType: .video).start())

@@ -468,7 +468,7 @@ func openResolvedUrlImpl(
             // MARK: NAGRAM — Keep a chat link's filtering scope when opening Instant View.
             let sourceLocation: InstantPageSourceLocation
             if case let .chat(peerId, message, _) = urlContext {
-                sourceLocation = InstantPageSourceLocation(userLocation: .peer(peerId), peerType: .channel, sourceMessageIsSelfExpiring: message?.isSelfExpiring ?? false)
+                sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel, sensitiveMediaPeerId: peerId, sourceMessageIsSelfExpiring: message?.isSelfExpiring ?? false)
             } else {
                 sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel)
             }

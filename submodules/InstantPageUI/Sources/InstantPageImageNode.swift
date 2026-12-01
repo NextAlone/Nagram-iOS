@@ -399,7 +399,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
             isThumbnail = true
             display = .photo(width: 1280)
         }
-        self.sensitiveMedia.update(context: self.context, peerId: self.sourceLocation.userLocation.sensitiveMediaPeerId, surface: self.sensitiveMediaSurface, media: source, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: self.sourceLocation.allowsSensitiveMediaDiskCache, imageData: self.externalAnalysisData?.get())
+        self.sensitiveMedia.update(context: self.context, peerId: self.sourceLocation.sensitiveMediaPeerId, surface: self.sensitiveMediaSurface, media: source, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: self.sourceLocation.allowsSensitiveMediaDiskCache, imageData: self.externalAnalysisData?.get())
     }
     
     private func loadExternalImage(resourceUrl: String) {

@@ -37,6 +37,7 @@ public func openInstantPageMedia(
     webPage: TelegramMediaWebpage,
     context: AccountContext,
     userLocation: MediaResourceUserLocation,
+    sensitiveMediaPeerId: EnginePeer.Id? = nil, // MARK: NAGRAM
     sensitiveMediaSurface: NagramSensitiveMediaSurface = .instantView, // MARK: NAGRAM
     allowsSensitiveMediaDiskCache: Bool = true, // MARK: NAGRAM
     captureProtected: Bool = false,
@@ -117,7 +118,7 @@ public func openInstantPageMedia(
 
     if let centralIndex = centralIndex {
         // MARK: NAGRAM — Carry the article policy into the gallery.
-        let controller = InstantPageGalleryController(context: context, userLocation: userLocation, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, captureProtected: captureProtected, replaceRootController: { _, _ in
+        let controller = InstantPageGalleryController(context: context, userLocation: userLocation, sensitiveMediaPeerId: sensitiveMediaPeerId, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, captureProtected: captureProtected, replaceRootController: { _, _ in
         }, baseNavigationController: baseNavigationController())
         let hiddenMediaDisposable = MetaDisposable()
         hiddenMediaDisposable.set((controller.hiddenMedia |> deliverOnMainQueue).start(next: { entry in

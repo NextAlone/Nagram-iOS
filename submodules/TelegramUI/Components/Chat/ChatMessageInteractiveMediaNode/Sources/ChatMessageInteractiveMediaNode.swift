@@ -2717,7 +2717,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             strongSelf.mediaAllowsPinch = !isSecretMedia && !isExtendedMediaPreview && !hasSpoiler && !concealSensitiveMedia
                             strongSelf.pinchContainerNode.isPinchGestureEnabled = strongSelf.mediaAllowsPinch && !strongSelf.sensitiveMedia.isCovered
                             let posterDisplay: NagramSensitiveMediaDisplay = strongSelf.imageUsesVideoPoster ? .videoPoster(sensitiveVideoPoster) : analysisDisplay
-                            strongSelf.sensitiveMedia.update(context: context, peerId: engineMessage.id.peerId, surface: analysisSurface, identity: engineMessage.id, media: analysisMedia, isThumbnail: isVideoPoster, display: posterDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
+                            strongSelf.sensitiveMedia.update(context: context, peerId: engineMessage.id.peerId, surface: analysisSurface, messageId: engineMessage.id, identity: engineMessage.id, media: analysisMedia, isThumbnail: isVideoPoster, display: posterDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
                                 guard let strongSelf else { return }
                                 cover.revealsPendingOnMediaTap = true
                                 let host = strongSelf.pinchContainerNode.contentNode.view

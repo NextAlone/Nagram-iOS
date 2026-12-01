@@ -65,7 +65,39 @@ public final class NagramOpenedVideo {
     }
 }
 
-func nagramWhileVideoIsClosed(context: AccountContext, media: EngineMedia, analyze: @escaping () -> Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
+// A grid can flag its own cover or a generated frame before the file has a final verdict.
+private final class SensitiveVideoPreviews {
+    static let shared = SensitiveVideoPreviews()
+    let results = NSCache<NSString, NSNumber>()
+    let changes = ValuePipe<Set<String>>()
+
+    init() { self.results.countLimit = 1024 }
+
+    func record(paths: Set<String>, policy: Int) {
+        var added = Set<String>()
+        for path in paths {
+            let key = "\(policy):\(path)"
+            if self.results.object(forKey: key as NSString) == nil {
+                self.results.setObject(NSNumber(value: true), forKey: key as NSString)
+                added.insert(key)
+            }
+        }
+        if !added.isEmpty { self.changes.putNext(added) }
+    }
+}
+
+func nagramOpenedVideoState(context: AccountContext, media: EngineMedia, policy: Int, stored: Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
+    let keys = Set(videoPaths(context: context, media: media).map { "\(policy):\($0)" })
+    let previews = SensitiveVideoPreviews.shared
+    if keys.contains(where: { previews.results.object(forKey: $0 as NSString) != nil }) {
+        return .single(.sensitive)
+    }
+    let flagged = previews.changes.signal() |> filter { !$0.isDisjoint(with: keys) } |> map { _ in true }
+    return combineLatest(queue: .mainQueue(), stored, .single(false) |> then(flagged))
+        |> map { state, flagged in flagged ? .sensitive : state }
+}
+
+func nagramWhileVideoIsClosed(context: AccountContext, media: EngineMedia, policy: Int, analyze: @escaping () -> Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
     let paths = videoPaths(context: context, media: media)
     guard !paths.isEmpty else { return analyze() }
     return deferred {
@@ -75,7 +107,10 @@ func nagramWhileVideoIsClosed(context: AccountContext, media: EngineMedia, analy
         |> distinctUntilChanged
         |> mapToSignal { canAnalyze -> Signal<NagramSensitiveMediaState, NoError> in
             guard canAnalyze else { return .single(lastState) }
-            return analyze() |> afterNext { lastState = $0 }
+            return analyze() |> afterNext { state in
+                lastState = state
+                if state == .sensitive { SensitiveVideoPreviews.shared.record(paths: paths, policy: policy) }
+            }
         }
     }
 }

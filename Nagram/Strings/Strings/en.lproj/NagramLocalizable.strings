@@ -220,6 +220,7 @@
 "Nagram.SkipSensitiveContentWarning" = "Auto-Show Masked Content";
 "Nagram.MaskSensitiveMedia" = "Mask Sensitive Photos and Videos";
 "Nagram.MaskSensitiveMedia.Footer" = "Apple checks media on this device. Sensitive media is covered and marked NSFW in the upper-right corner. Tap the cover to view it.";
+"Nagram.MaskSensitiveMedia.ExperimentalNotice" = "This feature is experimental. Checking photos and videos may reduce battery life. Please let us know if it flags or misses content by mistake, or if you notice unusual battery drain.";
 "Nagram.MaskSensitiveMedia.Scope" = "Filtering Scope";
 "Nagram.MaskSensitiveMedia.Scope.privateChats" = "Private Chats";
 "Nagram.MaskSensitiveMedia.Scope.groups" = "Groups";

@@ -3614,7 +3614,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                     let peerLocation = MediaResourceUserLocation.peer(peer.id)
                                     sourceLocation = InstantPageSourceLocation(userLocation: peerLocation, peerType: peerType)
                                 } else {
-                                    sourceLocation = InstantPageSourceLocation(userLocation: .peer(peerId), peerType: .channel) // MARK: NAGRAM
+                                    sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel, sensitiveMediaPeerId: peerId) // MARK: NAGRAM
                                 }
                             } else {
                                 sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel)
@@ -10330,12 +10330,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 commit()
                             })
                         } else {
-                            self.context.sharedContext.openWebApp(
+                            openWebAppImpl( // MARK: NAGRAM
                                 context: self.context,
                                 parentController: self,
                                 updatedPresentationData: self.updatedPresentationData,
                                 botPeer: peer,
                                 chatPeer: nil,
+                                sensitiveMediaPeerId: self.chatLocation.peerId,
                                 threadId: nil,
                                 buttonText: "",
                                 url: "",

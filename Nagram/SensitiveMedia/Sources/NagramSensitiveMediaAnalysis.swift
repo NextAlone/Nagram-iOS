@@ -162,6 +162,7 @@ private final class AnalysisQueue {
 
     private let queue = Queue(name: "NagramSensitiveMedia.analysis", qos: .utility)
     private let results = NSCache<NSString, NSNumber>()
+    private let verdictUpdates = ValuePipe<String>()
     private var requests: [String: Request] = [:]
     private var scheduler = NagramAnalysisScheduler<Request>()
     private final class SampledFrames {
@@ -179,6 +180,20 @@ private final class AnalysisQueue {
         key.reuse.memory ? self.results.object(forKey: key.path as NSString)?.boolValue : nil
     }
 
+    // The gallery can read and observe completed preview work without enqueuing any analysis.
+    func observeStoredVerdict(key: AnalysisKey) -> Signal<Bool?, NoError> {
+        guard key.reuse.memory else { return .single(nil) }
+        return deferred {
+            var verdict = self.cachedResult(key: key)
+            if verdict == nil, key.reuse.disk, let data = try? Data(contentsOf: URL(fileURLWithPath: key.path)) {
+                verdict = (try? JSONDecoder().decode(AnalysisRecord.self, from: data))?.verdict
+            }
+            return .single(verdict) |> then(self.verdictUpdates.signal()
+                |> filter { $0 == key.path }
+                |> map { _ in self.cachedResult(key: key) })
+        } |> runOn(self.queue)
+    }
+
     func hasAnalyzedFrames(key: AnalysisKey) -> Bool {
         key.reuse.memory && self.sampled.object(forKey: key.path as NSString) != nil
     }
@@ -188,6 +203,7 @@ private final class AnalysisQueue {
         if request.key.reuse.memory, let verdict = request.record.verdict {
             self.sampled.removeObject(forKey: request.key.path as NSString)
             self.results.setObject(NSNumber(value: verdict), forKey: request.key.path as NSString)
+            self.verdictUpdates.putNext(request.key.path)
         }
         if request.key.reuse.disk, let data = try? JSONEncoder().encode(request.record) {
             try? data.write(to: URL(fileURLWithPath: request.key.path), options: .atomic)
@@ -303,11 +319,10 @@ private final class AnalysisQueue {
 }
 
 @available(iOS 17.0, *)
-private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resources, isThumbnail: Bool, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, imageData: Signal<Data, NoError>?, policy: Int) -> Signal<NagramSensitiveMediaState, NoError> {
+private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resources, isThumbnail: Bool, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, imageData: Signal<Data, NoError>?, policy: Int, cachedVideoOnly: Bool = false) -> Signal<NagramSensitiveMediaState, NoError> {
     var checks: [Signal<NagramSensitiveMediaState, NoError>] = []
     var hasSensitiveResult = false
-    let os = ProcessInfo.processInfo.operatingSystemVersion
-    let namespace = "v2-\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)-\(policy)"
+    let namespace = "\(nagramSensitiveMediaCacheGeneration)-\(policy)"
 
     // Some gallery and layer-only callers have no message. Treat all representations of
     // an encrypted file/photo alike, including ordinary-looking previews and tiny images.
@@ -342,6 +357,10 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
     func addCheck(_ input: Signal<AnalysisInput, NoError>, key: AnalysisKey, canClear: Bool, evidence: NagramImageEvidence = .complete, snapshots: Signal<AnalysisInput, NoError>? = nil) {
         func state(for result: Bool?) -> NagramSensitiveMediaState {
             NagramSensitiveMediaState(result: result, canClear: canClear, evidence: evidence)
+        }
+        if cachedVideoOnly {
+            checks.append(AnalysisQueue.shared.observeStoredVerdict(key: key) |> map(state(for:)))
+            return
         }
         if let cached = AnalysisQueue.shared.cachedResult(key: key) {
             if cached { hasSensitiveResult = true }
@@ -486,12 +505,13 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
 
     if hasSensitiveResult { return .single(.sensitive) }
     guard !checks.isEmpty else {
+        if cachedVideoOnly { return .single(.pending) }
         if case .image = media { return .single(.pending) }
         return .single(.unmasked)
     }
     let base = combineLatest(queue: .mainQueue(), checks) |> map(NagramSensitiveMediaState.combined)
     let result: Signal<NagramSensitiveMediaState, NoError>
-    if case let .videoPoster(poster) = display, case let .file(file) = media {
+    if !cachedVideoOnly, case let .videoPoster(poster) = display, case let .file(file) = media {
         let resource = EngineMediaResource(file.resource)
         let displayed = poster.frame(for: resource.id) |> mapToSignal { frame -> Signal<NagramSensitiveMediaState?, NoError> in
             switch frame {
@@ -537,7 +557,7 @@ private final class SensitiveMediaPolicy {
     }
 }
 
-public func nagramSensitiveMediaState(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, media: EngineMedia, isThumbnail: Bool = false, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil, policyUpdated: ((Int?) -> Void)? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
+public func nagramSensitiveMediaState(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, media: EngineMedia, isThumbnail: Bool = false, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil, cachedVideoOnly: Bool = false, policyUpdated: ((Int?) -> Void)? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
     guard #available(iOS 17.0, *) else { return .single(.unmasked) }
     return SensitiveMediaPolicy.shared.current.get()
     |> deliverOnMainQueue
@@ -551,7 +571,11 @@ public func nagramSensitiveMediaState(context: AccountContext, peerId: EnginePee
             policyUpdated?(included == false ? nil : policy)
             guard let included else { return .single(.pending) }
             guard included else { return .single(.unmasked) }
-            return nagramWhileVideoIsClosed(context: context, media: media) {
+            if cachedVideoOnly {
+                let stored = analyzeMedia(media, resources: context.engine.resources, isThumbnail: false, display: .photo(width: 1280), allowsPersistentCache: allowsPersistentCache, imageData: nil, policy: policy, cachedVideoOnly: true)
+                return .single(.pending) |> then(nagramOpenedVideoState(context: context, media: media, policy: policy, stored: stored))
+            }
+            return nagramWhileVideoIsClosed(context: context, media: media, policy: policy) {
                 analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policy: policy)
             }
         }

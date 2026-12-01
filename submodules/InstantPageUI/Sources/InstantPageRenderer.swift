@@ -777,7 +777,7 @@ public final class InstantPageV2View: UIView {
                             frame: itemFrame,
                             context: context,
                             userLocation: .other,
-                            sensitiveMediaPeerId: renderContext.sourceLocation.userLocation.sensitiveMediaPeerId, // MARK: NAGRAM
+                            sensitiveMediaPeerId: renderContext.sourceLocation.sensitiveMediaPeerId, // MARK: NAGRAM
                             allowsSensitiveMediaDiskCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache, // MARK: NAGRAM
                             theme: theme,
                             captureProtected: renderContext.captureProtected

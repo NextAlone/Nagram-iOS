@@ -134,14 +134,35 @@ func nagramContentVerdict(_ content: NagramAnalysisContent, directory: URL, name
     return try await ContentAnalysisRequests.shared.verdict(at: url, analyze: analyze)
 }
 
-// Legacy records did not distinguish secret or expiring messages. Remove them on
-// account startup even when the user has since disabled sensitive media analysis.
+let nagramSensitiveMediaCacheGeneration: String = {
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    return "v2-\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+}()
+
+// Policies can change while analyses are running. Keep every policy for the
+// current OS, and discard older generations even when analysis is disabled.
 public func nagramRemoveLegacySensitiveMediaCache(in directory: URL) {
     let marker = directory.appendingPathComponent(".nagram-sensitive-cache-v2")
+    let generation = Data(nagramSensitiveMediaCacheGeneration.utf8)
+    guard (try? Data(contentsOf: marker)) != generation else { return }
     let files = FileManager.default
-    guard !files.fileExists(atPath: marker.path), let names = try? files.contentsOfDirectory(atPath: directory.path) else { return }
-    for name in names where name.hasPrefix("nagram-sensitive-content-v1-") || name.contains(":nagram-sensitive-v1-") {
+    guard let names = try? files.contentsOfDirectory(atPath: directory.path) else { return }
+    let currentPrefix = nagramSensitiveMediaCacheGeneration + "-"
+    for name in names {
+        let namespace: Substring
+        if let separator = name.lastIndex(of: ":") {
+            let representation = name[name.index(after: separator)...]
+            guard representation.hasPrefix("nagram-sensitive-") else { continue }
+            namespace = representation.dropFirst("nagram-sensitive-".count)
+        } else if name.hasPrefix("nagram-sensitive-verdict-") {
+            namespace = name.dropFirst("nagram-sensitive-verdict-".count)
+        } else if name.hasPrefix("nagram-sensitive-content-v1-") {
+            namespace = name.dropFirst("nagram-sensitive-content-".count)
+        } else {
+            continue
+        }
+        guard namespace.hasPrefix("v1-") || (namespace.hasPrefix("v2-") && !namespace.hasPrefix(currentPrefix)) else { continue }
         if unlink(directory.appendingPathComponent(name).path) != 0 && errno != ENOENT { return }
     }
-    files.createFile(atPath: marker.path, contents: nil)
+    try? generation.write(to: marker, options: .atomic)
 }

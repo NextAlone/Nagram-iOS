@@ -220,6 +220,7 @@
 "Nagram.SkipSensitiveContentWarning" = "非表示のコンテンツを自動表示";
 "Nagram.MaskSensitiveMedia" = "センシティブな写真と動画を隠す";
 "Nagram.MaskSensitiveMedia.Footer" = "Apple の機能を使って端末上で検出します。センシティブな写真と動画は覆われ、右上に NSFW と表示されます。タップすると表示できます。";
+"Nagram.MaskSensitiveMedia.ExperimentalNotice" = "この機能は試験段階です。写真や動画の解析でバッテリーの消費が増えることがあります。誤検出や見逃し、普段より早い電池の減りに気づいたら、ぜひお知らせください。";
 "Nagram.MaskSensitiveMedia.Scope" = "フィルタリングの対象";
 "Nagram.MaskSensitiveMedia.Scope.privateChats" = "個人チャット";
 "Nagram.MaskSensitiveMedia.Scope.groups" = "グループ";

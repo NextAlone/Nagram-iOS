@@ -131,7 +131,7 @@ public final class NagramSensitiveMediaCover: UIButton {
     private var chatMask: (corners: ImageCorners, size: CGSize, image: UIImage)?
     private let uncheckedLabel = UILabel()
     private var analysisState = NagramSensitiveMediaState.unmasked
-    private var revealedState: NagramSensitiveMediaState?
+    private(set) var revealedState: NagramSensitiveMediaState?
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
@@ -210,6 +210,10 @@ public final class NagramSensitiveMediaCover: UIButton {
         return context.generateImage()?.resizableImage(withCapInsets: caps, resizingMode: .stretch)
     }
 
+    func restoreReveal(_ state: NagramSensitiveMediaState?) {
+        self.revealedState = state
+    }
+
     func forgetReveal() {
         self.revealedState = nil
         self.revealPoint = nil
@@ -223,7 +227,7 @@ public final class NagramSensitiveMediaCover: UIButton {
     }
 
     public func update(state: NagramSensitiveMediaState) {
-        if state == .unmasked {
+        if state == .unmasked || (state == .sensitive && self.revealedState == .pending) {
             self.revealedState = nil
         }
         self.analysisState = state

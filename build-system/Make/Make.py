@@ -20,6 +20,7 @@ import ICUImportCheck
 import PostboxImportCheck
 
 
+# MARK: NAGRAM — Carry the main app entitlements through build configuration.
 class ResolvedCodesigningData:
     def __init__(self, app_entitlements, use_xcode_managed_codesigning):
         self.app_entitlements = app_entitlements
@@ -455,6 +456,7 @@ def resolve_codesigning(arguments, base_path, build_configuration, provisioning_
         profile_source.copy_profiles_to_destination(destination_path=additional_codesigning_output_path + '/profiles')
         profile_source.copy_certificates_to_destination(destination_path=additional_codesigning_output_path + '/certs')
 
+    # MARK: NAGRAM
     return ResolvedCodesigningData(
         app_entitlements=profile_source.resolve_app_entitlements(),
         use_xcode_managed_codesigning=profile_source.use_xcode_managed_codesigning()
@@ -488,6 +490,7 @@ def resolve_configuration(base_path, bazel_command_line: BazelCommandLine, argum
         provisioning_profiles_path=provisioning_path,
         additional_codesigning_output_path=additional_codesigning_output_path
     )
+    # MARK: NAGRAM
     if codesigning_data.app_entitlements is None:
         print('Could not find a valid aps-environment entitlement in the provided provisioning profiles')
         sys.exit(1)

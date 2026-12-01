@@ -34,6 +34,7 @@ class BuildConfiguration:
         self.enable_siri = enable_siri
         self.enable_icloud = enable_icloud
 
+    # MARK: NAGRAM — Generate capability flags from the main app entitlements.
     def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, app_entitlements, path):
         string = ''
         string += 'telegram_bazel_path = "{}"\n'.format(bazel_path)
@@ -191,6 +192,7 @@ def copy_profiles_from_directory(source_path, destination_path, team_id, bundle_
                     print('Warning: skipping provisioning profile at {} with bundle_id {} (base_name {})'.format(file_path, profile_name, profile_base_name))
 
 
+# MARK: NAGRAM — Read the main app entitlements for the selected profile.
 def resolve_app_entitlements_from_directory(source_path, team_id, bundle_id):
     for file_name in os.listdir(source_path):
         file_path = source_path + '/' + file_name
@@ -239,6 +241,7 @@ class CodesigningSource:
     def copy_profiles_to_destination(self, destination_path):
         raise Exception('Not implemented')
 
+    # MARK: NAGRAM
     def resolve_app_entitlements(self):
         raise Exception('Not implemented')
 
@@ -279,6 +282,7 @@ class GitCodesigningSource(CodesigningSource):
         source_path = self.working_dir + '/decrypted/profiles/{}'.format(self.codesigning_type)
         copy_profiles_from_directory(source_path=source_path, destination_path=destination_path, team_id=self.team_id, bundle_id=self.bundle_id)
 
+    # MARK: NAGRAM
     def resolve_app_entitlements(self):
         source_path = self.working_dir + '/decrypted/profiles/{}'.format(self.codesigning_type)
         return resolve_app_entitlements_from_directory(source_path=source_path, team_id=self.team_id, bundle_id=self.bundle_id)
@@ -311,6 +315,7 @@ class DirectoryCodesigningSource(CodesigningSource):
     def copy_profiles_to_destination(self, destination_path):
         copy_profiles_from_directory(source_path=self.directory_path + '/profiles', destination_path=destination_path, team_id=self.team_id, bundle_id=self.bundle_id)
 
+    # MARK: NAGRAM
     def resolve_app_entitlements(self):
         return resolve_app_entitlements_from_directory(source_path=self.directory_path + '/profiles', team_id=self.team_id, bundle_id=self.bundle_id)
 
@@ -331,6 +336,7 @@ class XcodeManagedCodesigningSource(CodesigningSource):
     def copy_profiles_to_destination(self, destination_path):
         pass
 
+    # MARK: NAGRAM
     def resolve_app_entitlements(self):
         return {"aps-environment": ""}
 

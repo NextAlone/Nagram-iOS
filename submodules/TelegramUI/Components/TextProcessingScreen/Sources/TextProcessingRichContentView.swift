@@ -58,7 +58,7 @@ final class TextProcessingRichContentView: UIView {
         let renderContext = InstantPageV2RenderContext(
             context: context,
             webpage: webpage,
-            sourceLocation: InstantPageSourceLocation(userLocation: sensitiveMediaPeerId.map(MediaResourceUserLocation.peer) ?? .other, peerType: .channel), // MARK: NAGRAM
+            sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .channel, sensitiveMediaPeerId: sensitiveMediaPeerId), // MARK: NAGRAM
             imageReference: { image in
                 return ImageMediaReference.standalone(media: image)
             },

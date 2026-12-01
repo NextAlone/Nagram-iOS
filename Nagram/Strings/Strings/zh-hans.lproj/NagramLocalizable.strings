@@ -220,6 +220,7 @@
 "Nagram.SkipSensitiveContentWarning" = "自动显示遮罩内容";
 "Nagram.MaskSensitiveMedia" = "遮罩敏感图片和视频";
 "Nagram.MaskSensitiveMedia.Footer" = "在设备上使用 Apple 的敏感内容检测。检测到敏感内容后会在右上角显示 NSFW，轻点遮罩可以查看。";
+"Nagram.MaskSensitiveMedia.ExperimentalNotice" = "此功能仍在实验中。分析图片和视频可能会缩短设备续航。如果遇到误判、漏判或耗电异常，欢迎反馈。";
 "Nagram.MaskSensitiveMedia.Scope" = "过滤范围";
 "Nagram.MaskSensitiveMedia.Scope.privateChats" = "私聊";
 "Nagram.MaskSensitiveMedia.Scope.groups" = "群组";

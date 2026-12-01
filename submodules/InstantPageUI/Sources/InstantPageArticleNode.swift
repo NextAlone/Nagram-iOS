@@ -6,6 +6,7 @@ import Display
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
+import TelegramUIPreferences // MARK: NAGRAM
 import AccountContext
 import PhotoResources
 
@@ -29,7 +30,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
     private var fetchedDisposable = MetaDisposable()
     
     // MARK: NAGRAM
-    init(context: AccountContext, item: InstantPageArticleItem, allowsSensitiveMediaDiskCache: Bool, webPage: TelegramMediaWebpage, strings: PresentationStrings, theme: InstantPageTheme, contentItems: [InstantPageItem], contentSize: CGSize, cover: TelegramMediaImage?, url: String, webpageId: EngineMedia.Id, openUrl: @escaping (InstantPageUrlItem) -> Void) {
+    init(context: AccountContext, item: InstantPageArticleItem, sourceLocation: InstantPageSourceLocation, webPage: TelegramMediaWebpage, strings: PresentationStrings, theme: InstantPageTheme, contentItems: [InstantPageItem], contentSize: CGSize, cover: TelegramMediaImage?, url: String, webpageId: EngineMedia.Id, openUrl: @escaping (InstantPageUrlItem) -> Void) {
         self.item = item
         self.url = url
         self.webpageId = webpageId
@@ -62,7 +63,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
             
             self.imageNode = imageNode
             self.addSubnode(imageNode)
-            self.sensitiveMedia.update(context: context, peerId: item.userLocation.sensitiveMediaPeerId, surface: .instantView, media: .image(image), host: imageNode.layer, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+            self.sensitiveMedia.update(context: context, peerId: sourceLocation.sensitiveMediaPeerId, surface: .instantView, media: .image(image), host: imageNode.layer, allowsPersistentCache: sourceLocation.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         }
         
         self.buttonNode.addTarget(self, action: #selector(self.buttonPressed), forControlEvents: .touchUpInside)

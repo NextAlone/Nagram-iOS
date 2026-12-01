@@ -37,15 +37,18 @@ open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate
 
     public var isSensitiveMediaCovered: Bool { self.sensitiveMedia.isCovered }
 
-    public func bindSensitiveMedia(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, media: EngineMedia?, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
-        self.sensitiveMedia.update(context: context, peerId: peerId, surface: surface, identity: AnyHashable(media?.id), media: media, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData) { [weak self] cover in
-            guard let self else { return }
-            cover.allowsPendingReveal = true
-            if cover.superview !== self.view {
-                self.view.insertSubview(cover, aboveSubview: self.scrollNode.view)
-            }
-            self.layoutSensitiveMediaCover()
+    public func bindSensitiveMedia(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, messageId: EngineMessage.Id? = nil, media: EngineMedia?, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
+        self.sensitiveMedia.update(context: context, peerId: peerId, surface: surface, messageId: messageId, identity: AnyHashable(media?.id), media: media, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData) { [weak self] cover in
+            self?.displaySensitiveMediaCover(cover)
         }
+    }
+
+    func displaySensitiveMediaCover(_ cover: NagramSensitiveMediaCover) {
+        cover.allowsPendingReveal = true
+        if cover.superview !== self.view {
+            self.view.insertSubview(cover, aboveSubview: self.scrollNode.view)
+        }
+        self.layoutSensitiveMediaCover()
     }
 
     private func layoutSensitiveMediaCover() {

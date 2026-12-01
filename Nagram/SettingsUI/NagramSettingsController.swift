@@ -16,7 +16,7 @@ import UIKit
 import UndoUI
 
 // MARK: NAGRAM — 增强设置页 UI。
-// 顶部 4 段(界面/会话/消息/其他)用 ItemListControllerTitle.sectionControl;段内用 section header 分层。
+// 顶部分页使用 ItemListControllerTitle.sectionControl，页内按设置分组。
 // 数据驱动:nagramGroups() 描述「tab → 段内分组(header/footer/行)」,加开关只改这张表。
 // 行类型 NagramRow:toggle(开关)/ choice(disclosure + ActionSheet 弹选,下载加速)/ slider(行内百分比滑杆,贴纸尺寸)。
 // 刷新机制:本地 updatePromise + bump()。toggle/choice 改值后调 bump() 触发列表重建(在 setter 返回之后,
@@ -27,6 +27,7 @@ private enum NagramTab: Int32, CaseIterable {
     case chats
     case messages
     case other
+    case experimental
 
     var titleKey: String {
         switch self {
@@ -34,6 +35,7 @@ private enum NagramTab: Int32, CaseIterable {
         case .chats: return "Nagram.Tab.Chats"
         case .messages: return "Nagram.Tab.Messages"
         case .other: return "Nagram.Tab.Other"
+        case .experimental: return "Nagram.Section.Experimental"
         }
     }
 
@@ -44,6 +46,7 @@ private enum NagramTab: Int32, CaseIterable {
         case .chats: return "chats"
         case .messages: return "messages"
         case .other: return "other"
+        case .experimental: return "experimental"
         }
     }
 }
@@ -326,8 +329,10 @@ private func nagramTabForDeepLinkSection(_ section: String?) -> NagramTab? {
         return .chats
     case "messages", "message", "m", "chat", "c", "stickers", "compose", "menu", "media", "services", "rules":
         return .messages
-    case "other", "o", "account", "a", "about", "privacy", "profile", "calls", "network", "config", "experimental", "e", "emoji":
+    case "other", "o", "account", "a", "about", "privacy", "profile", "calls", "network", "config", "emoji":
         return .other
+    case "experimental", "e":
+        return .experimental
     default:
         return nil
     }
@@ -606,11 +611,6 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.RegexFilters", action: regexFiltersAction),
         ]),
         // 其他
-        NagramGroup(tab: .other, headerKey: "Nagram.Section.Experimental", footerKeys: ["Nagram.MediaMetadata.Footer", "Nagram.FixLinkPreviews.Footer", "Nagram.RegisterTelegramLinks.Footer"], rows: [
-            .toggle(titleKey: "Nagram.MediaMetadata", get: { NagramSettings.shared.mediaMetadataEnabled }, set: { NagramSettings.shared.mediaMetadataEnabled = $0 }),
-            .toggle(titleKey: "Nagram.FixLinkPreviews", get: { NagramSettings.shared.fixLinkPreviews }, set: { NagramSettings.shared.fixLinkPreviews = $0 }),
-            .toggle(titleKey: "Nagram.RegisterTelegramLinks", get: { NagramSettings.shared.registerTelegramLinks }, set: { NagramSettings.shared.registerTelegramLinks = $0 }),
-        ]),
         NagramGroup(tab: .other, headerKey: "Nagram.Section.Profile", footerKeys: [], rows: [
             .toggle(titleKey: "Nagram.ShowProfileId", get: { NagramSettings.shared.showProfileId }, set: { NagramSettings.shared.showProfileId = $0 }),
             .toggle(titleKey: "Nagram.ShowDC", get: { NagramSettings.shared.showDC }, set: { NagramSettings.shared.showDC = $0 }),
@@ -619,13 +619,11 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.GroupProfileSettings", action: groupProfileSettingsAction),
             .navigation(titleKey: "Nagram.ProfileTabs", action: profileTabsAction),
         ]),
-        NagramGroup(tab: .other, headerKey: "Nagram.Section.Privacy", footerKeys: ["Nagram.PrivateNewContactDefaults.Footer", "Nagram.DisableFiltering.Footer", "Nagram.MaskSensitiveMedia.Footer", "Nagram.ForceCopy.Footer"], rows: [
+        NagramGroup(tab: .other, headerKey: "Nagram.Section.Privacy", footerKeys: ["Nagram.PrivateNewContactDefaults.Footer", "Nagram.DisableFiltering.Footer", "Nagram.ForceCopy.Footer"], rows: [
             .toggle(titleKey: "Nagram.HidePhoneInSettings", get: { NagramSettings.shared.hidePhoneInSettings }, set: { NagramSettings.shared.hidePhoneInSettings = $0 }),
             .toggle(titleKey: "Nagram.PrivateNewContactDefaults", get: { NagramSettings.shared.privateNewContactDefaults }, set: { NagramSettings.shared.privateNewContactDefaults = $0 }),
             .toggleWithEnabled(titleKey: "Nagram.DisableFiltering", get: sensitiveContentEnabled, set: setSensitiveContentEnabled, enabled: sensitiveContentCanAdjust, enableInteractiveChanges: false),
             .toggle(titleKey: "Nagram.SkipSensitiveContentWarning", get: { NagramSettings.shared.autoShowMaskedContent }, set: { NagramSettings.shared.autoShowMaskedContent = $0 }),
-            .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: setMaskSensitiveMedia),
-            .navigation(titleKey: "Nagram.MaskSensitiveMedia.Scope", action: sensitiveMediaScopeAction),
             .toggle(titleKey: "Nagram.ForceCopy", get: { NagramSettings.shared.forceCopyEnabled }, set: { NagramSettings.shared.forceCopyEnabled = $0 }),
         ]),
         NagramGroup(tab: .other, headerKey: "Nagram.Section.AutoInlineBot", footerKeys: ["Nagram.AutoInlineBot.Footer"], rows: [
@@ -642,6 +640,16 @@ private func nagramGroups(
         NagramGroup(tab: .other, headerKey: "Nagram.Section.SessionBackup", footerKeys: ["Nagram.SessionBackup.Footer"], rows: [
             .navigation(titleKey: "Nagram.SessionBackup", action: sessionBackupAction),
             .toggle(titleKey: "Nagram.SessionBackup.ICloud", get: { NagramSettings.shared.sessionBackupICloudSync }, set: { NagramSettings.shared.sessionBackupICloudSync = $0 }),
+        ]),
+        // 实验性功能
+        NagramGroup(tab: .experimental, headerKey: nil, footerKeys: ["Nagram.MaskSensitiveMedia.ExperimentalNotice", "Nagram.MaskSensitiveMedia.Footer"], rows: [
+            .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: setMaskSensitiveMedia),
+            .navigation(titleKey: "Nagram.MaskSensitiveMedia.Scope", action: sensitiveMediaScopeAction),
+        ]),
+        NagramGroup(tab: .experimental, headerKey: nil, footerKeys: ["Nagram.MediaMetadata.Footer", "Nagram.FixLinkPreviews.Footer", "Nagram.RegisterTelegramLinks.Footer"], rows: [
+            .toggle(titleKey: "Nagram.MediaMetadata", get: { NagramSettings.shared.mediaMetadataEnabled }, set: { NagramSettings.shared.mediaMetadataEnabled = $0 }),
+            .toggle(titleKey: "Nagram.FixLinkPreviews", get: { NagramSettings.shared.fixLinkPreviews }, set: { NagramSettings.shared.fixLinkPreviews = $0 }),
+            .toggle(titleKey: "Nagram.RegisterTelegramLinks", get: { NagramSettings.shared.registerTelegramLinks }, set: { NagramSettings.shared.registerTelegramLinks = $0 }),
         ]),
     ].filter { group in
         // 没有 iCloud KVS entitlement 的构建里同步不可用，不显示该分组。

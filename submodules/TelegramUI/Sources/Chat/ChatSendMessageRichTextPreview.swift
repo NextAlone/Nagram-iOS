@@ -54,7 +54,7 @@ final class ChatSendMessageRichTextPreview: ChatSendMessageContextScreenRichText
         let renderContext = InstantPageV2RenderContext(
             context: context,
             webpage: webpage,
-            sourceLocation: InstantPageSourceLocation(userLocation: peerId.map(MediaResourceUserLocation.peer) ?? .other, peerType: .channel), // MARK: NAGRAM
+            sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .channel, sensitiveMediaPeerId: peerId), // MARK: NAGRAM
             imageReference: { image in
                 return ImageMediaReference.standalone(media: image)
             },

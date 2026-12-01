@@ -1602,7 +1602,7 @@ final class BrowserInstantPageContent: UIView, BrowserContent, UIScrollViewDeleg
         
         if let centralIndex = centralIndex {
             // MARK: NAGRAM — Keep message expiry when opening the article gallery.
-            let controller = InstantPageGalleryController(context: self.context, userLocation: self.sourceLocation.userLocation, allowsSensitiveMediaDiskCache: self.sourceLocation.allowsSensitiveMediaDiskCache, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, replaceRootController: { _, _ in
+            let controller = InstantPageGalleryController(context: self.context, userLocation: self.sourceLocation.userLocation, sensitiveMediaPeerId: self.sourceLocation.sensitiveMediaPeerId, allowsSensitiveMediaDiskCache: self.sourceLocation.allowsSensitiveMediaDiskCache, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, replaceRootController: { _, _ in
             }, baseNavigationController: self.getNavigationController(), getPreloadedResource: { [weak self] url in
                 return self?.getPreloadedResource(url)
             })

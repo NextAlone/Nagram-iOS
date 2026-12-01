@@ -5592,7 +5592,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                         
                         avatarMediaNodeTransition.updateFrame(node: avatarMediaNode, frame: avatarFrame)
-                        avatarMediaNode.updateLayout(message: avatarContentImageSpec.message, surface: avatarContentImageSpec.sensitiveMediaSurface, size: avatarFrame.size, synchronousLoads: synchronousLoads)
+                        avatarMediaNode.updateLayout(message: avatarContentImageSpec.message, surface: avatarContentImageSpec.sensitiveMediaSurface, size: avatarFrame.size, synchronousLoads: synchronousLoads) // MARK: NAGRAM
                     } else {
                         strongSelf.avatarNode.isHidden = false
                         

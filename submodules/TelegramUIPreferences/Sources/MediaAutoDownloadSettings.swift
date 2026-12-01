@@ -494,15 +494,21 @@ public struct InstantPageSourceLocation {
     public var userLocation: MediaResourceUserLocation
     public var peerType: MediaAutoDownloadPeerType
     
-    // MARK: NAGRAM — Carry message expiry through article views and galleries.
+    // MARK: NAGRAM — An article can have a source chat even when its downloads are unassigned.
+    public let sensitiveMediaPeerId: EnginePeer.Id?
     public let allowsSensitiveMediaDiskCache: Bool
 
-    public init(userLocation: MediaResourceUserLocation, peerType: MediaAutoDownloadPeerType, sourceMessageIsSelfExpiring: Bool = false) {
-        if case let .peer(peerId) = userLocation, peerId.namespace == Namespaces.Peer.SecretChat {
-            self.allowsSensitiveMediaDiskCache = false
+    public init(userLocation: MediaResourceUserLocation, peerType: MediaAutoDownloadPeerType, sensitiveMediaPeerId: EnginePeer.Id? = nil, sourceMessageIsSelfExpiring: Bool = false) {
+        let downloadPeerId: EnginePeer.Id?
+        if case let .peer(peerId) = userLocation {
+            downloadPeerId = peerId
         } else {
-            self.allowsSensitiveMediaDiskCache = !sourceMessageIsSelfExpiring
+            downloadPeerId = nil
         }
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId ?? downloadPeerId
+        self.allowsSensitiveMediaDiskCache = !sourceMessageIsSelfExpiring
+            && downloadPeerId?.namespace != Namespaces.Peer.SecretChat
+            && sensitiveMediaPeerId?.namespace != Namespaces.Peer.SecretChat
         self.userLocation = userLocation
         self.peerType = peerType
     }
