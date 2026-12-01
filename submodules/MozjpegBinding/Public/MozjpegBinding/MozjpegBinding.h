@@ -4,7 +4,11 @@
 extern "C" {
 #endif
 
-NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _Nonnull tempFilePath);
+// MARK: NAGRAM
+static inline int photoJPEGQuality(BOOL hd) {
+    return hd ? 99 : 87;
+}
+NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _Nonnull tempFilePath, int quality);
 NSArray<NSNumber *> * _Nonnull extractJPEGDataScans(NSData * _Nonnull data);
 NSData * _Nullable compressMiniThumbnail(UIImage * _Nonnull image, CGSize size);
 UIImage * _Nullable decompressImage(NSData * _Nonnull sourceData);

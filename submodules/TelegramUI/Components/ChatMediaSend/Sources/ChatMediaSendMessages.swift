@@ -112,7 +112,8 @@ func chatMediaSendRenderedImageMedia(image: UIImage, nominalDimensions: PixelDim
     defer {
         EngineTempBox.shared.dispose(tempFile)
     }
-    guard let scaledImageData = compressImageToJPEG(scaledImage, quality: 0.6, tempFilePath: tempFile.path) else {
+    // MARK: NAGRAM
+    guard let scaledImageData = compressPhotoToJPEG(scaledImage, hd: forceHd, tempFilePath: tempFile.path) else {
         return nil
     }
     let _ = try? scaledImageData.write(to: URL(fileURLWithPath: tempFilePath))

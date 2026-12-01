@@ -342,7 +342,8 @@ NSArray<NSNumber *> * _Nonnull extractJPEGDataScans(NSData * _Nonnull data) {
 }
 
 #if USE_JPEGLI
-NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage) {
+// MARK: NAGRAM
+NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _Nonnull tempFilePath, int quality) {
     int width = (int)(sourceImage.size.width * sourceImage.scale);
     int height = (int)(sourceImage.size.height * sourceImage.scale);
     
@@ -401,7 +402,7 @@ NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage) {
     cinfo.arith_code = FALSE;
     cinfo.dct_method = JDCT_ISLOW;
     cinfo.optimize_coding = TRUE;
-    jpeg_set_quality(&cinfo, 72, 1);
+    jpeg_set_quality(&cinfo, quality, 1); // MARK: NAGRAM
     jpeg_simple_progression(&cinfo);
     jpeg_start_compress(&cinfo, 1);
     
@@ -422,7 +423,8 @@ NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage) {
     return result;
 }
 #else
-NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _Nonnull tempFilePath) {
+// MARK: NAGRAM
+NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _Nonnull tempFilePath, int quality) {
     FILE *outfile = fopen([tempFilePath UTF8String], "w");
     if (!outfile) {
         return nil;
@@ -484,7 +486,7 @@ NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _
     cinfo.arith_code = FALSE;
     cinfo.dct_method = JDCT_ISLOW;
     cinfo.optimize_coding = TRUE;
-    jpeg_set_quality(&cinfo, 72, 1);
+    jpeg_set_quality(&cinfo, quality, 1); // MARK: NAGRAM
     jpeg_simple_progression(&cinfo);
     jpeg_start_compress(&cinfo, 1);
     

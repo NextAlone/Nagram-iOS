@@ -18,8 +18,19 @@ public func extractImageExtraScans(_ data: Data) -> [Int] {
     }
 }
 
+// MARK: NAGRAM
+public func compressPhotoToJPEG(_ image: UIImage, hd: Bool, quality: Int32? = nil, tempFilePath: String) -> Data? {
+    let quality = quality ?? photoJPEGQuality(hd)
+    return compressImageToJPEG(image, mozjpegQuality: quality, fallbackQuality: Float(quality) / 100.0, tempFilePath: tempFilePath)
+}
+
 public func compressImageToJPEG(_ image: UIImage, quality: Float, tempFilePath: String) -> Data? {
-    if let result = compressJPEGData(image, tempFilePath) {
+    // MARK: NAGRAM — Preserve the existing encoder settings for other media.
+    return compressImageToJPEG(image, mozjpegQuality: 72, fallbackQuality: quality, tempFilePath: tempFilePath)
+}
+
+private func compressImageToJPEG(_ image: UIImage, mozjpegQuality: Int32, fallbackQuality: Float, tempFilePath: String) -> Data? {
+    if let result = compressJPEGData(image, tempFilePath, mozjpegQuality) {
         return result
     }
     
@@ -29,7 +40,7 @@ public func compressImageToJPEG(_ image: UIImage, quality: Float, tempFilePath: 
     }
     
     let options = NSMutableDictionary()
-    options.setObject(quality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
+    options.setObject(fallbackQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString) // MARK: NAGRAM
     
     guard let cgImage = image.cgImage else {
         return nil

@@ -52,18 +52,19 @@ private func scalePhotoImage(_ image: UIImage, dimensions: CGSize) -> UIImage? {
 }
 
 // MARK: NAGRAM — Shared photos follow the HD choice made in the attachment picker.
-private func sharedPhotoMaxSize() -> CGSize {
-    let side = TGItemProviderSignals.photoMaxPixelSize()
-    return CGSize(width: side, height: side)
-}
-
-// MARK: NAGRAM — Shared photos are encoded like photos sent from the app.
-private func sharedPhotoJPEGData(_ image: UIImage) -> Data? {
+private func sharedPhotoJPEGData(_ image: UIImage) -> (data: Data, dimensions: CGSize)? {
+    let hd = TGMediaEditingContext.savedHighQualityPhoto()
+    let side = TGItemProviderSignals.photoMaxPixelSize(hd: hd)
+    let nativeSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+    let dimensions = nativeSize.fitted(CGSize(width: side, height: side))
     let tempFile = EngineTempBox.shared.tempFile(fileName: "file")
     defer {
         EngineTempBox.shared.dispose(tempFile)
     }
-    return compressImageToJPEG(image, quality: 0.6, tempFilePath: tempFile.path)
+    guard let scaledImage = scalePhotoImage(image, dimensions: dimensions), let data = compressPhotoToJPEG(scaledImage, hd: hd, tempFilePath: tempFile.path) else {
+        return nil
+    }
+    return (data, dimensions)
 }
 
 public enum PreparedShareItemError {
@@ -92,10 +93,8 @@ private func preparedShareItem(postbox: Postbox, network: Network, to peerId: Pe
             }
         )
     } else if let image = value["image"] as? UIImage {
-        let nativeImageSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        let dimensions = nativeImageSize.fitted(sharedPhotoMaxSize())
         // MARK: NAGRAM
-        if let scaledImage = scalePhotoImage(image, dimensions: dimensions), let imageData = sharedPhotoJPEGData(scaledImage) {
+        if let (imageData, dimensions) = sharedPhotoJPEGData(image) {
             return .single(.preparing(false))
             |> then(
                 standaloneUploadedImage(postbox: postbox, network: network, peerId: peerId, text: "", source: .data(imageData), dimensions: PixelDimensions(width: Int32(dimensions.width), height: Int32(dimensions.height)))
@@ -287,12 +286,12 @@ private func preparedShareItem(postbox: Postbox, network: Network, to peerId: Pe
                 )
             } else {
                 // MARK: NAGRAM
-                guard let scaledImage = scalePhotoImage(image, dimensions: CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale).fitted(sharedPhotoMaxSize())), let imageData = sharedPhotoJPEGData(scaledImage) else {
+                guard let (imageData, dimensions) = sharedPhotoJPEGData(image) else {
                     return .fail(.preparationFailed("image-encoding"))
                 }
                 return .single(.preparing(false))
                 |> then(
-                    standaloneUploadedImage(postbox: postbox, network: network, peerId: peerId, text: "", source: .data(imageData), dimensions: PixelDimensions(width: Int32(scaledImage.size.width), height: Int32(scaledImage.size.height)))
+                    standaloneUploadedImage(postbox: postbox, network: network, peerId: peerId, text: "", source: .data(imageData), dimensions: PixelDimensions(width: Int32(dimensions.width), height: Int32(dimensions.height)))
                     |> mapError { _ -> PreparedShareItemError in
                         return .generic
                     }

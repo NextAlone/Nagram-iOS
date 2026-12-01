@@ -173,16 +173,17 @@ __unused static CGSize TGFitSize(CGSize size, CGSize maxSize) {
 }
 
 // MARK: NAGRAM
-+ (CGFloat)photoMaxPixelSize
++ (CGFloat)photoMaxPixelSizeForHD:(BOOL)hd
 {
-    return [TGMediaEditingContext savedHighQualityPhoto] ? 2560.0 : 1280.0;
+    return hd ? 2560.0 : 1280.0;
 }
 
 // MARK: NAGRAM
-static NSData *TGItemProviderJPEGData(CGImageRef image)
+static NSData *TGItemProviderJPEGData(CGImageRef image, BOOL hd)
 {
     NSString *tempFilePath = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
-    NSData *data = compressJPEGData([UIImage imageWithCGImage:image], tempFilePath);
+    int quality = photoJPEGQuality(hd);
+    NSData *data = compressJPEGData([UIImage imageWithCGImage:image], tempFilePath, quality);
     if (data != nil) {
         return data;
     }
@@ -191,7 +192,7 @@ static NSData *TGItemProviderJPEGData(CGImageRef image)
     if (destination == NULL) {
         return nil;
     }
-    CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @0.6});
+    CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @(quality / 100.0)});
     BOOL success = CGImageDestinationFinalize(destination);
     CFRelease(destination);
     return (success && result.length != 0) ? result : nil;
@@ -202,7 +203,8 @@ static NSData *TGItemProviderJPEGData(CGImageRef image)
 {
     return [[MTSignal alloc] initWithGenerator:^id<MTDisposable>(MTSubscriber *subscriber)
     {
-        CGFloat maxPixelSize = [TGItemProviderSignals photoMaxPixelSize];
+        BOOL hd = [TGMediaEditingContext savedHighQualityPhoto];
+        CGFloat maxPixelSize = [TGItemProviderSignals photoMaxPixelSizeForHD:hd];
         NSDictionary *imageOptions = @{
             NSItemProviderPreferredImageSizeKey: [NSValue valueWithCGSize:CGSizeMake(maxPixelSize, maxPixelSize)]
         };
@@ -241,7 +243,7 @@ static NSData *TGItemProviderJPEGData(CGImageRef image)
                 return;
             }
             CGSize dimensions = CGSizeMake(CGImageGetWidth(image), CGImageGetHeight(image));
-            NSData *data = TGItemProviderJPEGData(image);
+            NSData *data = TGItemProviderJPEGData(image, hd); // MARK: NAGRAM
             CGImageRelease(image);
             if (data == nil) {
                 [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:4 userInfo:nil]];
