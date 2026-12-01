@@ -133,6 +133,7 @@ typedef NS_ENUM(NSUInteger, TGMediaLivePhotoMode)
 - (void)setHighQualityPhoto:(bool)highQualityPhoto;
 
 // MARK: NAGRAM
++ (NSUserDefaults *)highQualityPhotoDefaults;
 + (bool)savedHighQualityPhoto;
 + (void)setSavedHighQualityPhoto:(bool)highQualityPhoto;
 
