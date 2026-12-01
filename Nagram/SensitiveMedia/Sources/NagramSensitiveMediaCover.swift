@@ -1,5 +1,6 @@
 import Display
 import InvisibleInkDustNode
+import NagramSettings
 import NagramStrings
 import SensitiveContentAnalysis
 import UIKit
@@ -231,7 +232,7 @@ public final class NagramSensitiveMediaCover: UIButton {
     @objc private func reveal(_ sender: UIControl, for event: UIEvent?) {
         guard !self.isHidden, self.isUserInteractionEnabled else { return }
         let point = event?.touches(for: sender)?.first?.location(in: self)
-        if #available(iOS 17.0, *), SCSensitivityAnalyzer().analysisPolicy == .descriptiveInterventions {
+        if NagramSettings.shared.sensitiveMediaBackend == .apple, #available(iOS 17.0, *), SCSensitivityAnalyzer().analysisPolicy == .descriptiveInterventions {
             guard var presenter = self.window?.rootViewController else { return }
             while let presented = presenter.presentedViewController {
                 presenter = presented
@@ -240,7 +241,7 @@ public final class NagramSensitiveMediaCover: UIButton {
             let alert = UIAlertController(title: ngI18n("Nagram.MaskSensitiveMedia.BeforeViewing", self.languageCode), message: ngI18n("Nagram.MaskSensitiveMedia.Guidance", self.languageCode), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.KeepCovered", self.languageCode), style: .cancel))
             alert.addAction(UIAlertAction(title: ngI18n("Nagram.MaskSensitiveMedia.View", self.languageCode), style: .default) { [weak self] _ in
-                guard let self, self.window != nil, !self.isHidden, self.analysisState == .sensitive else { return }
+                guard let self, self.window != nil, !self.isHidden, self.analysisState == .sensitive, NagramSettings.shared.sensitiveMediaBackend == .apple else { return }
                 self.showMedia(at: point)
             })
             presenter.present(alert, animated: true)

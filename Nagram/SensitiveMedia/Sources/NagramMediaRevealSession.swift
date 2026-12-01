@@ -5,7 +5,7 @@ import TelegramCore
 /// Only live views of this exact message attachment can pass a reveal to one another.
 final class NagramMediaRevealSession {
     private static let sessions = NSMapTable<NSString, NagramMediaRevealSession>.strongToWeakObjects()
-    var revealedPolicy: Int?
+    var revealedPolicy: String?
 
     static func session(context: AccountContext, messageId: EngineMessage.Id?, media: EngineMedia) -> NagramMediaRevealSession? {
         guard let messageId, let mediaId = media.id else { return nil }

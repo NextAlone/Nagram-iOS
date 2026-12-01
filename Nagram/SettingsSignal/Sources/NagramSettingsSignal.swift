@@ -48,6 +48,10 @@ public func nagramMaskSensitiveMediaSignal() -> Signal<Bool, NoError> {
     return nagramBoolSignal(NagramSettings.maskSensitiveMediaKey, defaultValue: false)
 }
 
+public func nagramSensitiveMediaBackendSignal() -> Signal<NagramSensitiveMediaBackend, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaBackend }
+}
+
 public func nagramSensitiveMediaScopesSignal() -> Signal<Set<NagramSensitiveMediaScope>, NoError> {
     return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaScopes }
 }

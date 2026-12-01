@@ -7,6 +7,7 @@ enum NagramSettingsSyncKeys {
         "nagram.forceCopyEnabled",
         NagramSettings.autoShowMaskedContentKey,
         NagramSettings.maskSensitiveMediaKey,
+        NagramSettings.sensitiveMediaBackendKey,
         NagramSettings.sensitiveMediaScopesKey,
         NagramSettings.sensitiveMediaContentTypesKey,
         "nagram.hideReactions",

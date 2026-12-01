@@ -73,7 +73,7 @@ private final class SensitiveVideoPreviews {
 
     init() { self.results.countLimit = 1024 }
 
-    func record(paths: Set<String>, policy: Int) {
+    func record(paths: Set<String>, policy: String) {
         var added = Set<String>()
         for path in paths {
             let key = "\(policy):\(path)"
@@ -86,7 +86,7 @@ private final class SensitiveVideoPreviews {
     }
 }
 
-func nagramOpenedVideoState(context: AccountContext, media: EngineMedia, policy: Int, stored: Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
+func nagramOpenedVideoState(context: AccountContext, media: EngineMedia, policy: String, stored: Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
     let keys = Set(videoPaths(context: context, media: media).map { "\(policy):\($0)" })
     let previews = SensitiveVideoPreviews.shared
     if keys.contains(where: { previews.results.object(forKey: $0 as NSString) != nil }) {
@@ -97,7 +97,7 @@ func nagramOpenedVideoState(context: AccountContext, media: EngineMedia, policy:
         |> map { state, flagged in flagged ? .sensitive : state }
 }
 
-func nagramWhileVideoIsClosed(context: AccountContext, media: EngineMedia, policy: Int, analyze: @escaping () -> Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
+func nagramWhileVideoIsClosed(context: AccountContext, media: EngineMedia, policy: String, analyze: @escaping () -> Signal<NagramSensitiveMediaState, NoError>) -> Signal<NagramSensitiveMediaState, NoError> {
     let paths = videoPaths(context: context, media: media)
     guard !paths.isEmpty else { return analyze() }
     return deferred {

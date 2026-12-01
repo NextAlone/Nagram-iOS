@@ -1,5 +1,12 @@
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 
+# rules_apple compiles the optional image classifier into the main app's .mlmodelc resource.
+filegroup(
+    name = "CoreMLClassifier",
+    srcs = glob(["Models/NagramNSFWClassifierV1.mlmodel"], allow_empty = True),
+    visibility = ["//Telegram:__pkg__"],
+)
+
 swift_library(
     name = "NagramSensitiveMedia",
     module_name = "NagramSensitiveMedia",

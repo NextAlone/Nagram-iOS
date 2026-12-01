@@ -32,7 +32,7 @@ public final class NagramSensitiveMediaBinding {
     private var messageId: EngineMessage.Id?
     private var revealSession: NagramMediaRevealSession?
     private var openedVideo = false
-    private var policy: Int?
+    private var policy: String?
     private var media: EngineMedia?
     private var isThumbnail = false
     private var mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280)

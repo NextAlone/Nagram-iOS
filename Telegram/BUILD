@@ -2105,6 +2105,7 @@ ios_application(
     resources = [
         ":LaunchScreen",
         ":NagramIconPreviews",
+        "//Nagram/SensitiveMedia:CoreMLClassifier", # MARK: NAGRAM
         #":DefaultAppIcon",
     ],
     ipa_post_processor = ":NagramFixComposerAlternateIcons", # MARK: NAGRAM

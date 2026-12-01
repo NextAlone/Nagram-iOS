@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 
 // MediaBox partial files may have holes. Give AVFoundation the real offsets and only
 // serve bytes that MediaBox has recorded as downloaded in this snapshot.
-@available(iOS 17.0, *)
 private final class CachedVideoLoader: NSObject, AVAssetResourceLoaderDelegate {
     private let snapshot: NagramCachedVideoSnapshot
     private let file: FileHandle
@@ -67,7 +66,7 @@ private final class CachedVideoLoader: NSObject, AVAssetResourceLoaderDelegate {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private func cachedFrameTimes(track: AVAssetTrack, ranges: [Range<Int64>]) -> [CMTime] {
     guard let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder() else { return [] }
     let lastIndex = cursor.stepInDecodeOrder(byCount: Int64(Int32.max))
@@ -133,8 +132,7 @@ private func cachedFrameTimes(track: AVAssetTrack, ranges: [Range<Int64>]) -> [C
     return times
 }
 
-@available(iOS 17.0, *)
-func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: String, excluding: Set<Int64>, inspect: (Int64, CGImage) async throws -> Bool) async -> [Int64] {
+func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: String, excluding: Set<Int64>, inspect: (Int64, CGImage) async throws -> Bool?) async -> [Int64] {
     guard !Task.isCancelled, let loader = CachedVideoLoader(snapshot: snapshot, mimeType: mimeType) else { return [] }
     let asset = loader.makeAsset()
     let generator = AVAssetImageGenerator(asset: asset)
@@ -148,14 +146,34 @@ func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: Stri
         guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return [] }
         var inspected: [Int64] = []
         var attempts = 0
-        for time in cachedFrameTimes(track: track, ranges: snapshot.ranges) {
+        let times: [CMTime]
+        if #available(iOS 16.0, *) {
+            times = cachedFrameTimes(track: track, ranges: snapshot.ranges)
+        } else {
+            // Without sample cursors, probe the opening and the middle of cached intervals.
+            // Byte offsets only suggest a time. The loader still enforces actual byte coverage.
+            var seconds = [0.0, 0.5, 1.0, 2.0, 4.0]
+            if let duration = try? await asset.load(.duration).seconds, duration.isFinite, duration > 0 {
+                let step = max(2.0, ceil(duration / 192.0))
+                for range in snapshot.ranges.suffix(3).reversed() {
+                    let middle = Double(range.lowerBound) + Double(range.count) / 2
+                    seconds.append(floor(duration * (middle / Double(snapshot.size)) / step) * step)
+                }
+            }
+            times = seconds.map { CMTime(seconds: $0, preferredTimescale: 600) }
+        }
+        for time in times {
             guard !Task.isCancelled, attempts < 8 else { break }
             // Exact requests snap to the containing frame, whose PTS can differ from the target.
-            guard let cursor = track.makeSampleCursor(presentationTimeStamp: time) else { continue }
-            let expected = cursor.presentationTimeStamp.convertScale(1000, method: .default).value
+            var expectedTime = time
+            if #available(iOS 16.0, *) {
+                guard let cursor = track.makeSampleCursor(presentationTimeStamp: time) else { continue }
+                expectedTime = cursor.presentationTimeStamp
+            }
+            let expected = expectedTime.convertScale(1000, method: .default).value
             guard !excluding.contains(expected), !inspected.contains(expected) else { continue }
             attempts += 1
-            guard let frame = try? await generator.image(at: time), !Task.isCancelled else { continue }
+            guard let frame = try? await nagramVideoFrame(generator, at: time), !Task.isCancelled else { continue }
             let actual = frame.actualTime.convertScale(1000, method: .default).value
             guard !excluding.contains(actual), !inspected.contains(actual),
                   let sensitive = try? await inspect(actual, frame.image) else { continue }

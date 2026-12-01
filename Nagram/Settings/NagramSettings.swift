@@ -95,6 +95,11 @@ public enum NagramRoundVideoCamera: String {
     case back
 }
 
+public enum NagramSensitiveMediaBackend: String, CaseIterable {
+    case apple
+    case coreML
+}
+
 public enum NagramSensitiveMediaScope: String, CaseIterable {
     case privateChats
     case groups
@@ -264,6 +269,15 @@ public final class NagramSettings {
     public static let maskSensitiveMediaKey = "nagram.maskSensitiveMedia"
     @NagramDefault(NagramSettings.maskSensitiveMediaKey, false)
     public var maskSensitiveMedia: Bool
+
+    static let sensitiveMediaBackendKey = "nagram.sensitiveMediaBackend"
+    @NagramDefault(NagramSettings.sensitiveMediaBackendKey, NagramSensitiveMediaBackend.apple.rawValue)
+    private var sensitiveMediaBackendValue: String
+
+    public var sensitiveMediaBackend: NagramSensitiveMediaBackend {
+        get { NagramSensitiveMediaBackend(rawValue: self.sensitiveMediaBackendValue) ?? .apple }
+        set { self.sensitiveMediaBackendValue = newValue.rawValue }
+    }
 
     static let sensitiveMediaScopesKey = "nagram.sensitiveMediaScopes"
     @NagramDefault(NagramSettings.sensitiveMediaScopesKey, NagramSensitiveMediaScope.allCases.map(\.rawValue))
