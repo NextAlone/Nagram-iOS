@@ -11,6 +11,7 @@
 #import <MimeTypes/MimeTypes.h>
 // MARK: NAGRAM — Not the umbrella header: TGImageUtils.h declares the helpers this file defines as static.
 #import <LegacyComponents/TGMediaEditingContext.h>
+#import <MozjpegBinding/MozjpegBinding.h>
 
 @implementation TGItemProviderSignals
 
@@ -171,12 +172,37 @@ __unused static CGSize TGFitSize(CGSize size, CGSize maxSize) {
     return size;
 }
 
+// MARK: NAGRAM
++ (CGFloat)photoMaxPixelSize
+{
+    return [TGMediaEditingContext savedHighQualityPhoto] ? 2560.0 : 1280.0;
+}
+
+// MARK: NAGRAM
+static NSData *TGItemProviderJPEGData(CGImageRef image)
+{
+    NSString *tempFilePath = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
+    NSData *data = compressJPEGData([UIImage imageWithCGImage:image], tempFilePath);
+    if (data != nil) {
+        return data;
+    }
+    NSMutableData *result = [[NSMutableData alloc] init];
+    CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)result, (__bridge CFStringRef)UTTypeJPEG.identifier, 1, NULL);
+    if (destination == NULL) {
+        return nil;
+    }
+    CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @0.6});
+    BOOL success = CGImageDestinationFinalize(destination);
+    CFRelease(destination);
+    return (success && result.length != 0) ? result : nil;
+}
+
 // MARK: NAGRAM — Screenshot providers may return UIImage, NSData, or NSURL.
 + (MTSignal *)signalForImageItemProvider:(NSItemProvider *)itemProvider
 {
     return [[MTSignal alloc] initWithGenerator:^id<MTDisposable>(MTSubscriber *subscriber)
     {
-        CGFloat maxPixelSize = [TGMediaEditingContext savedHighQualityPhoto] ? 2560.0 : 1280.0;
+        CGFloat maxPixelSize = [TGItemProviderSignals photoMaxPixelSize];
         NSDictionary *imageOptions = @{
             NSItemProviderPreferredImageSizeKey: [NSValue valueWithCGSize:CGSizeMake(maxPixelSize, maxPixelSize)]
         };
@@ -215,20 +241,10 @@ __unused static CGSize TGFitSize(CGSize size, CGSize maxSize) {
                 return;
             }
             CGSize dimensions = CGSizeMake(CGImageGetWidth(image), CGImageGetHeight(image));
-            NSMutableData *data = [[NSMutableData alloc] init];
-            CGImageDestinationRef destination = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, (__bridge CFStringRef)UTTypeJPEG.identifier, 1, NULL);
-            if (destination == NULL) {
-                CGImageRelease(image);
-                [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:4 userInfo:nil]];
-                return;
-            }
-            NSDictionary *properties = @{(id)kCGImageDestinationLossyCompressionQuality: @0.52};
-            CGImageDestinationAddImage(destination, image, (__bridge CFDictionaryRef)properties);
-            BOOL success = CGImageDestinationFinalize(destination);
-            CFRelease(destination);
+            NSData *data = TGItemProviderJPEGData(image);
             CGImageRelease(image);
-            if (!success || data.length == 0) {
-                [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:5 userInfo:nil]];
+            if (data == nil) {
+                [subscriber putError:[NSError errorWithDomain:@"NagramShareImage" code:4 userInfo:nil]];
                 return;
             }
             MTLog(@"[SharePreparation] image decoded width=%.0f height=%.0f bytes=%lu", dimensions.width, dimensions.height, (unsigned long)data.length);

@@ -20,6 +20,7 @@ swift_library(
         "//submodules/LocalMediaResources:LocalMediaResources",
         "//submodules/Pdf:Pdf",
         "//submodules/AccountContext:AccountContext",
+        "//submodules/ImageCompression:ImageCompression",
     	"//submodules/ShareItems/Impl:ShareItemsImpl",
     ],
     visibility = [

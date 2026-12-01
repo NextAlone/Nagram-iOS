@@ -1,4 +1,6 @@
 import Foundation
+// MARK: NAGRAM
+import LegacyComponents
 
 public struct ChatMediaSendItemOptions: Equatable {
     public var caption: NSAttributedString?
@@ -118,10 +120,11 @@ public func chatMediaSendPlan(items: [ChatMediaSendItemOptions], global: ChatMed
 
 public let chatMediaSendHighQualityPhotoDefaultsKey = "TG_photoHighQuality_v0"
 
-public func chatMediaSendInitialHighQualityPhoto(defaults: UserDefaults = .standard) -> Bool {
+// MARK: NAGRAM — The share extension reads the choice from the app group.
+public func chatMediaSendInitialHighQualityPhoto(defaults: UserDefaults = TGMediaEditingContext.highQualityPhotoDefaults()) -> Bool {
     return defaults.bool(forKey: chatMediaSendHighQualityPhotoDefaultsKey)
 }
 
-public func chatMediaSendPersistHighQualityPhoto(_ value: Bool, defaults: UserDefaults = .standard) {
+public func chatMediaSendPersistHighQualityPhoto(_ value: Bool, defaults: UserDefaults = TGMediaEditingContext.highQualityPhotoDefaults()) {
     defaults.set(value, forKey: chatMediaSendHighQualityPhotoDefaultsKey)
 }
