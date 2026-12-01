@@ -336,20 +336,18 @@ private class ExtendedMediaOverlayNode: ASDisplayNode {
         return result
     }
         
-    func update(size: CGSize, text: String, imageSignal: (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, CGSize, CGSize, Int32)?, imageFrame: CGRect, corners: ImageCorners?) {
+    // MARK: NAGRAM — An album can change its size or tail without changing the blurred image signal.
+    func update(size: CGSize, text: String, imageSignal: (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, Int32)?, imageFrame: CGRect, imageArguments: TransformImageArguments?) {
         let spacing: CGFloat = 2.0
         let padding: CGFloat = 10.0
         
-        if let (imageSignal, drawingSize, boundingSize, randomId) = imageSignal {
+        if let (imageSignal, randomId) = imageSignal, let imageArguments {
             if self.randomId != randomId {
                 self.randomId = randomId
                 self.blurredImageNode.setSignal(imageSignal, attemptSynchronously: true)
-                
-                let imageLayout = self.blurredImageNode.asyncLayout()
-                let arguments = TransformImageArguments(corners: corners ?? ImageCorners(), imageSize: drawingSize, boundingSize: boundingSize, intrinsicInsets: UIEdgeInsets(), resizeMode: .blurBackground, emptyColor: .clear, custom: nil)
-                let apply = imageLayout(arguments)
-                apply()
             }
+            let arguments = TransformImageArguments(corners: imageArguments.corners, imageSize: imageArguments.imageSize, boundingSize: imageArguments.boundingSize, intrinsicInsets: .zero, resizeMode: .blurBackground, emptyColor: .clear)
+            self.blurredImageNode.asyncLayout()(arguments)()
             
             self.blurredImageNode.isHidden = false
 
@@ -412,7 +410,7 @@ private class ExtendedMediaOverlayNode: ASDisplayNode {
         
         var leftOffset: CGFloat = 0.0
         var rightOffset: CGFloat = 0.0
-        let corners = corners ?? ImageCorners(radius: 16.0)
+        let corners = imageArguments?.corners ?? ImageCorners(radius: 16.0)
         if case .Tail = corners.bottomLeft {
             leftOffset = 4.0
         } else if case .Tail = corners.bottomRight {
@@ -442,7 +440,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     /// Over a forwarded story's media area while the story is being fetched (the area already has its final size).
     private var storySkeletonNode: ShimmerEffectNode?
     private var currentHighQualityImageSignal: (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, CGSize)?
-    private var currentBlurredImageSignal: (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, CGSize, CGSize, Int32)?
+    private var currentBlurredImageSignal: (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, Int32)? // MARK: NAGRAM
     private var highQualityImageNode: TransformImageNode?
 
     private var videoNode: UniversalVideoNode?
@@ -2553,7 +2551,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     strongSelf.currentHighQualityImageSignal = (pinchImage, imageDimensions)
                                     
                                     if let updateBlurredImageSignal = updateBlurredImageSignal {
-                                        strongSelf.currentBlurredImageSignal = (updateBlurredImageSignal(false, true), drawingSize, boundingSize, Int32.random(in: 0..<Int32.max))
+                                        strongSelf.currentBlurredImageSignal = (updateBlurredImageSignal(false, true), Int32.random(in: 0..<Int32.max)) // MARK: NAGRAM
                                     }
                                 }
                             }
@@ -2721,10 +2719,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 cover.revealsPendingOnMediaTap = true
                                 let host = strongSelf.pinchContainerNode.contentNode.view
                                 cover.frame = strongSelf.imageNode.frame
-                                let mask = (cover.layer.mask as? CAShapeLayer) ?? CAShapeLayer()
-                                mask.path = roundedRectCgPath(roundRect: cover.bounds, topLeftRadius: videoCorners.topLeft.radius, topRightRadius: videoCorners.topRight.radius, bottomLeftRadius: videoCorners.bottomLeft.radius, bottomRightRadius: videoCorners.bottomRight.radius)
-                                cover.layer.mask = mask
-                                strongSelf.displaySensitiveMediaSpoiler(cover: cover, context: context, corners: videoCorners, maskPath: mask.path, placeholderColor: emptyColor, isPreview: presentationData.isPreview)
+                                cover.applyChatMask(to: cover, corners: videoCorners)
+                                strongSelf.displaySensitiveMediaSpoiler(cover: cover, context: context, corners: videoCorners, placeholderColor: emptyColor, isPreview: presentationData.isPreview)
                                 host.addSubview(cover)
                                 if strongSelf.dateAndStatusNode.supernode === strongSelf.pinchContainerNode.contentNode {
                                     host.bringSubviewToFront(strongSelf.dateAndStatusNode.view)
@@ -2838,7 +2834,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     }
     
     // MARK: NAGRAM
-    private func displaySensitiveMediaSpoiler(cover: NagramSensitiveMediaCover, context: AccountContext, corners: ImageCorners, maskPath: CGPath?, placeholderColor: UIColor, isPreview: Bool) {
+    private func displaySensitiveMediaSpoiler(cover: NagramSensitiveMediaCover, context: AccountContext, corners: ImageCorners, placeholderColor: UIColor, isPreview: Bool) {
         let spoiler: ExtendedMediaOverlayNode
         if self.sensitiveMedia.state == .sensitive, let existing = self.extendedMediaOverlayNode, !existing.isRevealed, existing.blurredImageNode.supernode === existing {
             self.sensitiveMediaSpoilerNode?.removeFromSupernode()
@@ -2857,7 +2853,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 self.sensitiveMediaSpoilerNode = spoiler
             }
             spoiler.frame = self.imageNode.frame
-            spoiler.update(size: spoiler.bounds.size, text: "", imageSignal: imageSignal, imageFrame: spoiler.bounds, corners: corners)
+            var imageArguments = self.currentImageArguments
+            imageArguments?.corners = corners
+            spoiler.update(size: spoiler.bounds.size, text: "", imageSignal: imageSignal, imageFrame: spoiler.bounds, imageArguments: imageArguments)
         } else {
             self.sensitiveMediaSpoilerNode?.removeFromSupernode()
             self.sensitiveMediaSpoilerNode = nil
@@ -2865,9 +2863,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             return
         }
         // Keep the source concealed while the asynchronous blurred thumbnail arrives.
-        let backingMask = (spoiler.blurredImageNode.layer.mask as? CAShapeLayer) ?? CAShapeLayer()
-        backingMask.path = maskPath
-        spoiler.blurredImageNode.layer.mask = backingMask
+        cover.applyChatMask(to: spoiler.blurredImageNode.view, corners: corners)
         spoiler.blurredImageNode.backgroundColor = placeholderColor.withAlphaComponent(1.0)
         cover.usesHostSpoiler = true
     }
@@ -3512,7 +3508,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 }
                 extendedMediaOverlayNode.dustNode.revealOnTap = true
             }
-            extendedMediaOverlayNode.update(size: self.imageNode.frame.size, text: viewText, imageSignal: self.currentBlurredImageSignal, imageFrame: self.imageNode.view.convert(self.imageNode.bounds, to: extendedMediaOverlayNode.view), corners: self.currentImageArguments?.corners)
+            extendedMediaOverlayNode.update(size: self.imageNode.frame.size, text: viewText, imageSignal: self.currentBlurredImageSignal, imageFrame: self.imageNode.view.convert(self.imageNode.bounds, to: extendedMediaOverlayNode.view), imageArguments: self.currentImageArguments) // MARK: NAGRAM
         } else if let extendedMediaOverlayNode = self.extendedMediaOverlayNode {
             self.extendedMediaOverlayNode = nil
             extendedMediaOverlayNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.3, removeOnCompletion: false, completion: { [weak extendedMediaOverlayNode] _ in

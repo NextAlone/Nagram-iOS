@@ -128,6 +128,7 @@ public final class NagramSensitiveMediaCover: UIButton {
         set { self.maskLayer.badgeInsets = newValue }
     }
     private let maskLayer = NagramSensitiveMediaCoverLayer()
+    private var chatMask: (corners: ImageCorners, size: CGSize, image: UIImage)?
     private let uncheckedLabel = UILabel()
     private var analysisState = NagramSensitiveMediaState.unmasked
     private var revealedState: NagramSensitiveMediaState?
@@ -151,6 +152,62 @@ public final class NagramSensitiveMediaCover: UIButton {
 
     public required init?(coder: NSCoder) {
         return nil
+    }
+
+    /// Use the same alpha silhouette as the chat image, including its tail and transparent gutter.
+    public func applyChatMask(to view: UIView, corners: ImageCorners) {
+        let size = view.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        if self.chatMask?.corners != corners || self.chatMask?.size != size {
+            guard let image = Self.chatMaskImage(corners: corners, size: size) else { return }
+            self.chatMask = (corners, size, image)
+        }
+        let mask = view.mask as? UIImageView ?? UIImageView()
+        mask.image = self.chatMask?.image
+        mask.frame = view.bounds
+        if view.mask !== mask {
+            view.mask = mask
+        }
+    }
+
+    private static func chatMaskImage(corners: ImageCorners, size: CGSize) -> UIImage? {
+        let edges = corners.extendedEdges
+        var caps = UIEdgeInsets(
+            top: ceil(max(corners.topLeft.radius, corners.topRight.radius)),
+            left: ceil(max(corners.topLeft.radius, corners.bottomLeft.radius) + edges.left),
+            bottom: ceil(max(corners.bottomLeft.radius, corners.bottomRight.radius)),
+            right: ceil(max(corners.topRight.radius, corners.bottomRight.radius) + edges.right)
+        )
+        if case let .Tail(_, tail) = corners.bottomLeft {
+            caps.left = max(caps.left, ceil(tail.size.width))
+            caps.bottom = max(caps.bottom, ceil(tail.size.height))
+        }
+        if case let .Tail(_, tail) = corners.bottomRight {
+            caps.right = max(caps.right, ceil(tail.size.width))
+            caps.bottom = max(caps.bottom, ceil(tail.size.height))
+        }
+        // Preserve the native renderer's pixel rounding on fractional album tiles.
+        let maskSize = CGSize(
+            width: size.width.rounded(.down) == size.width ? min(size.width, caps.left + caps.right + 1) : size.width,
+            height: size.height.rounded(.down) == size.height ? min(size.height, caps.top + caps.bottom + 1) : size.height
+        )
+        if maskSize.width == size.width {
+            caps.left = 0
+            caps.right = 0
+        }
+        if maskSize.height == size.height {
+            caps.top = 0
+            caps.bottom = 0
+        }
+        let body = CGSize(width: maskSize.width - edges.left - edges.right, height: maskSize.height)
+        let arguments = TransformImageArguments(corners: corners, imageSize: body, boundingSize: body, intrinsicInsets: .zero)
+        guard let context = DrawingContext(size: maskSize, clear: true) else { return nil }
+        context.withContext { c in
+            c.setFillColor(UIColor.black.cgColor)
+            c.fill(arguments.drawingRect)
+        }
+        addCorners(context, arguments: arguments)
+        return context.generateImage()?.resizableImage(withCapInsets: caps, resizingMode: .stretch)
     }
 
     func forgetReveal() {
