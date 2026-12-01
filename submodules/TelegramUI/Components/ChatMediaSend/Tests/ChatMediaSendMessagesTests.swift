@@ -438,6 +438,19 @@ final class ChatMediaSendMessagesTests: XCTestCase {
         defaults.removePersistentDomain(forName: "chat-media-send-hd-tests")
     }
 
+    // MARK: NAGRAM — The share extension sizes shared photos by this choice, so sending must save it where the extension reads it.
+    func testHdPersistedWhereShareExtensionReadsIt() throws {
+        let defaults = try XCTUnwrap(TGMediaEditingContext.highQualityPhotoDefaults())
+        let saved = defaults.object(forKey: chatMediaSendHighQualityPhotoDefaultsKey)
+        defer {
+            defaults.set(saved, forKey: chatMediaSendHighQualityPhotoDefaultsKey)
+        }
+        chatMediaSendPersistHighQualityPhoto(true)
+        XCTAssertTrue(TGMediaEditingContext.savedHighQualityPhoto())
+        chatMediaSendPersistHighQualityPhoto(false)
+        XCTAssertFalse(TGMediaEditingContext.savedHighQualityPhoto())
+    }
+
     func testCoverImageBecomesVideoCover() throws {
         var item = video("v1")
         item.coverImage = testImage(640, 360)
