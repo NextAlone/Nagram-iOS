@@ -4,6 +4,11 @@ import TelegramCore
 import UIKit
 
 public extension MediaResourceUserLocation {
+    var sensitiveMediaPeerId: EnginePeer.Id? {
+        if case let .peer(peerId) = self { return peerId }
+        return nil
+    }
+
     var allowsSensitiveMediaDiskCache: Bool {
         if case let .peer(peerId) = self { return peerId.namespace != Namespaces.Peer.SecretChat }
         return true
@@ -21,6 +26,8 @@ public final class NagramSensitiveMediaBinding {
     private let disposable = MetaDisposable()
     private let spoilerImageDisposable = MetaDisposable()
     private weak var context: AccountContext?
+    private var peerId: EnginePeer.Id?
+    private var surface: NagramSensitiveMediaSurface = .chat
     private var identity: AnyHashable?
     private var policy: Int?
     private var media: EngineMedia?
@@ -46,6 +53,7 @@ public final class NagramSensitiveMediaBinding {
     public func reset() {
         self.disposable.set(nil)
         self.context = nil
+        self.peerId = nil
         self.identity = nil
         self.policy = nil
         self.media = nil
@@ -56,7 +64,7 @@ public final class NagramSensitiveMediaBinding {
     }
 
     public func update(
-        context: AccountContext, identity: AnyHashable, media: EngineMedia?,
+        context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, identity: AnyHashable, media: EngineMedia?,
         isThumbnail: Bool = false, display mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280),
         allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil,
         displayCover display: @escaping (NagramSensitiveMediaCover) -> Void
@@ -65,7 +73,7 @@ public final class NagramSensitiveMediaBinding {
             self.reset()
             return
         }
-        if self.context === context, self.identity == identity, self.media == media, self.allowsPersistentCache == allowsPersistentCache {
+        if self.context === context, self.peerId == peerId, self.surface == surface, self.identity == identity, self.media == media, self.allowsPersistentCache == allowsPersistentCache {
             self.display = display
             if let cover = self.cover, self.isCovered {
                 display(cover)
@@ -77,13 +85,15 @@ public final class NagramSensitiveMediaBinding {
             self.reset()
         }
         self.context = context
+        self.peerId = peerId
+        self.surface = surface
         self.identity = identity
         self.media = media
         self.isThumbnail = isThumbnail
         self.mediaDisplay = mediaDisplay
         self.allowsPersistentCache = allowsPersistentCache
         self.display = display
-        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, isThumbnail: isThumbnail, display: mediaDisplay, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policyUpdated: { [weak self] policy in
+        self.disposable.set((nagramSensitiveMediaState(context: context, peerId: peerId, surface: surface, media: media, isThumbnail: isThumbnail, display: mediaDisplay, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policyUpdated: { [weak self] policy in
             guard let self else { return }
             if self.policy != policy, self.userRevealed {
                 self.userRevealed = false
@@ -142,6 +152,8 @@ public final class NagramSensitiveMediaBinding {
 public final class NagramSensitiveVideoPlayback {
     private let disposable = MetaDisposable()
     private weak var context: AccountContext?
+    private var peerId: EnginePeer.Id?
+    private var surface: NagramSensitiveMediaSurface = .chat
     private var media: EngineMedia?
     private var mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280)
     private var allowsPersistentCache = true
@@ -153,16 +165,18 @@ public final class NagramSensitiveVideoPlayback {
         self.disposable.dispose()
     }
 
-    public func update(context: AccountContext, media: EngineMedia?, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, changed: @escaping () -> Void) {
-        guard self.context !== context || self.media != media || self.mediaDisplay != display || self.allowsPersistentCache != allowsPersistentCache else { return }
+    public func update(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, media: EngineMedia?, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, changed: @escaping () -> Void) {
+        guard self.context !== context || self.peerId != peerId || self.surface != surface || self.media != media || self.mediaDisplay != display || self.allowsPersistentCache != allowsPersistentCache else { return }
         self.disposable.set(nil)
         self.context = context
+        self.peerId = peerId
+        self.surface = surface
         self.media = media
         self.mediaDisplay = display
         self.allowsPersistentCache = allowsPersistentCache
         self.allowsPlayback = media == nil
         guard let media else { return }
-        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, display: display, allowsPersistentCache: allowsPersistentCache, policyUpdated: { [weak self] policy in
+        self.disposable.set((nagramSensitiveMediaState(context: context, peerId: peerId, surface: surface, media: media, display: display, allowsPersistentCache: allowsPersistentCache, policyUpdated: { [weak self] policy in
             guard policy != nil, let self, self.allowsPlayback else { return }
             self.allowsPlayback = false
             changed()

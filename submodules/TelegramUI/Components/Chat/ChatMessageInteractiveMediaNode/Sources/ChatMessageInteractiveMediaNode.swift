@@ -1975,10 +1975,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         if let strongSelf = self {
                             // MARK: NAGRAM
                             var analysisMedia: EngineMedia?
+                            var analysisSurface: NagramSensitiveMediaSurface = .chat
                             switch engineMedia {
                             case .image, .file, .webFile:
                                 analysisMedia = engineMedia
+                                analysisSurface = engineMessage.sensitiveMediaSurface(forPreview: engineMedia)
                             case let .story(story):
+                                analysisSurface = .story
                                 if let stored = message.associatedStories[story.storyId]?.get(Stories.StoredItem.self), case let .item(item) = stored {
                                     analysisMedia = selectStoryMedia(item: item, preferredHighQuality: associatedData.preferredStoryHighQuality)
                                 }
@@ -2019,7 +2022,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             }
                             let rendersMotion = automaticPlayback || updateVideoFile != nil || hasCurrentVideoNode || updateAnimatedStickerFile != nil || strongSelf.animatedStickerNode != nil
                             let playableMedia = isVideoPoster && rendersMotion ? analysisMedia : nil
-                            strongSelf.sensitiveVideoPlayback.update(context: context, media: playableMedia, display: analysisDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] in
+                            strongSelf.sensitiveVideoPlayback.update(context: context, peerId: engineMessage.id.peerId, surface: analysisSurface, media: playableMedia, display: analysisDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] in
                                 strongSelf?.updateVisibility()
                             }
                             strongSelf.context = context
@@ -2714,7 +2717,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             strongSelf.mediaAllowsPinch = !isSecretMedia && !isExtendedMediaPreview && !hasSpoiler && !concealSensitiveMedia
                             strongSelf.pinchContainerNode.isPinchGestureEnabled = strongSelf.mediaAllowsPinch && !strongSelf.sensitiveMedia.isCovered
                             let posterDisplay: NagramSensitiveMediaDisplay = strongSelf.imageUsesVideoPoster ? .videoPoster(sensitiveVideoPoster) : analysisDisplay
-                            strongSelf.sensitiveMedia.update(context: context, identity: engineMessage.id, media: analysisMedia, isThumbnail: isVideoPoster, display: posterDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
+                            strongSelf.sensitiveMedia.update(context: context, peerId: engineMessage.id.peerId, surface: analysisSurface, identity: engineMessage.id, media: analysisMedia, isThumbnail: isVideoPoster, display: posterDisplay, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
                                 guard let strongSelf else { return }
                                 cover.revealsPendingOnMediaTap = true
                                 let host = strongSelf.pinchContainerNode.contentNode.view

@@ -34,6 +34,7 @@ private extension AvatarGalleryEntry {
 
 private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
     let context: AccountContext
+    let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
     let entry: AvatarGalleryEntry
 
     // MARK: NAGRAM
@@ -55,7 +56,7 @@ private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
     func isEqual(to: GalleryThumbnailItem) -> Bool {
         if let to = to as? PeerAvatarImageGalleryThumbnailItem {
             // MARK: NAGRAM — Rebind only when the image source or analysis input changes.
-            return self.content == to.content && self.entry.sensitiveGalleryMedia == to.entry.sensitiveGalleryMedia
+            return self.sensitiveMediaPeerId == to.sensitiveMediaPeerId && self.content == to.content && self.entry.sensitiveGalleryMedia == to.entry.sensitiveGalleryMedia
         } else {
             return false
         }
@@ -116,7 +117,7 @@ class PeerAvatarImageGalleryItem: GalleryItem {
     
     func thumbnailItem() -> (Int64, GalleryThumbnailItem)? {
         // MARK: NAGRAM
-        return (0, PeerAvatarImageGalleryThumbnailItem(context: self.context, entry: self.entry))
+        return (0, PeerAvatarImageGalleryThumbnailItem(context: self.context, sensitiveMediaPeerId: self.peer.id, entry: self.entry))
     }
 }
 
@@ -333,7 +334,7 @@ final class PeerAvatarImageGalleryItemNode: ZoomableContentGalleryItemNode {
             let media = entry.sensitiveGalleryMedia
             let playsVideo = !entry.videoRepresentations.isEmpty
             let display = largestImageRepresentation(entry.representations.map { $0.representation }).map { NagramSensitiveMediaDisplay.representation(id: EngineMediaResource.Id($0.resource.id)) } ?? .smallest
-            self.bindSensitiveMedia(context: self.context, media: playsVideo ? nil : media, display: display)
+            self.bindSensitiveMedia(context: self.context, peerId: self.peer.id, media: playsVideo ? nil : media, display: display)
             self.setOpenedVideo(context: self.context, media: playsVideo ? media : nil)
             self.entry = entry
             

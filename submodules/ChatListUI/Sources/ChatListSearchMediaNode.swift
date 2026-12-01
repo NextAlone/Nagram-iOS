@@ -307,7 +307,8 @@ private final class VisualMediaItemNode: ASDisplayNode {
         let imageFrame = CGRect(origin: CGPoint(), size: size)
         // MARK: NAGRAM
         let previewMedia = media.map(EngineMedia.init)
-        self.sensitiveMedia.update(context: self.context, media: previewMedia, host: self.imageNode.layer, display: .mediaGridThumbnail(previewMedia, width: 300, videoPoster: self.sensitiveVideoPoster), allowsPersistentCache: item.message.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? false)
+        let previewMessage = item.message.map { EngineMessage($0) }
+        self.sensitiveMedia.update(context: self.context, peerId: previewMessage?.id.peerId, surface: previewMessage?.sensitiveMediaSurface(forPreview: previewMedia) ?? .chat, media: previewMedia, host: self.imageNode.layer, display: .mediaGridThumbnail(previewMedia, width: 300, videoPoster: self.sensitiveVideoPoster), allowsPersistentCache: previewMessage?.allowsSensitiveMediaDiskCache ?? false)
         self.sensitiveMedia.layout(in: imageFrame)
         
         if let (item, media, _, mediaDimensions) = self.item {

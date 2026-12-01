@@ -452,7 +452,7 @@ final class ChatMessageNotificationItemNode: NotificationItemNode {
         } else {
             analysisDisplay = .mediaGridThumbnail(analysisMedia)
         }
-        self.sensitiveMedia.update(context: item.context, media: analysisMedia, host: self.imageNode.layer, display: analysisDisplay, allowsPersistentCache: item.messages.first.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? false)
+        self.sensitiveMedia.update(context: item.context, peerId: item.messages.first?.id.peerId, media: analysisMedia, host: self.imageNode.layer, display: analysisDisplay, allowsPersistentCache: item.messages.first.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? false)
         
         self.textAttributedText = attributedMessageText
         

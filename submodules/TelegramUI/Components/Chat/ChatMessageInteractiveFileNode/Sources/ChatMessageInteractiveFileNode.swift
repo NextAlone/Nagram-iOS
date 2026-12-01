@@ -1547,7 +1547,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode, UIGestureRecog
                                 }
                                 iconNode.frame = iconFrame
                                 // MARK: NAGRAM
-                                strongSelf.sensitiveMedia.update(context: arguments.context, identity: arguments.message.id, media: .file(arguments.file), isThumbnail: true, display: .smallest, allowsPersistentCache: EngineMessage(arguments.message).allowsSensitiveMediaDiskCache) { [weak iconNode] cover in
+                                strongSelf.sensitiveMedia.update(context: arguments.context, peerId: arguments.message.id.peerId, identity: arguments.message.id, media: .file(arguments.file), isThumbnail: true, display: .smallest, allowsPersistentCache: EngineMessage(arguments.message).allowsSensitiveMediaDiskCache) { [weak iconNode] cover in
                                     guard let iconNode else { return }
                                     cover.revealsPendingOnMediaTap = true
                                     iconNode.view.addSubview(cover)

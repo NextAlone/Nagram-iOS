@@ -81,6 +81,7 @@ final class TextProcessingTextComponent: Component {
     }
 
     let context: AccountContext
+    let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
     let theme: PresentationTheme
     let strings: PresentationStrings
     let text: ComposedRichMessage?
@@ -88,12 +89,14 @@ final class TextProcessingTextComponent: Component {
 
     init(
         context: AccountContext,
+        sensitiveMediaPeerId: EnginePeer.Id?, // MARK: NAGRAM
         theme: PresentationTheme,
         strings: PresentationStrings,
         text: ComposedRichMessage?,
         textCorrectionRanges: [Range<Int>]
     ) {
         self.context = context
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId // MARK: NAGRAM
         self.theme = theme
         self.strings = strings
         self.text = text
@@ -101,7 +104,7 @@ final class TextProcessingTextComponent: Component {
     }
 
     static func ==(lhs: TextProcessingTextComponent, rhs: TextProcessingTextComponent) -> Bool {
-        if lhs.context !== rhs.context {
+        if lhs.context !== rhs.context || lhs.sensitiveMediaPeerId != rhs.sensitiveMediaPeerId { // MARK: NAGRAM
             return false
         }
         if lhs.theme !== rhs.theme {
@@ -199,11 +202,11 @@ final class TextProcessingTextComponent: Component {
                 }
 
                 let richContentView: TextProcessingRichContentView
-                if let current = self.richContentView, self.richContentInstantPage == instantPage {
+                if let current = self.richContentView, self.richContentInstantPage == instantPage, current.sensitiveMediaPeerId == component.sensitiveMediaPeerId { // MARK: NAGRAM
                     richContentView = current
                 } else {
                     self.richContentView?.removeFromSuperview()
-                    richContentView = TextProcessingRichContentView(context: component.context, instantPage: instantPage)
+                    richContentView = TextProcessingRichContentView(context: component.context, sensitiveMediaPeerId: component.sensitiveMediaPeerId, instantPage: instantPage)
                     richContentView.requestUpdate = { [weak self] in
                         guard let self else {
                             return

@@ -465,7 +465,13 @@ func openResolvedUrlImpl(
             })
                 present(controller, nil)
         case let .instantView(webPage, anchor):
-            let sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel)
+            // MARK: NAGRAM — Keep a chat link's filtering scope when opening Instant View.
+            let sourceLocation: InstantPageSourceLocation
+            if case let .chat(peerId, message, _) = urlContext {
+                sourceLocation = InstantPageSourceLocation(userLocation: .peer(peerId), peerType: .channel, sourceMessageIsSelfExpiring: message?.isSelfExpiring ?? false)
+            } else {
+                sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel)
+            }
             let browserController = context.sharedContext.makeInstantPageController(context: context, webPage: webPage, anchor: anchor, sourceLocation: sourceLocation)
             navigationController?.pushViewController(browserController)
         case let .join(link):
@@ -1630,6 +1636,13 @@ func openResolvedUrlImpl(
                 dismissInput()
             }
         case let .story(peerId, id):
+            // MARK: NAGRAM — A deep-linked story can also be opened outside of a chat.
+            let sensitiveMediaChatPeerId: EnginePeer.Id?
+            if case let .chat(chatPeerId, _, _) = urlContext {
+                sensitiveMediaChatPeerId = chatPeerId
+            } else {
+                sensitiveMediaChatPeerId = nil
+            }
             let _ = (context.account.postbox.transaction { transaction -> Bool in
                 if let value = transaction.getStory(id: EngineStoryId(peerId: peerId, id: id)), !value.data.isEmpty {
                     return true
@@ -1648,6 +1661,7 @@ func openResolvedUrlImpl(
                         let storyContainerScreen = StoryContainerScreen(
                             context: context,
                             content: storyContent,
+                            sensitiveMediaChatPeerId: sensitiveMediaChatPeerId, // MARK: NAGRAM
                             transitionIn: transitionIn,
                             transitionOut: { _, _ in
                                 let transitionOut: StoryContainerScreen.TransitionOut? = nil

@@ -2256,6 +2256,7 @@ public class StoryContainerScreen: ViewControllerComponentContainer, KeyShortcut
     }
     
     private let context: AccountContext
+    let sensitiveMediaChatPeerId: EnginePeer.Id? // MARK: NAGRAM — The containing chat for a shared story.
     private var didAnimateIn: Bool = false
     private var isDismissed: Bool = false
     
@@ -2270,10 +2271,12 @@ public class StoryContainerScreen: ViewControllerComponentContainer, KeyShortcut
     public init(
         context: AccountContext,
         content: StoryContentContext,
+        sensitiveMediaChatPeerId: EnginePeer.Id? = nil, // MARK: NAGRAM
         transitionIn: TransitionIn?,
         transitionOut: @escaping (EnginePeer.Id, AnyHashable) -> TransitionOut?
     ) {
         self.context = context
+        self.sensitiveMediaChatPeerId = sensitiveMediaChatPeerId // MARK: NAGRAM
         
         super.init(context: context, component: StoryContainerScreenComponent(
             context: context,

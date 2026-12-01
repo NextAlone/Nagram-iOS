@@ -51,6 +51,13 @@ final class TextProcessingContentComponent: Component {
     let styles: [TextProcessingScreen.Style]
     let inputText: ComposedRichMessage
     let messageId: EngineMessage.Id? // MARK: NAGRAM — chat context for manual translation.
+    // MARK: NAGRAM — A rich preview belongs to the source message or the draft's destination.
+    var sensitiveMediaPeerId: EnginePeer.Id? {
+        if case let .edit(draftPeerId, _, _, sendActions) = self.mode {
+            return sendActions?.peerId ?? draftPeerId ?? self.messageId?.peerId
+        }
+        return self.messageId?.peerId
+    }
     let initialEditState: TextProcessingScreen.EditState?
     let ignoredTranslationLanguages: [String]
     let shouldDisplayStyleNotice: Bool
@@ -839,6 +846,7 @@ final class TextProcessingContentComponent: Component {
                     externalState: self.translateState,
                     inputText: component.inputText,
                     messageId: component.messageId,
+                    sensitiveMediaPeerId: component.sensitiveMediaPeerId, // MARK: NAGRAM
                     mode: .translate(ignoredLanguages: component.ignoredTranslationLanguages),
                     appliedPrompt: nil,
                     copyAction: component.copyCurrentResult,
@@ -900,6 +908,7 @@ final class TextProcessingContentComponent: Component {
                     externalState: self.stylizeState,
                     inputText: inputText,
                     messageId: component.messageId,
+                    sensitiveMediaPeerId: component.sensitiveMediaPeerId, // MARK: NAGRAM
                     mode: mappedMode,
                     appliedPrompt: mappedAppliedPrompt,
                     copyAction: component.copyCurrentResult,
@@ -1023,6 +1032,7 @@ final class TextProcessingContentComponent: Component {
                     externalState: self.fixState,
                     inputText: component.inputText,
                     messageId: component.messageId,
+                    sensitiveMediaPeerId: component.sensitiveMediaPeerId, // MARK: NAGRAM
                     mode: .fix,
                     appliedPrompt: nil,
                     copyAction: component.copyCurrentResult,

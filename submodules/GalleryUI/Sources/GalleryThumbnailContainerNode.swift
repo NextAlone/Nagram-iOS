@@ -9,6 +9,8 @@ import NagramSensitiveMedia
 import TelegramCore
 
 public protocol GalleryThumbnailItem {
+    var sensitiveMediaSurface: NagramSensitiveMediaSurface { get } // MARK: NAGRAM
+    var sensitiveMediaPeerId: EnginePeer.Id? { get } // MARK: NAGRAM
     var sensitiveMediaSource: (AccountContext, EngineMedia)? { get } // MARK: NAGRAM
     var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { get } // MARK: NAGRAM
     var allowsSensitiveMediaDiskCache: Bool { get } // MARK: NAGRAM
@@ -18,6 +20,8 @@ public protocol GalleryThumbnailItem {
 
 // MARK: NAGRAM
 public extension GalleryThumbnailItem {
+    var sensitiveMediaSurface: NagramSensitiveMediaSurface { .chat }
+    var sensitiveMediaPeerId: EnginePeer.Id? { nil }
     var sensitiveMediaSource: (AccountContext, EngineMedia)? { nil }
     var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { .mediaGridThumbnail(self.sensitiveMediaSource?.1) }
     var allowsSensitiveMediaDiskCache: Bool { true }
@@ -26,6 +30,8 @@ public extension GalleryThumbnailItem {
 private final class GalleryThumbnailItemNode: ASDisplayNode {
     // MARK: NAGRAM
     private let sensitiveMedia = NagramSensitiveMediaLayerBinding()
+    private let sensitiveMediaSurface: NagramSensitiveMediaSurface
+    private let sensitiveMediaPeerId: EnginePeer.Id?
     private let sensitiveMediaSource: (AccountContext, EngineMedia)?
     private let sensitiveMediaDisplay: NagramSensitiveMediaDisplay
     private let allowsSensitiveMediaDiskCache: Bool
@@ -41,6 +47,8 @@ private final class GalleryThumbnailItemNode: ASDisplayNode {
     
     init(item: GalleryThumbnailItem, itemBaseSize: CGSize, maxWidth: CGFloat, synchronous: Bool) {
         // MARK: NAGRAM
+        self.sensitiveMediaSurface = item.sensitiveMediaSurface
+        self.sensitiveMediaPeerId = item.sensitiveMediaPeerId
         self.sensitiveMediaSource = item.sensitiveMediaSource
         self.sensitiveMediaDisplay = item.sensitiveMediaDisplay
         self.allowsSensitiveMediaDiskCache = item.allowsSensitiveMediaDiskCache
@@ -67,7 +75,7 @@ private final class GalleryThumbnailItemNode: ASDisplayNode {
         let analyzesPreview = !isCurrent || !self.isVideo
         if self.analyzesPreview != analyzesPreview, let (context, media) = self.sensitiveMediaSource {
             self.analyzesPreview = analyzesPreview
-            self.sensitiveMedia.update(context: context, media: analyzesPreview ? media : nil, host: self.imageNode.layer, display: self.sensitiveMediaDisplay, allowsPersistentCache: self.allowsSensitiveMediaDiskCache)
+            self.sensitiveMedia.update(context: context, peerId: self.sensitiveMediaPeerId, surface: self.sensitiveMediaSurface, media: analyzesPreview ? media : nil, host: self.imageNode.layer, display: self.sensitiveMediaDisplay, allowsPersistentCache: self.allowsSensitiveMediaDiskCache)
         }
         let boundingSize = self.imageSize.aspectFilled(CGSize(width: 1.0, height: height))
         let width = self.itemBaseSize.width * (1.0 - progress) + min(self.maxWidth, boundingSize.width) * progress

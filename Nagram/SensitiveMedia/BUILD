@@ -8,6 +8,7 @@ swift_library(
     copts = ["-Xfrontend", "-warnings-as-errors"],
     linkopts = ["-weak_framework", "SensitiveContentAnalysis"],
     deps = [
+        "//Nagram/Settings:NagramSettings",
         "//Nagram/SettingsSignal:NagramSettingsSignal",
         "//Nagram/Strings:NagramStrings",
         "//submodules/AccountContext:AccountContext",

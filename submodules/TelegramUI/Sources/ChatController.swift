@@ -3614,7 +3614,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                     let peerLocation = MediaResourceUserLocation.peer(peer.id)
                                     sourceLocation = InstantPageSourceLocation(userLocation: peerLocation, peerType: peerType)
                                 } else {
-                                    sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel)
+                                    sourceLocation = InstantPageSourceLocation(userLocation: .peer(peerId), peerType: .channel) // MARK: NAGRAM
                                 }
                             } else {
                                 sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .channel)
@@ -5835,6 +5835,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 let storyContainerScreen = StoryContainerScreen(
                     context: self.context,
                     content: storyContent,
+                    sensitiveMediaChatPeerId: message.id.peerId, // MARK: NAGRAM
                     transitionIn: transitionIn,
                     transitionOut: { [weak self] peerId, storyIdValue in
                         guard let self, let storyIdId = storyIdValue.base as? Int32 else {

@@ -54,7 +54,8 @@ private func externalImagePixelDimensions(data: Data) -> PixelDimensions? {
 
 final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExternalMediaDimensionsNode {
     private let context: AccountContext
-    private let allowsSensitiveMediaDiskCache: Bool // MARK: NAGRAM
+    private let sensitiveMediaSurface: NagramSensitiveMediaSurface // MARK: NAGRAM
+    private var sourceLocation: InstantPageSourceLocation // MARK: NAGRAM
     private let webPage: TelegramMediaWebpage
     private var theme: InstantPageTheme
     private(set) var media: InstantPageMedia
@@ -126,9 +127,10 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     }
     private weak var spoilerBlurredNode: TransformImageNode?
 
-    init(context: AccountContext, sourceLocation: InstantPageSourceLocation, theme: InstantPageTheme, webPage: TelegramMediaWebpage, media: InstantPageMedia, attributes: [InstantPageImageAttribute], interactive: Bool, roundCorners: Bool, fit: Bool, openMedia: @escaping (InstantPageMedia) -> Void, longPressMedia: @escaping (InstantPageMedia) -> Void, activatePinchPreview: ((PinchSourceContainerNode) -> Void)?, pinchPreviewFinished: ((InstantPageNode) -> Void)?, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)? = nil, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)? = nil, autoDownloadImage: ((TelegramMediaImage) -> Bool)? = nil, autoDownloadFile: ((TelegramMediaFile) -> Bool)? = nil, emptyColor: UIColor? = nil, getPreloadedResource: @escaping (String) -> Data?) {
+    init(context: AccountContext, sourceLocation: InstantPageSourceLocation, sensitiveMediaSurface: NagramSensitiveMediaSurface = .instantView, theme: InstantPageTheme, webPage: TelegramMediaWebpage, media: InstantPageMedia, attributes: [InstantPageImageAttribute], interactive: Bool, roundCorners: Bool, fit: Bool, openMedia: @escaping (InstantPageMedia) -> Void, longPressMedia: @escaping (InstantPageMedia) -> Void, activatePinchPreview: ((PinchSourceContainerNode) -> Void)?, pinchPreviewFinished: ((InstantPageNode) -> Void)?, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)? = nil, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)? = nil, autoDownloadImage: ((TelegramMediaImage) -> Bool)? = nil, autoDownloadFile: ((TelegramMediaFile) -> Bool)? = nil, emptyColor: UIColor? = nil, getPreloadedResource: @escaping (String) -> Data?) {
         self.context = context
-        self.allowsSensitiveMediaDiskCache = sourceLocation.allowsSensitiveMediaDiskCache // MARK: NAGRAM
+        self.sensitiveMediaSurface = sensitiveMediaSurface // MARK: NAGRAM
+        self.sourceLocation = sourceLocation // MARK: NAGRAM
         self.theme = theme
         self.webPage = webPage
         self.media = media
@@ -324,6 +326,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     /// flash); the poster stays the moved-bytes image, which is identical to the cloud image.
     func updateInteractiveMediaBinding(sourceLocation: InstantPageSourceLocation, media: InstantPageMedia, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)?, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)?) {
         self.media = media
+        self.sourceLocation = sourceLocation // MARK: NAGRAM
         self.bindSensitiveMedia() // MARK: NAGRAM
         guard self.interactive else {
             return
@@ -396,7 +399,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
             isThumbnail = true
             display = .photo(width: 1280)
         }
-        self.sensitiveMedia.update(context: self.context, media: source, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: self.allowsSensitiveMediaDiskCache, imageData: self.externalAnalysisData?.get())
+        self.sensitiveMedia.update(context: self.context, peerId: self.sourceLocation.userLocation.sensitiveMediaPeerId, surface: self.sensitiveMediaSurface, media: source, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: self.sourceLocation.allowsSensitiveMediaDiskCache, imageData: self.externalAnalysisData?.get())
     }
     
     private func loadExternalImage(resourceUrl: String) {

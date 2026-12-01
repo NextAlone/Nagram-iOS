@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import ComponentFlow
@@ -6658,7 +6659,7 @@ public final class StoryItemSetContainerComponent: Component {
                                         iconSource = ContextMenuActionItemIconSource(
                                             size: CGSize(width: 24.0, height: 24.0),
                                             cornerRadius: 5.0,
-                                            signal: imageSignal
+                                            signal: nagramSensitiveStoryThumbnail(context: component.context, media: story.media, image: imageSignal) // MARK: NAGRAM
                                         )
                                     }
                                 }

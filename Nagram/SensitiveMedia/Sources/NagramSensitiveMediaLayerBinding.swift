@@ -28,6 +28,8 @@ public extension NagramSensitiveMediaDisplay {
 /// Adds a cover to media rendered in a layer, preserving its existing tap and fetch controls.
 public final class NagramSensitiveMediaLayerBinding {
     private weak var context: AccountContext?
+    private var peerId: EnginePeer.Id?
+    private var surface: NagramSensitiveMediaSurface = .chat
     private weak var host: CALayer?
     private var isThumbnail = true
     private var mediaDisplay: NagramSensitiveMediaDisplay = .photo(width: 1280)
@@ -67,28 +69,31 @@ public final class NagramSensitiveMediaLayerBinding {
         self.disposable.set(nil)
         self.spoilerImageDisposable.set(nil)
         self.context = nil
+        self.peerId = nil
         self.host = nil
         self.media = nil
         self.cover?.removeFromSuperlayer()
         self.cover = nil
     }
 
-    public func update(context: AccountContext, media: EngineMedia?, host: CALayer, isThumbnail: Bool = true, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
+    public func update(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, media: EngineMedia?, host: CALayer, isThumbnail: Bool = true, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
         guard let media else {
             self.reset()
             return
         }
-        guard self.context !== context || self.media != media || self.host !== host || self.isThumbnail != isThumbnail || self.mediaDisplay != display || self.allowsPersistentCache != allowsPersistentCache else {
+        guard self.context !== context || self.peerId != peerId || self.surface != surface || self.media != media || self.host !== host || self.isThumbnail != isThumbnail || self.mediaDisplay != display || self.allowsPersistentCache != allowsPersistentCache else {
             return
         }
         self.reset()
         self.context = context
+        self.peerId = peerId
+        self.surface = surface
         self.host = host
         self.isThumbnail = isThumbnail
         self.mediaDisplay = display
         self.allowsPersistentCache = allowsPersistentCache
         self.media = media
-        self.disposable.set((nagramSensitiveMediaState(context: context, media: media, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData)
+        self.disposable.set((nagramSensitiveMediaState(context: context, peerId: peerId, surface: surface, media: media, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData)
         |> deliverOnMainQueue).startStrict(next: { [weak self, weak host] state in
             guard let self, let host else { return }
             CATransaction.begin()

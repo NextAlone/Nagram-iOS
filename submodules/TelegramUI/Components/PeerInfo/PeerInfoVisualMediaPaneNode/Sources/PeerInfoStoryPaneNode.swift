@@ -605,7 +605,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
         self.sensitiveMediaWidth = imageWidth
         self.item = item
         self.sensitiveMediaContext = context
-        self.sensitiveMedia.update(context: context, media: item.story.media, host: self, display: .grid(width: imageWidth, prefersVideoCover: false))
+        self.sensitiveMedia.update(context: context, peerId: nil, surface: .story, media: item.story.media, host: self, display: .grid(width: imageWidth, prefersVideoCover: false))
     }
 
     func updateDuration(size: CGSize, viewCount: Int32?, duration: Int32?, topRightIcon: ItemTopRightIcon?, author: EnginePeer?, isMin: Bool, minFactor: CGFloat, directMediaImageCache: DirectMediaImageCache, synchronous: SparseItemGrid.Synchronous) {
@@ -921,7 +921,7 @@ private final class ItemTransitionView: UIView {
             if let itemLayer = itemLayer as? ItemLayer {
                 // MARK: NAGRAM — Extracted menu previews and dismissal transitions copy raw grid contents.
                 if let context = itemLayer.sensitiveMediaContext, let item = itemLayer.item {
-                    self.sensitiveMedia.update(context: context, media: item.story.media, host: self.layer, display: .grid(width: itemLayer.sensitiveMediaWidth, prefersVideoCover: false))
+                    self.sensitiveMedia.update(context: context, peerId: nil, surface: .story, media: item.story.media, host: self.layer, display: .grid(width: itemLayer.sensitiveMediaWidth, prefersVideoCover: false))
                 }
                 viewCountLayer = itemLayer.viewCountLayer
                 durationLayer = itemLayer.durationLayer
@@ -2661,8 +2661,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                                 
                                 if let imageSignal {
                                     // MARK: NAGRAM — The folder menu renders this thumbnail outside the story grid.
-                                    let protectedImage = combineLatest(imageSignal, nagramSensitiveMediaState(context: self.context, media: story.media, isThumbnail: true, display: .grid(width: 48, prefersVideoCover: false)))
-                                    |> map { image, state in state == .unmasked ? image : nil }
+                                    let protectedImage = nagramSensitiveStoryThumbnail(context: self.context, media: story.media, image: imageSignal)
                                     iconSource = ContextMenuActionItemIconSource(
                                         size: CGSize(width: 24.0, height: 24.0),
                                         cornerRadius: 5.0,

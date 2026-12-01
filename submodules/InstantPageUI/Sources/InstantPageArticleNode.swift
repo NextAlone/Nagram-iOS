@@ -62,7 +62,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
             
             self.imageNode = imageNode
             self.addSubnode(imageNode)
-            self.sensitiveMedia.update(context: context, media: .image(image), host: imageNode.layer, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+            self.sensitiveMedia.update(context: context, peerId: item.userLocation.sensitiveMediaPeerId, surface: .instantView, media: .image(image), host: imageNode.layer, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         }
         
         self.buttonNode.addTarget(self, action: #selector(self.buttonPressed), forControlEvents: .touchUpInside)

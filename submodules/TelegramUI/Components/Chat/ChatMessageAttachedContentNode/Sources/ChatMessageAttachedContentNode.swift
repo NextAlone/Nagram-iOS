@@ -1190,7 +1190,9 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                                     representation = (media as? TelegramMediaFile)?.previewRepresentations.last
                                 }
                                 let display = representation.map { NagramSensitiveMediaDisplay.representation(id: EngineMediaResource.Id($0.resource.id)) } ?? .smallest
-                                self.inlineSensitiveMedia.update(context: context, media: EngineMedia(media), host: inlineMedia.layer, display: display, allowsPersistentCache: EngineMessage(message).allowsSensitiveMediaDiskCache)
+                                let preview = EngineMedia(media)
+                                let engineMessage = EngineMessage(message)
+                                self.inlineSensitiveMedia.update(context: context, peerId: message.id.peerId, surface: engineMessage.sensitiveMediaSurface(forPreview: preview), media: preview, host: inlineMedia.layer, display: display, allowsPersistentCache: engineMessage.allowsSensitiveMediaDiskCache)
                                 self.inlineSensitiveMedia.layout(in: CGRect(origin: .zero, size: inlineMediaSize))
                             } else {
                                 self.inlineSensitiveMedia.reset()

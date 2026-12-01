@@ -69,7 +69,7 @@ final class InstantPagePlayableVideoNode: ASDisplayNode, InstantPageNode, Galler
         super.init()
         
         self.addSubnode(self.videoNode)
-        self.sensitiveMedia.update(context: context, media: media.media, host: self.videoNode.layer, isThumbnail: false, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+        self.sensitiveMedia.update(context: context, peerId: userLocation.sensitiveMediaPeerId, surface: .instantView, media: media.media, host: self.videoNode.layer, isThumbnail: false, allowsPersistentCache: allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         
         if case let .file(file) = media.media {
             self.fetchedDisposable.set(context.engine.resources.fetch(reference: AnyMediaReference.webPage(webPage: WebpageReference(webPage), media: file).resourceReference(file.resource), userLocation: userLocation, userContentType: .video).start())

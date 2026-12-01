@@ -537,18 +537,25 @@ private final class SensitiveMediaPolicy {
     }
 }
 
-public func nagramSensitiveMediaState(context: AccountContext, media: EngineMedia, isThumbnail: Bool = false, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil, policyUpdated: ((Int?) -> Void)? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
+public func nagramSensitiveMediaState(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, media: EngineMedia, isThumbnail: Bool = false, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil, policyUpdated: ((Int?) -> Void)? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
     guard #available(iOS 17.0, *) else { return .single(.unmasked) }
     return SensitiveMediaPolicy.shared.current.get()
     |> deliverOnMainQueue
     |> mapToSignal { policy -> Signal<NagramSensitiveMediaState, NoError> in
-        let enabled = policy != SCSensitivityAnalysisPolicy.disabled.rawValue
-        policyUpdated?(enabled ? policy : nil)
-        guard enabled else { return .single(.unmasked) }
-        return nagramWhileVideoIsClosed(context: context, media: media) {
-            analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policy: policy)
+        guard policy != SCSensitivityAnalysisPolicy.disabled.rawValue else {
+            policyUpdated?(nil)
+            return .single(.unmasked)
         }
-        |> distinctUntilChanged
+        return NagramSensitiveMediaScopePolicy.shared.includes(context: context, peerId: peerId, surface: surface)
+        |> mapToSignal { included -> Signal<NagramSensitiveMediaState, NoError> in
+            policyUpdated?(included == false ? nil : policy)
+            guard let included else { return .single(.pending) }
+            guard included else { return .single(.unmasked) }
+            return nagramWhileVideoIsClosed(context: context, media: media) {
+                analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData, policy: policy)
+            }
+        }
     }
     |> deliverOnMainQueue
+    |> distinctUntilChanged
 }

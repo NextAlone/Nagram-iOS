@@ -95,6 +95,19 @@ public enum NagramRoundVideoCamera: String {
     case back
 }
 
+public enum NagramSensitiveMediaScope: String, CaseIterable {
+    case privateChats
+    case groups
+    case channels
+    case savedMessages
+    case archivedChats
+}
+
+public enum NagramSensitiveMediaContentType: String, CaseIterable {
+    case instantView
+    case stories
+}
+
 /// 系统设置页可隐藏的条目，按设置页分区顺序排列。Nagram 入口不在其中，以免隐藏后无法再进入。
 public enum NagramSettingsPageItem: String, CaseIterable, Hashable {
     case emojiStatus
@@ -251,6 +264,39 @@ public final class NagramSettings {
     public static let maskSensitiveMediaKey = "nagram.maskSensitiveMedia"
     @NagramDefault(NagramSettings.maskSensitiveMediaKey, false)
     public var maskSensitiveMedia: Bool
+
+    static let sensitiveMediaScopesKey = "nagram.sensitiveMediaScopes"
+    @NagramDefault(NagramSettings.sensitiveMediaScopesKey, NagramSensitiveMediaScope.allCases.map(\.rawValue))
+    private var sensitiveMediaScopeValues: [String]
+
+    public var sensitiveMediaScopes: Set<NagramSensitiveMediaScope> {
+        get { Set(self.sensitiveMediaScopeValues.compactMap(NagramSensitiveMediaScope.init(rawValue:))) }
+        set {
+            // Preserve the old content-type default before the two selections start changing independently.
+            if NagramDemoMode.userDefaults.object(forKey: Self.sensitiveMediaContentTypesKey) == nil {
+                self.sensitiveMediaContentTypes = self.legacySensitiveMediaContentTypes
+            }
+            self.sensitiveMediaScopeValues = NagramSensitiveMediaScope.allCases.filter(newValue.contains).map(\.rawValue)
+        }
+    }
+
+    static let sensitiveMediaContentTypesKey = "nagram.sensitiveMediaContentTypes"
+    private var legacySensitiveMediaContentTypes: Set<NagramSensitiveMediaContentType> {
+        return self.sensitiveMediaScopes.isEmpty ? [] : Set(NagramSensitiveMediaContentType.allCases)
+    }
+
+    public var sensitiveMediaContentTypes: Set<NagramSensitiveMediaContentType> {
+        get {
+            if let values = NagramDemoMode.userDefaults.stringArray(forKey: Self.sensitiveMediaContentTypesKey) {
+                return Set(values.compactMap(NagramSensitiveMediaContentType.init(rawValue:)))
+            }
+            return self.legacySensitiveMediaContentTypes
+        }
+        set {
+            let values = NagramSensitiveMediaContentType.allCases.filter(newValue.contains).map(\.rawValue)
+            NagramSettingsCloudSync.shared.set(values, forKey: Self.sensitiveMediaContentTypesKey)
+        }
+    }
 
     // MARK: 波次 3 批 A — 纯 UI 单点开关
     /// 隐藏消息反应

@@ -862,7 +862,15 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     node.sensitiveMediaBinding.cornerRadius = hasRoundImage ? imageSide * 0.5 : 4.0
                     let allowsPersistentCache = EngineMessage(arguments.parentMessage).allowsSensitiveMediaDiskCache && (arguments.message.map { EngineMessage($0).allowsSensitiveMediaDiskCache } ?? true)
                     let previewMedia = updatedMediaReference.map { EngineMedia($0.media) }
-                    node.sensitiveMediaBinding.update(context: arguments.context, media: previewMedia, host: imageNode.layer, display: .messageThumbnail(previewMedia, videoPoster: sensitiveVideoPoster), allowsPersistentCache: allowsPersistentCache)
+                    let surface: NagramSensitiveMediaSurface
+                    if case .story? = updatedMediaReference {
+                        surface = .story
+                    } else if let message = arguments.message {
+                        surface = EngineMessage(message).sensitiveMediaSurface(forPreview: previewMedia)
+                    } else {
+                        surface = .chat
+                    }
+                    node.sensitiveMediaBinding.update(context: arguments.context, peerId: arguments.parentMessage.id.peerId, surface: surface, media: previewMedia, host: imageNode.layer, display: .messageThumbnail(previewMedia, videoPoster: sensitiveVideoPoster), allowsPersistentCache: allowsPersistentCache)
                     node.sensitiveMediaBinding.layout(in: imageNode.bounds)
                     if let updateImageSignal = updateImageSignal {
                         imageNode.setSignal(updateImageSignal)

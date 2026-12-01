@@ -76,13 +76,16 @@ final class ChatMediaGalleryThumbnailItem: GalleryThumbnailItem {
     private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
     var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { .mediaGridThumbnail(self.sensitiveMediaSource?.1, videoPoster: self.sensitiveVideoPoster) }
     let allowsSensitiveMediaDiskCache: Bool
+    let sensitiveMediaSurface: NagramSensitiveMediaSurface
+    var sensitiveMediaPeerId: EnginePeer.Id? { self.userLocation.sensitiveMediaPeerId }
     private let userLocation: MediaResourceUserLocation
     private let thumbnail: ChatMediaGalleryThumbnail
     
     // MARK: NAGRAM
-    init?(context: AccountContext, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference, allowsSensitiveMediaDiskCache: Bool = true) {
+    init?(context: AccountContext, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference, sensitiveMediaSurface: NagramSensitiveMediaSurface = .chat, allowsSensitiveMediaDiskCache: Bool = true) {
         self.context = context
         self.sensitiveMediaSource = (context, EngineMedia(mediaReference.media))
+        self.sensitiveMediaSurface = sensitiveMediaSurface
         self.allowsSensitiveMediaDiskCache = allowsSensitiveMediaDiskCache
         self.userLocation = userLocation
         if let imageReference = mediaReference.concrete(TelegramMediaImage.self) {
@@ -100,7 +103,7 @@ final class ChatMediaGalleryThumbnailItem: GalleryThumbnailItem {
     
     func isEqual(to: GalleryThumbnailItem) -> Bool {
         if let to = to as? ChatMediaGalleryThumbnailItem {
-            return self.thumbnail == to.thumbnail && self.allowsSensitiveMediaDiskCache == to.allowsSensitiveMediaDiskCache // MARK: NAGRAM
+            return self.userLocation == to.userLocation && self.thumbnail == to.thumbnail && self.sensitiveMediaSurface == to.sensitiveMediaSurface && self.allowsSensitiveMediaDiskCache == to.allowsSensitiveMediaDiskCache // MARK: NAGRAM
         } else {
             return false
         }
@@ -516,7 +519,7 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     
     fileprivate func setImage(userLocation: MediaResourceUserLocation, imageReference: ImageMediaReference) {
         // MARK: NAGRAM
-        self.bindSensitiveMedia(context: self.context, media: .image(imageReference.media), display: .photo(width: Int(fullScreenImageMaxSize.width)), allowsPersistentCache: self.allowsSensitiveMediaDiskCache)
+        self.bindSensitiveMedia(context: self.context, peerId: userLocation.sensitiveMediaPeerId, media: .image(imageReference.media), display: .photo(width: Int(fullScreenImageMaxSize.width)), allowsPersistentCache: self.allowsSensitiveMediaDiskCache)
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: imageReference.media) {
             if let largestSize = largestRepresentationForPhoto(imageReference.media, maxSize: PixelDimensions(fullScreenImageMaxSize)) {
                 let displaySize = largestSize.dimensions.cgSize.fitted(fullScreenImageMaxSize).dividedByScreenScale().integralFloor
@@ -947,7 +950,7 @@ final class ChatImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     func setFile(context: AccountContext, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, force: Bool = false) {
-        self.bindSensitiveMedia(context: context, media: .file(fileReference.media), allowsPersistentCache: self.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+        self.bindSensitiveMedia(context: context, peerId: userLocation.sensitiveMediaPeerId, media: .file(fileReference.media), allowsPersistentCache: self.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         if self.contextAndMedia == nil || !self.contextAndMedia!.1.media.isEqual(to: fileReference.media) || force {
             if var largestSize = (fileReference.media.dimensions ?? self.fetchedDimensions) {
                 var displaySize = largestSize.cgSize.dividedByScreenScale()

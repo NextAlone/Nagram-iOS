@@ -7,6 +7,8 @@ enum NagramSettingsSyncKeys {
         "nagram.forceCopyEnabled",
         NagramSettings.autoShowMaskedContentKey,
         NagramSettings.maskSensitiveMediaKey,
+        NagramSettings.sensitiveMediaScopesKey,
+        NagramSettings.sensitiveMediaContentTypesKey,
         "nagram.hideReactions",
         "nagram.disableScrollToNextChannel",
         "nagram.disableScrollToNextTopic",

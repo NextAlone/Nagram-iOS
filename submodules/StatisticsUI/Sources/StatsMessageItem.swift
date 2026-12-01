@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -107,6 +108,8 @@ final class StatsMessageItemNode: ListViewItemNode, ItemListItemNode {
     private var nonExtractedRect: CGRect?
     
     var avatarNode: AvatarNode?
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
     let contentImageNode: TransformImageNode
     var storyIndicator: ComponentView<Empty>?
     var storyButton: HighlightTrackingButton?
@@ -282,6 +285,7 @@ final class StatsMessageItemNode: ListViewItemNode, ItemListItemNode {
         
         let currentItem = self.item
         let currentContentImageMedia = self.contentImageMedia
+        let videoPoster = self.sensitiveVideoPoster // MARK: NAGRAM
         
         return { [weak self] item, params, neighbors in
             var updatedTheme: PresentationTheme?
@@ -375,7 +379,7 @@ final class StatsMessageItemNode: ListViewItemNode, ItemListItemNode {
                             if let image = contentImageMedia as? TelegramMediaImage {
                                 updateImageSignal = mediaGridMessagePhoto(account: item.context.account, userLocation: .peer(item.peer.id), photoReference: .story(peer: peerReference, id: story.id, media: image))
                             } else if let file = contentImageMedia as? TelegramMediaFile {
-                                updateImageSignal = mediaGridMessageVideo(postbox: item.context.account.postbox, userLocation: .peer(item.peer.id), videoReference: .story(peer: peerReference, id: story.id, media: file), autoFetchFullSizeThumbnail: true)
+                                updateImageSignal = mediaGridMessageVideo(postbox: item.context.account.postbox, userLocation: .peer(item.peer.id), videoReference: .story(peer: peerReference, id: story.id, media: file), autoFetchFullSizeThumbnail: true, generatedFrameChanged: videoPoster.observe(file)) // MARK: NAGRAM
                             }
                         }
                     }
@@ -587,6 +591,14 @@ final class StatsMessageItemNode: ListViewItemNode, ItemListItemNode {
                     
                     let contentImageFrame = CGRect(origin: CGPoint(x: contentImageInset, y: floorToScreenPixels((height - contentImageSize.height) / 2.0)), size: contentImageSize)
                     strongSelf.contentImageNode.frame = contentImageFrame
+                    // MARK: NAGRAM — Statistics can show a story thumbnail or a peer avatar in this row.
+                    if !item.isPeer, dimensions != nil, case let .story(_, story) = item.item {
+                        strongSelf.sensitiveMedia.cornerRadius = contentImageSize.width / 2.0
+                        strongSelf.sensitiveMedia.update(context: item.context, peerId: nil, surface: .story, media: story.media, host: strongSelf.contentImageNode.layer, display: .mediaGridThumbnail(story.media, videoPoster: videoPoster))
+                        strongSelf.sensitiveMedia.layout(in: strongSelf.contentImageNode.bounds)
+                    } else {
+                        strongSelf.sensitiveMedia.reset()
+                    }
                     
                     if let avatarNode = strongSelf.avatarNode {
                         avatarNode.frame = contentImageFrame

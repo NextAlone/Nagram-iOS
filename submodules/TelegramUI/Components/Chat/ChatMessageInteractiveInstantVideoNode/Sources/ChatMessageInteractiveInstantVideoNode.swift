@@ -1241,7 +1241,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     let video = updatedFile.map(EngineMedia.file)
                     let opened = item.associatedData.isStandalone || !scaleProgress.isZero || item.associatedData.currentlyPlayingMessageId == item.message.index
                     strongSelf.openedVideo.update(context: item.context, media: opened ? video : nil)
-                    strongSelf.sensitiveMedia.update(context: item.context, identity: item.message.id, media: opened ? nil : video, allowsPersistentCache: EngineMessage(item.message).allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
+                    strongSelf.sensitiveMedia.update(context: item.context, peerId: item.message.id.peerId, identity: item.message.id, media: opened ? nil : video, allowsPersistentCache: EngineMessage(item.message).allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
                         guard let strongSelf, let frame = strongSelf.videoFrame else { return }
                         strongSelf.view.addSubview(cover)
                         cover.frame = frame

@@ -1496,8 +1496,10 @@ public final class WebAppController: ViewController, AttachmentContainable {
                                 }
                                 switch result {
                                 case let .instantView(webPage, anchor):
-                                    let controller = strongSelf.context.sharedContext.makeInstantPageController(context: strongSelf.context, webPage: webPage, anchor: anchor, sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .otherPrivate))
-                                    strongSelf.controller?.getNavigationController()?.pushViewController(controller)
+                                    guard let webApp = strongSelf.controller else { return }
+                                    let sourceLocation = InstantPageSourceLocation(userLocation: .peer(webApp.peerId), peerType: .otherPrivate) // MARK: NAGRAM
+                                    let controller = strongSelf.context.sharedContext.makeInstantPageController(context: strongSelf.context, webPage: webPage, anchor: anchor, sourceLocation: sourceLocation)
+                                    webApp.getNavigationController()?.pushViewController(controller)
                                 default:
                                     strongSelf.context.sharedContext.openExternalUrl(context: strongSelf.context, urlContext: .generic, url: url, forceExternal: true, presentationData: strongSelf.context.sharedContext.currentPresentationData.with { $0 }, navigationController: nil, dismissInput: {})
                                 }

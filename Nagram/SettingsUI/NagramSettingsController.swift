@@ -416,6 +416,7 @@ private func nagramGroups(
     sensitiveContentConfiguration: @escaping () -> ContentSettingsConfiguration?,
     setSensitiveContentEnabled: @escaping (Bool) -> Void,
     setMaskSensitiveMedia: @escaping (Bool) -> Void,
+    sensitiveMediaScopeAction: @escaping () -> Void,
     bottomBarLayoutAction: @escaping () -> Void,
     settingsPageItemsAction: @escaping () -> Void,
     messageMenuAction: @escaping () -> Void,
@@ -624,6 +625,7 @@ private func nagramGroups(
             .toggleWithEnabled(titleKey: "Nagram.DisableFiltering", get: sensitiveContentEnabled, set: setSensitiveContentEnabled, enabled: sensitiveContentCanAdjust, enableInteractiveChanges: false),
             .toggle(titleKey: "Nagram.SkipSensitiveContentWarning", get: { NagramSettings.shared.autoShowMaskedContent }, set: { NagramSettings.shared.autoShowMaskedContent = $0 }),
             .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: setMaskSensitiveMedia),
+            .navigation(titleKey: "Nagram.MaskSensitiveMedia.Scope", action: sensitiveMediaScopeAction),
             .toggle(titleKey: "Nagram.ForceCopy", get: { NagramSettings.shared.forceCopyEnabled }, set: { NagramSettings.shared.forceCopyEnabled = $0 }),
         ]),
         NagramGroup(tab: .other, headerKey: "Nagram.Section.AutoInlineBot", footerKeys: ["Nagram.AutoInlineBot.Footer"], rows: [
@@ -666,6 +668,11 @@ private struct NagramSubpageSearchRows {
 // 规则列表这类动态内容（正则过滤规则、Inline Bot 规则）不进索引。
 private func nagramSubpageSearchRows(parentTitleKey: String) -> NagramSubpageSearchRows? {
     switch parentTitleKey {
+    case "Nagram.MaskSensitiveMedia.Scope":
+        let keys = NagramSensitiveMediaScope.allCases.map(\.rawValue) + NagramSensitiveMediaContentType.allCases.map(\.rawValue)
+        return NagramSubpageSearchRows(rows: keys.map { (key: $0, titleKey: "Nagram.MaskSensitiveMedia.Scope.\($0)") }, makeController: { context, key in
+            return nagramSensitiveMediaScopeController(context: context, focusOnRow: key)
+        })
     case "Nagram.BottomBarLayout":
         return NagramSubpageSearchRows(rows: ["ChatListTitle", "TopSearch", "EditButton", "ComposeButton", "SettingsButton", "Visibility", "SearchStyle", "ShowLabels", "ButtonWidth", "Alignment"].map { (key: $0, titleKey: "Nagram.BottomBarLayout.\($0)") }, makeController: { context, key in
             return nagramBottomBarSettingsController(context: context, focusOnRow: key)
@@ -726,6 +733,7 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
         sensitiveContentConfiguration: { nil },
         setSensitiveContentEnabled: { _ in },
         setMaskSensitiveMedia: { _ in },
+        sensitiveMediaScopeAction: {},
         bottomBarLayoutAction: {},
         settingsPageItemsAction: {},
         messageMenuAction: {},
@@ -985,6 +993,8 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             })
         ])
         presentControllerImpl?(alert, nil)
+    }, sensitiveMediaScopeAction: {
+        pushControllerImpl?(nagramSensitiveMediaScopeController(context: context))
     }, bottomBarLayoutAction: {
         pushControllerImpl?(nagramBottomBarSettingsController(context: context))
     }, settingsPageItemsAction: {

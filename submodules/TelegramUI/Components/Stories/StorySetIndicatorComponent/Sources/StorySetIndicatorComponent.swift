@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import ComponentFlow
@@ -176,11 +177,15 @@ public final class StorySetIndicatorComponent: Component {
         private var fetchDisposable: Disposable?
         private var imageDisposable: Disposable?
         private let updated: () -> Void
+        let media: EngineMedia // MARK: NAGRAM
+        let displaysAvatar: Bool
         
         private(set) var image: UIImage?
         
         init(context: AccountContext, item: StorySetIndicatorComponent.Item, displayAvatars: Bool, updated: @escaping () -> Void) {
             self.updated = updated
+            self.media = item.storyItem.media // MARK: NAGRAM
+            self.displaysAvatar = displayAvatars
             
             let peerReference = PeerReference(item.peer)
             
@@ -201,6 +206,7 @@ public final class StorySetIndicatorComponent: Component {
                 var signal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
                 
                 var fetchSignal: Signal<Never, NoError>?
+                let videoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
                 
                 if displayAvatars {
                     imageSignal = peerAvatarCompleteImage(postbox: context.account.postbox, peer: item.peer, forceProvidedRepresentation: false, representation: nil, size: CGSize(width: 26.0, height: 26.0), round: true, font: avatarPlaceholderFont(size: 13.0), drawLetters: true, fullSize: false, blurred: false)
@@ -239,7 +245,8 @@ public final class StorySetIndicatorComponent: Component {
                             overlayColor: nil,
                             nilForEmptyResult: false,
                             useMiniThumbnailIfAvailable: false,
-                            blurred: false
+                            blurred: false,
+                            generatedFrameChanged: videoPoster.observe(file) // MARK: NAGRAM
                         )
                         fetchSignal = context.engine.resources.fetch(
                             reference: FileMediaReference.story(peer: peerReference, id: item.storyItem.id, media: file).resourceReference(file.resource),
@@ -255,38 +262,22 @@ public final class StorySetIndicatorComponent: Component {
                     }
                 }
                 
+                // MARK: NAGRAM — This composite is pre-drawn, so gate the story pixels before drawing.
+                if let signal {
+                    let outerSize = CGSize(width: 1080.0, height: 1920.0)
+                    let innerSize = CGSize(width: 26.0, height: 26.0)
+                    let arguments = TransformImageArguments(corners: ImageCorners(radius: innerSize.width * 0.5), imageSize: outerSize.aspectFilled(innerSize), boundingSize: innerSize, intrinsicInsets: UIEdgeInsets())
+                    let images = signal |> deliverOnMainQueue |> map { $0(arguments)?.generateImage() }
+                    imageSignal = nagramSensitiveStoryThumbnail(context: context, media: messageMedia, display: .messageThumbnail(messageMedia, videoPoster: videoPoster), image: images)
+                }
                 if let imageSignal {
                     var wasSynchronous = true
                     self.imageDisposable = (imageSignal
                     |> deliverOnMainQueue).start(next: { [weak self] result in
-                        guard let self else {
-                            return
-                        }
-                        if let result {
-                            self.image = result
-                            if !wasSynchronous {
-                                self.updated()
-                            }
-                        }
-                    })
-                    wasSynchronous = false
-                } else if let signal {
-                    var wasSynchronous = true
-                    self.imageDisposable = (signal
-                    |> deliverOnMainQueue).start(next: { [weak self] process in
-                        guard let self else {
-                            return
-                        }
-                        
-                        let outerSize = CGSize(width: 1080.0, height: 1920.0)
-                        let innerSize = CGSize(width: 26.0, height: 26.0)
-                        
-                        let result = process(TransformImageArguments(corners: ImageCorners(radius: innerSize.width * 0.5), imageSize: outerSize.aspectFilled(innerSize), boundingSize: innerSize, intrinsicInsets: UIEdgeInsets()))
-                        if let result {
-                            self.image = result.generateImage()
-                            if !wasSynchronous {
-                                self.updated()
-                            }
+                        guard let self, self.image !== result else { return }
+                        self.image = result
+                        if !wasSynchronous {
+                            self.updated()
                         }
                     })
                     wasSynchronous = false
@@ -374,7 +365,7 @@ public final class StorySetIndicatorComponent: Component {
                 validIds.append(component.items[i].id)
                 
                 let imageContext: ImageContext
-                if let current = self.imageContexts[component.items[i].id] {
+                if let current = self.imageContexts[component.items[i].id], current.displaysAvatar == component.displayAvatars, component.displayAvatars || current.media == component.items[i].storyItem.media { // MARK: NAGRAM
                     imageContext = current
                 } else {
                     var update = false

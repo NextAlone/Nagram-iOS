@@ -68,6 +68,7 @@ func openChatMessageImpl(_ params: OpenChatMessageParams) -> Bool {
             let storyContainerScreen = StoryContainerScreen(
                 context: context,
                 content: storyContent,
+                sensitiveMediaChatPeerId: params.message.id.peerId, // MARK: NAGRAM
                 transitionIn: transitionIn,
                 transitionOut: { _, _ in
                     var transitionOut: StoryContainerScreen.TransitionOut? = nil

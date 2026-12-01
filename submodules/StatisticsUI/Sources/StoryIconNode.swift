@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -11,6 +12,7 @@ import AccountContext
 import TelegramPresentationData
 
 final class StoryIconNode: ASDisplayNode {
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private let imageNode = TransformImageNode()
     private let storyIndicator = ComponentView<Empty>()
     
@@ -38,6 +40,7 @@ final class StoryIconNode: ASDisplayNode {
             media = nil
         }
         
+        let videoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
         var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
         var dimensions: CGSize?
         if let peerReference = PeerReference(peer), let media {
@@ -45,7 +48,7 @@ final class StoryIconNode: ASDisplayNode {
                 updateImageSignal = mediaGridMessagePhoto(account: context.account, userLocation: .peer(peer.id), photoReference: .story(peer: peerReference, id: storyItem.id, media: image))
                 dimensions = largestRepresentationForPhoto(image)?.dimensions.cgSize
             } else if let file = media as? TelegramMediaFile {
-                updateImageSignal = mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(peer.id), videoReference: .story(peer: peerReference, id: storyItem.id, media: file), autoFetchFullSizeThumbnail: true)
+                updateImageSignal = mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(peer.id), videoReference: .story(peer: peerReference, id: storyItem.id, media: file), autoFetchFullSizeThumbnail: true, generatedFrameChanged: videoPoster.observe(file)) // MARK: NAGRAM
                 dimensions = file.dimensions?.cgSize
             }
         }
@@ -59,6 +62,9 @@ final class StoryIconNode: ASDisplayNode {
             let makeImageLayout = self.imageNode.asyncLayout()
             let applyImageLayout = makeImageLayout(TransformImageArguments(corners: ImageCorners(radius: cornerRadius), imageSize: dimensions.aspectFilled(imageSize), boundingSize: imageSize, intrinsicInsets: UIEdgeInsets()))
             applyImageLayout()
+            // MARK: NAGRAM
+            self.sensitiveMedia.cornerRadius = cornerRadius
+            self.sensitiveMedia.update(context: context, peerId: nil, surface: .story, media: storyItem.media, host: self.imageNode.layer, display: .mediaGridThumbnail(storyItem.media, videoPoster: videoPoster))
         }
         
         let lineWidth: CGFloat = 1.5

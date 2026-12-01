@@ -48,6 +48,25 @@ public func nagramMaskSensitiveMediaSignal() -> Signal<Bool, NoError> {
     return nagramBoolSignal(NagramSettings.maskSensitiveMediaKey, defaultValue: false)
 }
 
+public func nagramSensitiveMediaScopesSignal() -> Signal<Set<NagramSensitiveMediaScope>, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaScopes }
+}
+
+public func nagramSensitiveMediaContentTypesSignal() -> Signal<Set<NagramSensitiveMediaContentType>, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaContentTypes }
+}
+
+private func nagramSensitiveMediaSelectionSignal<T: Equatable>(_ read: @escaping () -> T) -> Signal<T, NoError> {
+    return Signal { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: NagramDemoMode.userDefaults, queue: nil) { _ in
+            subscriber.putNext(read())
+        }
+        subscriber.putNext(read())
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+    }
+    |> distinctUntilChanged
+}
+
 public func nagramChineseScriptModeSignal() -> Signal<NagramChineseScriptMode, NoError> {
     return nagramStringSignal(NagramSettings.chineseScriptModeKey, defaultValue: NagramChineseScriptMode.off.rawValue)
     |> map { NagramChineseScriptMode(rawValue: $0) ?? .off }

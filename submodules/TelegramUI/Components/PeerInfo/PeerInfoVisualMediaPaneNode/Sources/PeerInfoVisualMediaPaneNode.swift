@@ -984,7 +984,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
 
                 let message = item.message._asMessage()
                 // MARK: NAGRAM
-                layer.sensitiveMedia.update(context: self.context, media: mediaGridPaneSelectedMedia(item.message, preferVideoCover: false), host: layer, display: .grid(width: imageWidthSpec), allowsPersistentCache: item.message.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+                layer.sensitiveMedia.update(context: self.context, peerId: item.message.id.peerId, media: mediaGridPaneSelectedMedia(item.message, preferVideoCover: false), host: layer, display: .grid(width: imageWidthSpec), allowsPersistentCache: item.message.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
                 let hasSpoiler = self.hasSpoiler(item.message)
                 layer.updateHasSpoiler(hasSpoiler: hasSpoiler)
                 

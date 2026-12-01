@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import Foundation
 import UIKit
 import Display
@@ -573,6 +574,10 @@ public final class PeerListItemComponent: Component {
         private var file: TelegramMediaFile?
         private var fileDisposable: Disposable?
         
+        // MARK: NAGRAM — Reposts in the story viewer show their own photo or video poster.
+        private let sensitiveStoryMedia = NagramSensitiveMediaLayerBinding()
+        private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
+        private var displayedMediaReference: AnyMediaReference?
         private var imageButtonView: HighlightTrackingButton?
         public private(set) var imageNode: TransformImageNode?
         
@@ -1590,12 +1595,15 @@ public final class PeerListItemComponent: Component {
                     
                     self.containerButton.addSubview(imageNode.view)
                     self.addSubview(imageButtonView)
-                    
+                }
+                // MARK: NAGRAM — A recycled row must display the same media its scope check describes.
+                if self.displayedMediaReference != mediaReference {
+                    self.displayedMediaReference = mediaReference
                     var imageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
                     if let imageReference = mediaReference.concrete(TelegramMediaImage.self) {
                         imageSignal = mediaGridMessagePhoto(account: component.context.account, userLocation: .peer(peer.id), photoReference: imageReference)
                     } else if let fileReference = mediaReference.concrete(TelegramMediaFile.self) {
-                        imageSignal = mediaGridMessageVideo(postbox: component.context.account.postbox, userLocation: .peer(peer.id), videoReference: fileReference, autoFetchFullSizeThumbnail: true)
+                        imageSignal = mediaGridMessageVideo(postbox: component.context.account.postbox, userLocation: .peer(peer.id), videoReference: fileReference, autoFetchFullSizeThumbnail: true, generatedFrameChanged: component.story == nil ? nil : self.sensitiveVideoPoster.observe(fileReference.media)) // MARK: NAGRAM
                     }
                     if let imageSignal {
                         imageNode.setSignal(imageSignal)
@@ -1611,7 +1619,17 @@ public final class PeerListItemComponent: Component {
                     imageNode.frame = imageFrame
                     transition.setFrame(view: imageButtonView, frame: imageFrame)
                 }
+                // MARK: NAGRAM
+                if let story = component.story, dimensions != nil {
+                    self.sensitiveStoryMedia.cornerRadius = 5.0
+                    self.sensitiveStoryMedia.update(context: component.context, peerId: nil, surface: .story, media: story.media, host: imageNode.layer, display: .mediaGridThumbnail(story.media, videoPoster: self.sensitiveVideoPoster))
+                    self.sensitiveStoryMedia.layout(in: imageNode.bounds)
+                } else {
+                    self.sensitiveStoryMedia.reset()
+                }
             } else {
+                self.sensitiveStoryMedia.reset() // MARK: NAGRAM
+                self.displayedMediaReference = nil
                 self.imageNode?.removeFromSupernode()
                 self.imageNode = nil
                 self.imageButtonView?.removeFromSuperview()

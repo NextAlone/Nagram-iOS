@@ -921,7 +921,7 @@ final class StoryItemContentComponent: Component {
                 imageForAnalysis = nil
             }
             self.openedVideo.update(context: component.context, media: component.isCurrent && imageForAnalysis == nil ? messageMedia : nil)
-            self.sensitiveMediaBinding.update(context: component.context, identity: EngineStoryId(peerId: component.peer.id, id: component.item.id), media: imageForAnalysis) { [weak self] cover in
+            self.sensitiveMediaBinding.update(context: component.context, peerId: (component.controller() as? StoryContainerScreen)?.sensitiveMediaChatPeerId, surface: .story, identity: EngineStoryId(peerId: component.peer.id, id: component.item.id), media: imageForAnalysis) { [weak self] cover in
                 guard let self else { return }
                 if cover.superview !== self {
                     self.addSubview(cover)

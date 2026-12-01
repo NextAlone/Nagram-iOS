@@ -114,7 +114,7 @@ private final class MediaGridLayer: SimpleLayer {
             }
         }
         
-        self.sensitiveMediaBinding.update(context: context, media: analysisMedia, host: self, display: display, allowsPersistentCache: message.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+        self.sensitiveMediaBinding.update(context: context, peerId: message.id.peerId, media: analysisMedia, host: self, display: display, allowsPersistentCache: message.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         if let signal, let dimensions {
             self.disposable = (signal
             |> map { generator -> UIImage? in

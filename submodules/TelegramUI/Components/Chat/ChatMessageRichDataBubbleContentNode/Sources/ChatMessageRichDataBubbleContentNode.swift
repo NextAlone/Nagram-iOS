@@ -437,10 +437,10 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
         // Likewise the direction the audio and document rows take their palette from.
         self.pageView?.renderContext?.updateIsIncoming(item.message.effectivelyIncoming(item.context.account.peerId))
 
-        // MARK: NAGRAM — Rebind all media if this message acquires an expiry policy.
+        // MARK: NAGRAM — Rebind media when its containing chat or expiry policy changes.
         let sourceLocation = InstantPageSourceLocation(userLocation: .peer(item.message.id.peerId), peerType: item.associatedData.automaticDownloadPeerType, sourceMessageIsSelfExpiring: item.message.isSelfExpiring)
         let key = (stableId: item.message.stableId, messageId: item.message.id, stableVersion: item.message.stableVersion, pendingEditKey: (item.attributes.updatingMedia?.richText).map({ ObjectIdentifier($0) }), richPageKey: richPageKey, showMoreExpanded: showMoreExpanded, structure: structure)
-        if let existing = self.pageView, let current = self.pageViewMessageKey, current.stableId == key.stableId, existing.renderContext?.sourceLocation.allowsSensitiveMediaDiskCache == sourceLocation.allowsSensitiveMediaDiskCache {
+        if let existing = self.pageView, let current = self.pageViewMessageKey, current.stableId == key.stableId, existing.renderContext?.sourceLocation.userLocation == sourceLocation.userLocation, existing.renderContext?.sourceLocation.allowsSensitiveMediaDiskCache == sourceLocation.allowsSensitiveMediaDiskCache {
             if current.stableVersion == key.stableVersion && current.messageId == key.messageId && current.pendingEditKey == key.pendingEditKey && current.richPageKey == key.richPageKey && current.showMoreExpanded == key.showMoreExpanded {
                 // `structure` is not compared here: `richPageKey` carries the page object's
                 // ObjectIdentifier, so an equal key already implies the same page and therefore

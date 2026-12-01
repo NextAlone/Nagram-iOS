@@ -945,7 +945,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         } else {
             display = .messageThumbnail(previewMedia)
         }
-        strongSelf.sensitiveMediaBinding.update(context: strongSelf.context, media: previewMedia, host: strongSelf.imageNode.layer, display: display, allowsPersistentCache: EngineMessage(message).allowsSensitiveMediaDiskCache)
+        strongSelf.sensitiveMediaBinding.update(context: strongSelf.context, peerId: message.id.peerId, media: previewMedia, host: strongSelf.imageNode.layer, display: display, allowsPersistentCache: EngineMessage(message).allowsSensitiveMediaDiskCache)
         
         animationTransition.updateFrameAdditive(node: strongSelf.contentTextContainer, frame: CGRect(origin: CGPoint(x: contentLeftInset + textLineInset, y: 0.0), size: CGSize(width: width, height: panelHeight)))
         

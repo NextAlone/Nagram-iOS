@@ -99,6 +99,7 @@ func makeMediaWrapper(
     let imageNode = InstantPageImageNode(
         context: renderContext.context,
         sourceLocation: renderContext.sourceLocation,
+        sensitiveMediaSurface: .chat, // MARK: NAGRAM — Rich messages share this renderer with Instant View.
         theme: theme,
         webPage: webPage,
         media: media,
@@ -160,6 +161,7 @@ func handleOpenMediaTap(
         webPage: renderContext.webpage,
         context: renderContext.context,
         userLocation: renderContext.sourceLocation.userLocation,
+        sensitiveMediaSurface: .chat, // MARK: NAGRAM
         allowsSensitiveMediaDiskCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache, // MARK: NAGRAM
         captureProtected: renderContext.captureProtected,
         present: renderContext.present,
@@ -536,7 +538,7 @@ final class InstantPageV2MediaVideoView: UIView, InstantPageItemView {
             // the wrapper's own `clipsToBounds` tied to `cornerRadius`, as the image view's is.
             videoNode.clipsToBounds = true
             videoNode.frame = self.inlineVideoFrame(in: self.bounds)
-            self.sensitiveVideo.update(context: renderContext.context, media: .file(file), host: videoNode.layer, isThumbnail: false, allowsPersistentCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
+            self.sensitiveVideo.update(context: renderContext.context, peerId: renderContext.sourceLocation.userLocation.sensitiveMediaPeerId, media: .file(file), host: videoNode.layer, isThumbnail: false, allowsPersistentCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
             self.addSubview(videoNode.view)
             self.videoNode = videoNode
             self.videoNodeMediaId = mediaId

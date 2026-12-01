@@ -1036,7 +1036,7 @@ public final class ChatInputMessageAccessoryPanel: Component {
             } else {
                 analysisDisplay = .messageThumbnail(analysisMedia)
             }
-            self.sensitiveMedia.update(context: component.context, media: analysisMedia, host: self.imageNode.layer, display: analysisDisplay, allowsPersistentCache: self.messages.first?.allowsSensitiveMediaDiskCache ?? false)
+            self.sensitiveMedia.update(context: component.context, peerId: component.chatPeerId ?? self.messages.first?.id.peerId, media: analysisMedia, host: self.imageNode.layer, display: analysisDisplay, allowsPersistentCache: self.messages.first?.allowsSensitiveMediaDiskCache ?? false)
             self.sensitiveMedia.layout(in: self.imageNode.bounds)
             
             let textInsets = UIEdgeInsets(top: 10.0, left: 8.0 + imageTextInset, bottom: 0.0, right: 44.0)

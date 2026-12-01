@@ -45,6 +45,7 @@ final class InstantPageV2InlineImageView: UIView {
          frame: CGRect,
          context: AccountContext,
          userLocation: MediaResourceUserLocation,
+         sensitiveMediaPeerId: EnginePeer.Id?, // MARK: NAGRAM
          allowsSensitiveMediaDiskCache: Bool, // MARK: NAGRAM
          theme: InstantPageTheme,
          captureProtected: Bool) {
@@ -71,7 +72,7 @@ final class InstantPageV2InlineImageView: UIView {
             isThumbnail = true
             display = .photo(width: 1280)
         }
-        self.sensitiveMedia.update(context: context, media: media, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsSensitiveMediaDiskCache)
+        self.sensitiveMedia.update(context: context, peerId: sensitiveMediaPeerId, media: media, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsSensitiveMediaDiskCache)
         self.bindSignal(webpage: webpage, context: context, userLocation: userLocation)
         self.applyLayout(size: frame.size)
     }
