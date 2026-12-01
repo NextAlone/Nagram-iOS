@@ -51,7 +51,7 @@ private func scalePhotoImage(_ image: UIImage, dimensions: CGSize) -> UIImage? {
 
 // MARK: NAGRAM — Shared photos follow the HD choice made in the attachment picker.
 private func sharedPhotoMaxSize() -> CGSize {
-    let side: CGFloat = TGMediaEditingContext.savedHighQualityPhoto() ? 2560.0 : 1280.0
+    let side = TGItemProviderSignals.photoMaxPixelSize()
     return CGSize(width: side, height: side)
 }
 

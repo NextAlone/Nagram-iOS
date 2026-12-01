@@ -171,12 +171,18 @@ __unused static CGSize TGFitSize(CGSize size, CGSize maxSize) {
     return size;
 }
 
+// MARK: NAGRAM
++ (CGFloat)photoMaxPixelSize
+{
+    return [TGMediaEditingContext savedHighQualityPhoto] ? 2560.0 : 1280.0;
+}
+
 // MARK: NAGRAM — Screenshot providers may return UIImage, NSData, or NSURL.
 + (MTSignal *)signalForImageItemProvider:(NSItemProvider *)itemProvider
 {
     return [[MTSignal alloc] initWithGenerator:^id<MTDisposable>(MTSubscriber *subscriber)
     {
-        CGFloat maxPixelSize = [TGMediaEditingContext savedHighQualityPhoto] ? 2560.0 : 1280.0;
+        CGFloat maxPixelSize = [TGItemProviderSignals photoMaxPixelSize];
         NSDictionary *imageOptions = @{
             NSItemProviderPreferredImageSizeKey: [NSValue valueWithCGSize:CGSizeMake(maxPixelSize, maxPixelSize)]
         };
