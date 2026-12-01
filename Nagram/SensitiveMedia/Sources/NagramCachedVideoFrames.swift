@@ -132,7 +132,7 @@ private func cachedFrameTimes(track: AVAssetTrack, ranges: [Range<Int64>]) -> [C
     return times
 }
 
-func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: String, excluding: Set<Int64>, inspect: (Int64, CGImage) async throws -> Bool?) async -> [Int64] {
+func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: String, excluding: [NagramVideoSampleTime], inspect: (Int64, CGImage) async throws -> Bool?) async -> [NagramVideoSampleTime] {
     guard !Task.isCancelled, let loader = CachedVideoLoader(snapshot: snapshot, mimeType: mimeType) else { return [] }
     let asset = loader.makeAsset()
     let generator = AVAssetImageGenerator(asset: asset)
@@ -144,7 +144,9 @@ func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: Stri
 
     return await withTaskCancellationHandler {
         guard let track = try? await asset.loadTracks(withMediaType: .video).first else { return [] }
-        var inspected: [Int64] = []
+        var inspected: [NagramVideoSampleTime] = []
+        var classifiedFrames = Set(excluding.map(\.actual))
+        var attemptedRequests = Set(excluding.compactMap(\.requested))
         var attempts = 0
         let times: [CMTime]
         if #available(iOS 16.0, *) {
@@ -164,21 +166,30 @@ func nagramCachedVideoFrames(snapshot: NagramCachedVideoSnapshot, mimeType: Stri
         }
         for time in times {
             guard !Task.isCancelled, attempts < 8 else { break }
-            // Exact requests snap to the containing frame, whose PTS can differ from the target.
-            var expectedTime = time
+            let requested: Int64?
             if #available(iOS 16.0, *) {
                 guard let cursor = track.makeSampleCursor(presentationTimeStamp: time) else { continue }
-                expectedTime = cursor.presentationTimeStamp
+                let expected = cursor.presentationTimeStamp.convertScale(1000, method: .default).value
+                guard !classifiedFrames.contains(expected) else { continue }
+                requested = nil
+            } else {
+                // The generator may return a different PTS. Only a previously completed
+                // request at this target can spare us decoding to discover the actual frame.
+                let target = time.convertScale(1000, method: .default).value
+                guard attemptedRequests.insert(target).inserted else { continue }
+                requested = target
             }
-            let expected = expectedTime.convertScale(1000, method: .default).value
-            guard !excluding.contains(expected), !inspected.contains(expected) else { continue }
             attempts += 1
             guard let frame = try? await nagramVideoFrame(generator, at: time), !Task.isCancelled else { continue }
             let actual = frame.actualTime.convertScale(1000, method: .default).value
-            guard !excluding.contains(actual), !inspected.contains(actual),
-                  let sensitive = try? await inspect(actual, frame.image) else { continue }
-            inspected.append(actual)
-            if sensitive { break }
+            let sample = NagramVideoSampleTime(actual: actual, requested: requested)
+            if classifiedFrames.contains(actual) {
+                if requested != nil { inspected.append(sample) }
+            } else if let sensitive = try? await inspect(actual, frame.image) {
+                classifiedFrames.insert(actual)
+                inspected.append(sample)
+                if sensitive { break }
+            }
         }
         return inspected
     } onCancel: {

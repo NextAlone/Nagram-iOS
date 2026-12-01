@@ -7,6 +7,24 @@ public enum NagramCoreMLModelImportError: Error {
     case unreadable
     case storage
     case staleDraft
+
+    // The compiler and file providers may wrap a filesystem error in their own domain.
+    init(_ error: Error, fallback: Self) {
+        self = Self.isStorageError(error) ? .storage : fallback
+    }
+
+    private static func isStorageError(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError {
+            switch cocoa.code {
+            case .fileWriteOutOfSpace, .fileWriteNoPermission, .fileWriteVolumeReadOnly, .fileWriteUnknown, .fileWriteFileExists:
+                return true
+            default:
+                break
+            }
+        }
+        if let posix = error as? POSIXError, [.ENOSPC, .EDQUOT, .EROFS].contains(posix.code) { return true }
+        return (error as NSError).underlyingErrors.contains(where: isStorageError)
+    }
 }
 
 // The store and its classifier share this lease. Retiring a generation removes its
@@ -29,11 +47,6 @@ private struct SavedModel: Codable {
     let name: String
     var selectedLabels: Set<String> = []
     var revision = UUID()
-
-    func snapshot(at url: URL, files: ImportedModelFiles?, classifier: NagramCoreMLSensitiveMediaAnalyzer.Classifier? = nil) -> NagramCoreMLModel {
-        return NagramCoreMLModel(analyzer: NagramCoreMLSensitiveMediaAnalyzer(modelURL: url, selectedLabels: selectedLabels, classifier: classifier, keepAlive: files),
-            saved: self, url: url, files: files)
-    }
 }
 
 struct NagramCoreMLModel: Equatable {
@@ -101,11 +114,41 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
     private let queue = DispatchQueue(label: "NagramSensitiveMedia.modelImport", qos: .userInitiated)
     private let lock = NSLock()
     private var active: NagramCoreMLModel?
+    private var activeLoadFailed = false
 
     var current: NagramCoreMLModel? {
         lock.lock()
         defer { lock.unlock() }
         return active
+    }
+
+    var loadFailed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeLoadFailed
+    }
+
+    func refreshHealth() async {
+        _ = await current?.analyzer.prepareForAnalysis(refreshFromDisk: true)
+    }
+
+    private func snapshot(_ saved: SavedModel, at url: URL, files: ImportedModelFiles?, classifier: NagramCoreMLSensitiveMediaAnalyzer.Classifier? = nil) -> NagramCoreMLModel {
+        let analyzer = NagramCoreMLSensitiveMediaAnalyzer(modelURL: url, selectedLabels: saved.selectedLabels, classifier: classifier, keepAlive: files) { [weak self, revision = saved.revision] failed in
+            self?.setLoadFailed(failed, revision: revision)
+        }
+        return NagramCoreMLModel(analyzer: analyzer, saved: saved, url: url, files: files)
+    }
+
+    private func setLoadFailed(_ failed: Bool, revision: UUID) {
+        lock.lock()
+        let changed = active?.saved.revision == revision && activeLoadFailed != failed
+        if changed { activeLoadFailed = failed }
+        lock.unlock()
+        if changed { notifyChange() }
+    }
+
+    private func notifyChange() {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: Self.didChange, object: self) }
     }
 
     init(directory: URL, bundledURL: URL? = nil) {
@@ -114,14 +157,13 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
         let saved = (try? Data(contentsOf: manifest)).flatMap { try? JSONDecoder().decode(SavedModel.self, from: $0) }
         if let saved, let id = saved.id {
             let url = directory.appendingPathComponent(id.uuidString + ".mlmodelc", isDirectory: true)
-            if FileManager.default.fileExists(atPath: url.path) {
-                active = saved.snapshot(at: url, files: ImportedModelFiles(url))
-            }
+            activeLoadFailed = !FileManager.default.fileExists(atPath: url.path)
+            active = snapshot(saved, at: url, files: ImportedModelFiles(url))
         }
         if active == nil, let bundledURL {
             let name = bundledURL.deletingPathExtension().lastPathComponent
             let configuration = saved.flatMap { $0.id == nil && $0.name == name ? $0 : nil } ?? SavedModel(id: nil, name: name)
-            active = configuration.snapshot(at: bundledURL, files: nil)
+            active = snapshot(configuration, at: bundledURL, files: nil)
         }
         // After a process interruption a staging directory or an unpublished generation may remain.
         let retained = active?.files?.url.lastPathComponent
@@ -178,7 +220,7 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
             var saved = draft.saved
             saved.revision = UUID()
             saved.selectedLabels = selectedLabels
-            let model = saved.snapshot(at: draft.url, files: draft.files, classifier: draft.classifier)
+            let model = self.snapshot(saved, at: draft.url, files: draft.files, classifier: draft.classifier)
             do {
                 try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
                 try JSONEncoder().encode(saved).write(to: self.directory.appendingPathComponent("active.json"), options: .atomic)
@@ -187,8 +229,9 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
             if self.active?.files !== model.files { self.active?.files?.retired = true }
             model.files?.retired = false
             self.active = model
+            self.activeLoadFailed = false
             self.lock.unlock()
-            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.didChange, object: self) }
+            self.notifyChange()
         }
     }
 
@@ -221,7 +264,11 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
             do { try files.moveItem(at: input, to: compiled) } catch { throw NagramCoreMLModelImportError.storage }
         } else {
             let result: URL
-            do { result = try MLModel.compileModel(at: input) } catch { throw NagramCoreMLModelImportError.incompatibleModel }
+            do {
+                result = try MLModel.compileModel(at: input)
+            } catch {
+                throw NagramCoreMLModelImportError(error, fallback: .incompatibleModel)
+            }
             defer { try? files.removeItem(at: result) }
             do { try files.moveItem(at: result, to: compiled) } catch { throw NagramCoreMLModelImportError.storage }
         }
@@ -248,7 +295,10 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
                           info.isRegularFile == true || info.isDirectory == true else { throw NagramCoreMLModelImportError.unreadable }
                     return info.isDirectory == true
                 }
-                guard try validate(url) == directoryExpected else { return }
+                guard try validate(url) == directoryExpected else {
+                    copyError = .unsupportedFormat
+                    return
+                }
                 try FileManager.default.copyItem(at: url, to: destination)
                 if directoryExpected {
                     var failed = false
@@ -257,16 +307,13 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
                     guard !failed else { return }
                 }
                 copied = true
-            } catch let error as CocoaError {
-                switch error.code {
-                case .fileWriteOutOfSpace, .fileWriteNoPermission, .fileWriteVolumeReadOnly, .fileWriteUnknown, .fileWriteFileExists:
-                    copyError = .storage
-                default:
-                    break
-                }
-            } catch {}
+            } catch {
+                copyError = NagramCoreMLModelImportError(error, fallback: .unreadable)
+            }
         }
-        guard error == nil else { throw NagramCoreMLModelImportError.unreadable }
+        if let error {
+            throw NagramCoreMLModelImportError(error, fallback: .unreadable)
+        }
         guard copied else { throw copyError }
     }
 

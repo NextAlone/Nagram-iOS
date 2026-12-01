@@ -82,8 +82,9 @@ private enum AnalysisInput {
         }
     }
 
-    func analyze(excluding sampledTimes: Set<Int64>, key: AnalysisKey) async throws -> (verdict: Bool?, sampledTimes: [Int64]) {
-        guard let classifier = key.detector.makeClassifier() else { return (nil, []) }
+    func analyze(excluding sampledTimes: [NagramVideoSampleTime], key: AnalysisKey) async throws -> (verdict: Bool?, sampledTimes: [NagramVideoSampleTime]) {
+        try Task.checkCancellation()
+        guard let classifier = await key.detector.makeClassifier() else { return (nil, []) }
         switch self {
         case let .cachedVideo(snapshot, mimeType):
             var sensitive = false
@@ -94,7 +95,7 @@ private enum AnalysisInput {
             }
             return (times.isEmpty ? nil : sensitive, times)
         case let .bytes(data, complete):
-            let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) {
+            let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) { _ in
                 let source = CGImageSourceCreateIncremental(nil)
                 CGImageSourceUpdateData(source, data as CFData, complete)
                 let options: [CFString: Any] = [
@@ -110,10 +111,13 @@ private enum AnalysisInput {
             // MediaBox names its files by resource ID. Give the framework a typed URL
             // for the duration of the scan, without leaving a second link in the cache.
             let file = AnalysisFile(path: path, fileExtension: fileExtension)
-            let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) {
+            let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) { contentKey in
                 defer { withExtendedLifetime(file) {} }
                 let url = URL(fileURLWithPath: file.file.path)
-                if video { return try await classifier.analyzeVideo(at: url) }
+                if video {
+                    let resumeKey = contentKey ?? (key.reuse.memory ? key.path : nil)
+                    return try await classifier.analyzeVideo(at: url, resumeKey: resumeKey)
+                }
                 return try await classifier.analyzeImage(at: url)
             }
             return (verdict, [])
@@ -266,7 +270,7 @@ private final class AnalysisQueue {
     private func startWaitingRequests() {
         while let (request, isVideo) = self.scheduler.startNext(isVideo: { $0.work.next?.isVideo == true }) {
             let (input, isSnapshot) = request.work.take()
-            let sampledTimes = Set(request.record.sampledTimes)
+            let sampledTimes = request.record.sampledTimes
             request.task = Task.detached(priority: .utility) {
                 let result = try? await input.analyze(excluding: sampledTimes, key: request.key)
                 self.queue.async {

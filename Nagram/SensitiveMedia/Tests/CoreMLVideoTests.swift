@@ -34,22 +34,70 @@ private enum CoreMLVideoTests {
         precondition(negative == false && inspected == 6)
 
         inspected = 0
-        let incomplete = try await nagramAnalyzeCoreMLVideo(at: video) { _ in
+        let transient = try await nagramAnalyzeCoreMLVideo(at: video) { _ in
             inspected += 1
             return inspected == 3 ? nil : false
         }
-        precondition(incomplete == nil && inspected == 6, "An unclassified frame must not produce a cached negative")
+        precondition(transient == false && inspected == 7, "Only the transiently failed sample needs retrying")
+
+        inspected = 0
+        let resumeKey = "clip-model-A"
+        let incomplete = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: resumeKey) { image in
+            inspected += 1
+            return isWhite(image) ? nil : false
+        }
+        precondition(incomplete == nil && inspected == 7, "Persistent failures must keep the whole video unknown")
+
+        inspected = 0
+        let otherModel = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: "clip-model-B") { _ in
+            inspected += 1
+            return false
+        }
+        precondition(otherModel == false && inspected == 6, "A different model or selection must start a new scan")
 
         let task = Task {
-            try await nagramAnalyzeCoreMLVideo(at: video) { _ in
+            try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: resumeKey) { image in
+                precondition(isWhite(image), "Resuming must skip previously cleared samples")
                 withUnsafeCurrentTask { $0?.cancel() }
-                return true
+                return false
             }
         }
         do {
             _ = try await task.value
             preconditionFailure("Cancellation during classification must discard the verdict")
         } catch is CancellationError {}
-        print("PASS late video detection, all negative, incomplete classification and cancellation")
+        inspected = 0
+        let recovered = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: resumeKey) { image in
+            inspected += 1
+            return isWhite(image)
+        }
+        precondition(recovered == true && inspected == 1, "The unresolved frame must still be checked after cancellation")
+        inspected = 0
+        _ = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: resumeKey) { _ in
+            inspected += 1
+            return false
+        }
+        precondition(inspected == 6, "Completing a scan must release its temporary checkpoint")
+
+        let interruptedKey = "interrupted-clip"
+        let interrupted = Task {
+            var attempt = 0
+            return try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: interruptedKey) { _ in
+                attempt += 1
+                if attempt == 3 { withUnsafeCurrentTask { $0?.cancel() } }
+                return false
+            }
+        }
+        do {
+            _ = try await interrupted.value
+            preconditionFailure("The interrupted scan must not finish")
+        } catch is CancellationError {}
+        inspected = 0
+        let resumed = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: interruptedKey) { _ in
+            inspected += 1
+            return false
+        }
+        precondition(resumed == false && inspected == 4, "Only the two samples finished before cancellation can be reused")
+        print("PASS late positive, all negative, transient retry, partial resume, model isolation and cancellation")
     }
 }

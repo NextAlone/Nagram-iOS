@@ -98,16 +98,48 @@ struct NagramAnalysisScheduler<Job: AnyObject> {
     }
 }
 
+struct NagramVideoSampleTime: Codable, Hashable {
+    let actual: Int64
+    let requested: Int64?
+
+    init(actual: Int64, requested: Int64? = nil) {
+        self.actual = actual
+        self.requested = requested
+    }
+
+    init(from decoder: Decoder) throws {
+        // Existing records contain only the actual presentation timestamp.
+        let value = try decoder.singleValueContainer()
+        if let actual = try? value.decode(Int64.self) {
+            self.init(actual: actual)
+        } else {
+            var pair = try decoder.unkeyedContainer()
+            self.init(actual: try pair.decode(Int64.self), requested: try pair.decode(Int64.self))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        if let requested {
+            var pair = encoder.unkeyedContainer()
+            try pair.encode(actual)
+            try pair.encode(requested)
+        } else {
+            var value = encoder.singleValueContainer()
+            try value.encode(actual)
+        }
+    }
+}
+
 struct AnalysisRecord: Codable {
     var verdict: Bool?
-    var sampledTimes: [Int64] = []
+    var sampledTimes: [NagramVideoSampleTime] = []
 
     enum Update: Equatable {
         case finished(Bool?)
         case continueSampling(firstClear: Bool, added: Int)
     }
 
-    mutating func accept(verdict: Bool?, times: [Int64], isSnapshot: Bool, observesRanges: Bool) -> Update {
+    mutating func accept(verdict: Bool?, times: [NagramVideoSampleTime], isSnapshot: Bool, observesRanges: Bool) -> Update {
         if let verdict, !isSnapshot || verdict {
             self = AnalysisRecord(verdict: verdict)
             return .finished(verdict)
@@ -120,7 +152,7 @@ struct AnalysisRecord: Codable {
 
     // Preserve the initial samples and recent ranges as the download advances. Eviction
     // permits rechecking an older seek without allowing a long video's disk record to grow.
-    private mutating func addSamples(_ times: [Int64]) -> Int {
+    private mutating func addSamples(_ times: [NagramVideoSampleTime]) -> Int {
         var seen = Set(sampledTimes)
         let additions = times.filter { seen.insert($0).inserted }
         sampledTimes.append(contentsOf: additions)

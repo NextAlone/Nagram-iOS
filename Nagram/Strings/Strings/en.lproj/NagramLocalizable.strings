@@ -219,11 +219,13 @@
 "Nagram.DisableFiltering.Footer" = "Disable Filtering changes your Telegram account setting. Auto-Show Masked Content reveals spoilers in text, photos and videos, and shows sensitive media when Telegram allows it. Telegram may still require age verification.";
 "Nagram.SkipSensitiveContentWarning" = "Auto-Show Masked Content";
 "Nagram.MaskSensitiveMedia" = "Mask Sensitive Photos and Videos";
-"Nagram.MaskSensitiveMedia.Footer" = "Media is checked on this device. Sensitive photos and videos are covered and marked NSFW. Tap the cover to view them.";
+"Nagram.MaskSensitiveMedia.Footer" = "When on-device detection finds a match, the photo or video is covered and marked NSFW in the upper-right corner. Tap the cover to view it.";
 "Nagram.MaskSensitiveMedia.Backend" = "Detection Method";
 "Nagram.MaskSensitiveMedia.Backend.apple" = "Apple Sensitive Content Analysis";
 "Nagram.MaskSensitiveMedia.Backend.coreML" = "Core ML";
-"Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" = "Core ML scanning is paused until you import a model and save its masking categories.";
+"Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" = "Import a Core ML model from Files and choose which categories to mask on this device.";
+"Nagram.MaskSensitiveMedia.Model.LoadFailed" = "The saved Core ML model could not be loaded. Import the model again from Files to resume detection.";
+"Nagram.MaskSensitiveMedia.Model.NoCategories" = "No categories are selected. Choose at least one category to start checking media.";
 "Nagram.MaskSensitiveMedia.Model.Import" = "Import Model from Files";
 "Nagram.MaskSensitiveMedia.Model.Importing" = "Reading labels…";
 "Nagram.MaskSensitiveMedia.Model.BuiltIn" = "Built-in model";

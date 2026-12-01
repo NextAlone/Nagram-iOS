@@ -72,14 +72,44 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
     // An in-flight scan may outlive a model replacement and Core ML can read weights lazily.
     private let keepAlive: AnyObject?
     private let selectedLabels: Set<String>
-    private let validated: Classifier?
-    private lazy var classifier = validated ?? Classifier(at: modelURL)
+    private let reportLoadFailure: @Sendable (Bool) -> Void
+    private var cachedClassifier: Classifier?
+    private var failedLoad: (retryAfter: TimeInterval, fileWasMissing: Bool)?
 
-    init(modelURL: URL, selectedLabels: Set<String>, classifier: Classifier? = nil, keepAlive: AnyObject? = nil) {
+    init(modelURL: URL, selectedLabels: Set<String>, classifier: Classifier? = nil, keepAlive: AnyObject? = nil,
+         reportLoadFailure: @escaping @Sendable (Bool) -> Void = { _ in }) {
         self.modelURL = modelURL
         self.keepAlive = keepAlive
         self.selectedLabels = selectedLabels
-        self.validated = classifier
+        self.cachedClassifier = classifier
+        self.reportLoadFailure = reportLoadFailure
+    }
+
+    private func loadClassifier(refreshFromDisk: Bool = false) -> Classifier? {
+        if !refreshFromDisk {
+            if let cachedClassifier { return cachedClassifier }
+            if let failedLoad, ProcessInfo.processInfo.systemUptime < failedLoad.retryAfter,
+               !failedLoad.fileWasMissing || !FileManager.default.fileExists(atPath: modelURL.path) {
+                return nil
+            }
+        }
+        let verifyPrediction = refreshFromDisk || failedLoad != nil
+        if let classifier = Classifier(at: modelURL), !verifyPrediction || classifier.canClassifyImages() {
+            cachedClassifier = classifier
+            failedLoad = nil
+            reportLoadFailure(false)
+        } else {
+            cachedClassifier = nil
+            // A broken model can otherwise be loaded once for every visible thumbnail.
+            // Retry immediately if a missing model reappears or Settings requests a check.
+            failedLoad = (ProcessInfo.processInfo.systemUptime + 30, !FileManager.default.fileExists(atPath: modelURL.path))
+            reportLoadFailure(true)
+        }
+        return cachedClassifier
+    }
+
+    func prepareForAnalysis(refreshFromDisk: Bool = false) -> Bool {
+        loadClassifier(refreshFromDisk: refreshFromDisk) != nil
     }
 
     func analyzeImage(_ image: CGImage) async throws -> Bool? {
@@ -94,7 +124,7 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
 
     private func classify(_ handler: VNImageRequestHandler) async throws -> Bool? {
         try Task.checkCancellation()
-        guard let classifier else { return nil }
+        guard let classifier = loadClassifier() else { return nil }
         let request = VNCoreMLRequest(model: classifier.model)
         request.imageCropAndScaleOption = .scaleFit
         return try await withTaskCancellationHandler {

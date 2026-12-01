@@ -426,17 +426,18 @@ private struct NagramGroup {
 }
 
 private func nagramSensitiveMediaFooterKey() -> String {
+    guard NagramSettings.shared.maskSensitiveMedia else { return "Nagram.MaskSensitiveMedia.Footer" }
     switch NagramSettings.shared.sensitiveMediaBackend {
     case .apple:
         guard #available(iOS 17.0, *) else { return "Nagram.MaskSensitiveMedia.Backend.RequiresIOS17" }
-        if NagramSettings.shared.maskSensitiveMedia {
-            guard Bundle.main.object(forInfoDictionaryKey: "NagramSensitiveContentAnalysisEnabled") as? Bool == true else {
-                return "Nagram.MaskSensitiveMedia.MissingCapability"
-            }
-            if !nagramSensitiveMediaAnalysisAvailable { return "Nagram.MaskSensitiveMedia.Unavailable" }
+        guard Bundle.main.object(forInfoDictionaryKey: "NagramSensitiveContentAnalysisEnabled") as? Bool == true else {
+            return "Nagram.MaskSensitiveMedia.MissingCapability"
         }
+        if !nagramSensitiveMediaAnalysisAvailable { return "Nagram.MaskSensitiveMedia.Unavailable" }
     case .coreML:
+        if nagramCoreMLModelLoadFailed { return "Nagram.MaskSensitiveMedia.Model.LoadFailed" }
         if !nagramCoreMLSensitiveMediaModelAvailable { return "Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" }
+        if !nagramCoreMLHasMaskingCategories { return "Nagram.MaskSensitiveMedia.Model.NoCategories" }
     }
     return "Nagram.MaskSensitiveMedia.Footer"
 }
@@ -759,7 +760,7 @@ private func nagramRowIsVisible(_ row: NagramRow) -> Bool {
     case .coreMLModel:
         return NagramSettings.shared.sensitiveMediaBackend == .coreML
     case .coreMLCategories:
-        return NagramSettings.shared.sensitiveMediaBackend == .coreML && nagramCoreMLSensitiveMediaModelAvailable
+        return NagramSettings.shared.sensitiveMediaBackend == .coreML && nagramCoreMLSensitiveMediaModelAvailable && !nagramCoreMLModelLoadFailed
     case let .toggle(_, _, _, isVisible):
         return isVisible()
     case let .input(_, _, _, _, _, isVisible):
@@ -1152,10 +1153,7 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             let dismissAction: () -> Void = { [weak actionSheet] in
                 actionSheet?.dismissAnimated()
             }
-            let sheetTitle = titleKey == "Nagram.MaskSensitiveMedia.Backend" && !nagramCoreMLSensitiveMediaModelAvailable
-                ? ngI18n("Nagram.MaskSensitiveMedia.Backend.ModelUnavailable", lang)
-                : ngI18n(titleKey, lang)
-            var items: [ActionSheetItem] = [ActionSheetTextItem(title: sheetTitle)]
+            var items: [ActionSheetItem] = [ActionSheetTextItem(title: ngI18n(titleKey, lang))]
             let effectiveOptions = titleKey == "Nagram.ChatListMessagePreviewStyle" && NagramSettings.shared.chatListCompact ? ["two"] : options
             for option in effectiveOptions {
                 items.append(ActionSheetButtonItem(title: ngI18n("\(prefix).\(option)", lang), color: .accent, action: {
@@ -1248,10 +1246,17 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         }), nil)
     })
 
+    let settingsTab = combineLatest(queue: .mainQueue(), tabPromise.get(), context.sharedContext.applicationBindings.applicationInForeground |> distinctUntilChanged, nagramMaskSensitiveMediaSignal(), nagramSensitiveMediaBackendSignal())
+    |> map { tab, foreground, enabled, backend -> Int32 in
+        if tab == NagramTab.experimental.rawValue, foreground, enabled, backend == .coreML {
+            nagramRefreshCoreMLModelHealth()
+        }
+        return tab
+    }
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
-        tabPromise.get(),
-        combineLatest(updatePromise.get(), context.sharedContext.applicationBindings.applicationInForeground, nagramSensitiveMediaBackendSignal(), nagramCoreMLModelChanges()),
+        settingsTab,
+        combineLatest(updatePromise.get(), nagramCoreMLModelChanges()),
         contentSettingsConfigurationPromise.get(),
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -1342,7 +1347,7 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
                 let footerText = group.footerKeys.map { key -> String in
                     guard key == "Nagram.MaskSensitiveMedia.Footer" else { return ngI18n(key, lang) }
                     let text = ngI18n(nagramSensitiveMediaFooterKey(), lang)
-                    if NagramSettings.shared.sensitiveMediaBackend == .coreML {
+                    if NagramSettings.shared.maskSensitiveMedia, NagramSettings.shared.sensitiveMediaBackend == .coreML {
                         return text + "\n" + ngI18n("Nagram.MaskSensitiveMedia.Model.Requirements", lang)
                     }
                     return text

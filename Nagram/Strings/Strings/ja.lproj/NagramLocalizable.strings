@@ -219,11 +219,13 @@
 "Nagram.DisableFiltering.Footer" = "「センシティブ内容のフィルターを無効化」は Telegram のアカウント設定を変更します。「非表示のコンテンツを自動表示」をオンにすると、ネタバレ指定のテキスト・写真・動画と、Telegram で閲覧が許可されているセンシティブなメディアが表示されます。年齢確認が必要な場合は認証が求められます。";
 "Nagram.SkipSensitiveContentWarning" = "非表示のコンテンツを自動表示";
 "Nagram.MaskSensitiveMedia" = "センシティブな写真と動画を隠す";
-"Nagram.MaskSensitiveMedia.Footer" = "端末上で検出します。センシティブな写真や動画にはカバーが付き、右上に NSFW と表示されます。カバーをタップすると表示できます。";
+"Nagram.MaskSensitiveMedia.Footer" = "この端末で検出した写真や動画を隠し、右上に NSFW と表示します。カバーをタップすると内容を確認できます。";
 "Nagram.MaskSensitiveMedia.Backend" = "検出方法";
 "Nagram.MaskSensitiveMedia.Backend.apple" = "Apple のセンシティブな内容の検出";
 "Nagram.MaskSensitiveMedia.Backend.coreML" = "Core ML";
-"Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" = "Core ML を選び、ファイルからモデルを読み込んで、隠すカテゴリを保存してください。それまでは検出が一時停止します。";
+"Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" = "「ファイル」から Core ML モデルを読み込み、この端末で隠すカテゴリを選んでください。";
+"Nagram.MaskSensitiveMedia.Model.LoadFailed" = "保存した Core ML モデルを読み込めません。検出を再開するには、「ファイル」からモデルをもう一度読み込んでください。";
+"Nagram.MaskSensitiveMedia.Model.NoCategories" = "隠すカテゴリが選択されていません。検出するには、カテゴリを1つ以上選んでください。";
 "Nagram.MaskSensitiveMedia.Model.Import" = "ファイルからモデルを読み込む";
 "Nagram.MaskSensitiveMedia.Model.Importing" = "カテゴリを読み込み中…";
 "Nagram.MaskSensitiveMedia.Model.BuiltIn" = "内蔵モデル";

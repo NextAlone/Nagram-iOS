@@ -45,7 +45,7 @@ public func nagramAutoShowMaskedContentSignal() -> Signal<Bool, NoError> {
 }
 
 public func nagramMaskSensitiveMediaSignal() -> Signal<Bool, NoError> {
-    return nagramBoolSignal(NagramSettings.maskSensitiveMediaKey, defaultValue: false)
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.maskSensitiveMedia }
 }
 
 public func nagramSensitiveMediaBackendSignal() -> Signal<NagramSensitiveMediaBackend, NoError> {

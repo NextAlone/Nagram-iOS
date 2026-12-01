@@ -9,7 +9,7 @@ import UIKit
 protocol NagramSensitiveMediaClassifier {
     func analyzeImage(_ image: CGImage) async throws -> Bool?
     func analyzeImage(at url: URL) async throws -> Bool?
-    func analyzeVideo(at url: URL) async throws -> Bool?
+    func analyzeVideo(at url: URL, resumeKey: String?) async throws -> Bool?
 }
 
 @available(iOS 17.0, *)
@@ -24,7 +24,7 @@ private struct AppleSensitiveMediaClassifier: NagramSensitiveMediaClassifier {
         try await analyzer.analyzeImage(at: url).isSensitive
     }
 
-    func analyzeVideo(at url: URL) async throws -> Bool? {
+    func analyzeVideo(at url: URL, resumeKey: String?) async throws -> Bool? {
         let handler = analyzer.videoAnalysis(forFileAt: url)
         let progress = handler.progress
         return try await withTaskCancellationHandler {
@@ -36,13 +36,25 @@ private struct AppleSensitiveMediaClassifier: NagramSensitiveMediaClassifier {
 }
 
 extension NagramCoreMLSensitiveMediaAnalyzer: NagramSensitiveMediaClassifier {
-    func analyzeVideo(at url: URL) async throws -> Bool? {
-        try await nagramAnalyzeCoreMLVideo(at: url) { try await self.analyzeImage($0) }
+    func analyzeVideo(at url: URL, resumeKey: String?) async throws -> Bool? {
+        try await nagramAnalyzeCoreMLVideo(at: url, resumeKey: resumeKey) { try await self.analyzeImage($0) }
     }
 }
 
 public var nagramCoreMLSensitiveMediaModelAvailable: Bool {
     NagramCoreMLModelStore.shared.current != nil
+}
+
+public var nagramCoreMLHasMaskingCategories: Bool {
+    NagramCoreMLModelStore.shared.current?.hasMaskedLabels == true
+}
+
+public var nagramCoreMLModelLoadFailed: Bool {
+    NagramCoreMLModelStore.shared.loadFailed
+}
+
+public func nagramRefreshCoreMLModelHealth() {
+    Task(priority: .utility) { await NagramCoreMLModelStore.shared.refreshHealth() }
 }
 
 public func nagramCoreMLModelChanges() -> Signal<Void, NoError> {
@@ -74,7 +86,7 @@ enum NagramSensitiveMediaDetector: Equatable {
         }
     }
 
-    func makeClassifier() -> NagramSensitiveMediaClassifier? {
+    func makeClassifier() async -> NagramSensitiveMediaClassifier? {
         switch self {
         case let .apple(policy):
             guard #available(iOS 17.0, *) else { return nil }
@@ -82,6 +94,7 @@ enum NagramSensitiveMediaDetector: Equatable {
             guard analyzer.analysisPolicy != .disabled, analyzer.analysisPolicy.rawValue == policy else { return nil }
             return AppleSensitiveMediaClassifier(analyzer: analyzer)
         case let .coreML(model):
+            guard await model.analyzer.prepareForAnalysis() else { return nil }
             return model.analyzer
         }
     }

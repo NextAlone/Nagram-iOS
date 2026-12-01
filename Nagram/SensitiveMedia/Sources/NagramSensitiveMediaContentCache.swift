@@ -130,14 +130,14 @@ func nagramWriteSensitiveMediaCache(_ data: Data, at url: URL, didWrite: (URL) -
     }
 }
 
-func nagramContentVerdict(_ content: NagramAnalysisContent, directory: URL, namespace: String, allowsPersistentCache: Bool = true, didWrite: @escaping (URL) -> Void, analyze: @escaping () async throws -> Bool?) async throws -> Bool? {
+func nagramContentVerdict(_ content: NagramAnalysisContent, directory: URL, namespace: String, allowsPersistentCache: Bool = true, didWrite: @escaping (URL) -> Void, analyze: @escaping (_ contentKey: String?) async throws -> Bool?) async throws -> Bool? {
     try Task.checkCancellation()
     guard allowsPersistentCache, let key = await ContentAnalysisRequests.shared.cacheKey() else {
-        return try await analyze()
+        return try await analyze(nil)
     }
     let tag = try content.cacheTag(using: key)
     let url = directory.appendingPathComponent("nagram-sensitive-verdict-\(namespace)-\(tag)")
-    return try await ContentAnalysisRequests.shared.verdict(at: url, didWrite: didWrite, analyze: analyze)
+    return try await ContentAnalysisRequests.shared.verdict(at: url, didWrite: didWrite) { try await analyze(url.path) }
 }
 
 let nagramSensitiveMediaCacheGeneration: String = {

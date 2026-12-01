@@ -219,11 +219,13 @@
 "Nagram.DisableFiltering.Footer" = "“关闭敏感内容过滤”会修改 Telegram 账号设置。“自动显示遮罩内容”会直接显示带剧透遮罩的文字、图片和视频，以及 Telegram 允许查看的敏感媒体。需要年龄验证时仍须完成验证。";
 "Nagram.SkipSensitiveContentWarning" = "自动显示遮罩内容";
 "Nagram.MaskSensitiveMedia" = "遮罩敏感图片和视频";
-"Nagram.MaskSensitiveMedia.Footer" = "检测在设备上进行。敏感图片和视频会被遮罩，右上角会显示 NSFW。轻点遮罩即可查看。";
+"Nagram.MaskSensitiveMedia.Footer" = "本机检测命中的图片和视频会被遮罩，右上角会显示 NSFW。轻点遮罩即可查看。";
 "Nagram.MaskSensitiveMedia.Backend" = "检测方式";
 "Nagram.MaskSensitiveMedia.Backend.apple" = "Apple 系统检测";
 "Nagram.MaskSensitiveMedia.Backend.coreML" = "Core ML";
-"Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" = "选择 Core ML 后，请从文件导入模型并保存要遮罩的类别。导入前检测暂停。";
+"Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" = "请从“文件”导入 Core ML 模型，并选择要在本机遮罩的类别。";
+"Nagram.MaskSensitiveMedia.Model.LoadFailed" = "无法加载已保存的 Core ML 模型。请从“文件”重新导入模型以恢复检测。";
+"Nagram.MaskSensitiveMedia.Model.NoCategories" = "尚未选择要遮罩的类别。至少选择一个类别后才会开始检测。";
 "Nagram.MaskSensitiveMedia.Model.Import" = "从文件导入模型";
 "Nagram.MaskSensitiveMedia.Model.Importing" = "正在读取类别…";
 "Nagram.MaskSensitiveMedia.Model.BuiltIn" = "内置模型";
