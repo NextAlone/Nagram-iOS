@@ -688,6 +688,55 @@ public func mediaCropCoverFit(_ placement: MediaCropContentPlacement, frame: CGR
     return MediaCropContentPlacement(center: CGPoint(x: frameCenter.x - screenOffset.x, y: frameCenter.y - screenOffset.y), scale: scale)
 }
 
+// A dragged crop side stops at the photo's edge, with the photo held where `placement` puts it: the
+// frame moves from `from` towards `to` only as far as the photo still covers it. Scaling the photo up
+// to cover a frame dragged past its edge instead pushed the photo out past the other sides, and that
+// did not undo itself when the side was dragged back. With a free aspect ratio the two directions are
+// limited one after the other, so a corner whose one side has reached the photo's edge still moves
+// along it. Returns nil when the photo does not cover `from` itself.
+public func mediaCropFrameWithinContent(from: CGRect, to: CGRect, placement: MediaCropContentPlacement, state: MediaCropState, lockedAspectRatio: Bool) -> CGRect? {
+    guard placement.scale > 0.0 else {
+        return nil
+    }
+    let tolerance = 0.25 / placement.scale
+    func covers(_ frame: CGRect) -> Bool {
+        let rect = mediaCropRect(frame: frame, placement: placement, state: state).insetBy(dx: tolerance, dy: tolerance)
+        return mediaCropRectFits(rect, state: state)
+    }
+    guard covers(from) else {
+        return nil
+    }
+    func reach(from: CGRect, to: CGRect) -> CGRect {
+        if covers(to) {
+            return to
+        }
+        func frame(_ progress: CGFloat) -> CGRect {
+            return CGRect(
+                x: from.minX + (to.minX - from.minX) * progress,
+                y: from.minY + (to.minY - from.minY) * progress,
+                width: from.width + (to.width - from.width) * progress,
+                height: from.height + (to.height - from.height) * progress
+            )
+        }
+        var covered: CGFloat = 0.0
+        var uncovered: CGFloat = 1.0
+        for _ in 0 ..< 12 {
+            let progress = (covered + uncovered) / 2.0
+            if covers(frame(progress)) {
+                covered = progress
+            } else {
+                uncovered = progress
+            }
+        }
+        return frame(covered)
+    }
+    if lockedAspectRatio {
+        return reach(from: from, to: to)
+    }
+    let reached = reach(from: from, to: CGRect(x: to.minX, y: from.minY, width: to.width, height: from.height))
+    return reach(from: reached, to: CGRect(x: reached.minX, y: to.minY, width: reached.width, height: to.height))
+}
+
 public func mediaCropCappedFrame(_ frame: CGRect, bounds: CGRect, aspectRatio: CGFloat?) -> CGRect {
     var rect = frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
     let width = bounds.width

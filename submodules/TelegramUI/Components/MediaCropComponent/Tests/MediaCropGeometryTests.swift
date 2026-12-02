@@ -363,6 +363,27 @@ final class MediaCropGeometryTests: XCTestCase {
         assertPoint(other.center, CGPoint(x: -200.0, y: 250.0))
     }
 
+    func testDraggedSideStopsAtPhotoEdge() {
+        // The photo is 400 x 200 on screen, from (-50, 50) to (350, 250).
+        let state = MediaCropState(originalSize: CGSize(width: 1000.0, height: 500.0))
+        let placement = MediaCropContentPlacement(center: CGPoint(x: 150.0, y: 150.0), scale: 0.4)
+        let start = CGRect(x: 0.0, y: 100.0, width: 300.0, height: 100.0)
+
+        let inside = CGRect(x: 0.0, y: 100.0, width: 320.0, height: 100.0)
+        XCTAssertEqual(mediaCropFrameWithinContent(from: start, to: inside, placement: placement, state: state, lockedAspectRatio: false), inside)
+
+        let side = mediaCropFrameWithinContent(from: start, to: CGRect(x: 0.0, y: 100.0, width: 500.0, height: 100.0), placement: placement, state: state, lockedAspectRatio: false)
+        assertRect(side ?? .null, CGRect(x: 0.0, y: 100.0, width: 350.0, height: 100.0), accuracy: 0.5)
+
+        let corner = mediaCropFrameWithinContent(from: start, to: CGRect(x: 0.0, y: 100.0, width: 500.0, height: 200.0), placement: placement, state: state, lockedAspectRatio: false)
+        assertRect(corner ?? .null, CGRect(x: 0.0, y: 100.0, width: 350.0, height: 150.0), accuracy: 0.5)
+
+        let locked = mediaCropFrameWithinContent(from: start, to: CGRect(x: 0.0, y: 100.0, width: 500.0, height: 200.0), placement: placement, state: state, lockedAspectRatio: true)
+        assertRect(locked ?? .null, CGRect(x: 0.0, y: 100.0, width: 350.0, height: 125.0), accuracy: 0.5)
+
+        XCTAssertNil(mediaCropFrameWithinContent(from: CGRect(x: 0.0, y: 0.0, width: 300.0, height: 300.0), to: start, placement: placement, state: state, lockedAspectRatio: false))
+    }
+
     func testCappedFrame() {
         let bounds = CGRect(x: 9.0, y: 9.0, width: 372.0, height: 500.0)
         assertRect(mediaCropCappedFrame(CGRect(x: 200.0, y: 100.0, width: 250.0, height: 150.0), bounds: bounds, aspectRatio: 0.5), CGRect(x: 200.0, y: 100.0, width: 181.0, height: 90.5))

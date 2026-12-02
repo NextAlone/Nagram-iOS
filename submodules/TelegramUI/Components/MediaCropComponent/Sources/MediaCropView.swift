@@ -153,6 +153,10 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
     private var backdropVisible = false
     private var isInteracting = false
     private var rotationStartScale: CGFloat?
+    // The frame the finger asks for during a resize, which may reach past the photo's edge where the
+    // area stops. Resizing continues from it, so a side held at the edge moves back in only once the
+    // finger has come back to it.
+    private var resizeRequestedFrame: CGRect?
 
     private var isAnimatingRotation = false
     private var rotationGeneration = 0
@@ -685,6 +689,7 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
         self.areaView.setGridMode(.major, animated: true)
         self.setInterfaceHidden(true, animated: true)
         self.rotationStartScale = nil
+        self.resizeRequestedFrame = self.areaFrame
         self.beginInteraction()
     }
 
@@ -692,13 +697,20 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
         self.cropAreaChanged = true
 
         var currentState = self.state
-        currentState.cropRect = self.currentCropRect()
+        currentState.cropRect = mediaCropRect(frame: self.resizeRequestedFrame ?? self.areaFrame, placement: self.placement, state: self.state)
         let resized = mediaCropResized(currentState, corner: handle, translation: translation, scale: self.placement.scale)
         let resizedFrame = mediaCropDisplayedFrame(cropRect: resized.cropRect, placement: self.placement, state: self.state)
-        let frame = mediaCropCappedFrame(resizedFrame, bounds: self.capBounds, aspectRatio: mediaCropDisplayedLockedRatio(self.state))
+        let lockedRatio = mediaCropDisplayedLockedRatio(self.state)
+        let frame = mediaCropCappedFrame(resizedFrame, bounds: self.capBounds, aspectRatio: lockedRatio)
 
-        self.applyAreaFrame(frame, transition: .immediate)
-        self.fitContent(allowScale: true, animated: false)
+        if let reached = mediaCropFrameWithinContent(from: self.areaFrame, to: frame, placement: self.placement, state: self.state, lockedAspectRatio: lockedRatio != nil) {
+            self.resizeRequestedFrame = resizedFrame
+            self.applyAreaFrame(reached, transition: .immediate)
+        } else {
+            self.resizeRequestedFrame = frame
+            self.applyAreaFrame(frame, transition: .immediate)
+            self.fitContent(allowScale: true, animated: false)
+        }
     }
 
     public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
