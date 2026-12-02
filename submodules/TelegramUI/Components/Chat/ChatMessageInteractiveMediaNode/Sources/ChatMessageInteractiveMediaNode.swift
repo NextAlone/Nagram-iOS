@@ -2704,7 +2704,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 let host = strongSelf.pinchContainerNode.contentNode.view
                                 cover.frame = strongSelf.imageNode.frame
                                 cover.applyChatMask(to: cover, corners: videoCorners)
-                                strongSelf.displaySensitiveMediaSpoiler(cover: cover, context: context, corners: videoCorners, placeholderColor: emptyColor, isPreview: presentationData.isPreview)
+                                // MARK: NAGRAM — A detection failure only displays a badge.
+                                if strongSelf.sensitiveMedia.isCovered {
+                                    strongSelf.displaySensitiveMediaSpoiler(cover: cover, context: context, corners: videoCorners, placeholderColor: emptyColor, isPreview: presentationData.isPreview)
+                                }
                                 host.addSubview(cover)
                                 if strongSelf.dateAndStatusNode.supernode === strongSelf.pinchContainerNode.contentNode {
                                     host.bringSubviewToFront(strongSelf.dateAndStatusNode.view)

@@ -17,47 +17,9 @@ func nagramVideoFrame(_ generator: AVAssetImageGenerator, at time: CMTime) async
     }
 }
 
-// Entries hold only confirmed negative samples. Overlapping scans merge their
-// progress under the lock; a completed or evicted scan cannot be reopened by a late writer.
-private final class IncompleteVideoScans: @unchecked Sendable {
-    static let shared = IncompleteVideoScans()
-
-    private final class Entry {
-        let id = UUID()
-        var cleared = IndexSet()
-    }
-
-    private let lock = NSLock()
-    private let entries = NSCache<NSString, Entry>()
-
-    private init() { entries.countLimit = 128 }
-
-    func resume(_ key: String) -> (id: UUID, cleared: IndexSet) {
-        lock.lock()
-        defer { lock.unlock() }
-        let key = key as NSString
-        if let entry = entries.object(forKey: key) { return (entry.id, entry.cleared) }
-        let entry = Entry()
-        entries.setObject(entry, forKey: key)
-        return (entry.id, entry.cleared)
-    }
-
-    func finish(_ key: String, id: UUID, completed: Bool, cleared: IndexSet) {
-        lock.lock()
-        defer { lock.unlock() }
-        let key = key as NSString
-        guard let entry = entries.object(forKey: key), entry.id == id else { return }
-        if completed {
-            entries.removeObject(forKey: key)
-        } else {
-            entry.cleared.formUnion(cleared)
-        }
-    }
-}
-
 func nagramAnalyzeCoreMLVideo(at url: URL, resumeKey: String? = nil, classify: (CGImage) async throws -> Bool?) async throws -> Bool? {
     try Task.checkCancellation()
-    guard url.isFileURL else { return nil }
+    guard url.isFileURL else { throw AVError(.decodeFailed) }
     let asset = AVURLAsset(url: url, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
     let generator = AVAssetImageGenerator(asset: asset)
     generator.appliesPreferredTrackTransform = true
@@ -69,9 +31,9 @@ func nagramAnalyzeCoreMLVideo(at url: URL, resumeKey: String? = nil, classify: (
         let track = try? await asset.loadTracks(withMediaType: .video).first
         let loadedRange = try? await track?.load(.timeRange)
         try Task.checkCancellation()
-        guard let range = loadedRange else { return nil }
+        guard let range = loadedRange else { throw AVError(.decodeFailed) }
         let duration = range.duration.seconds
-        guard range.start.isNumeric, duration.isFinite, duration > 0 else { return nil }
+        guard range.start.isNumeric, duration.isFinite, duration > 0 else { throw AVError(.decodeFailed) }
 
         // Inspect the center of each interval, about one frame per two seconds, across
         // the whole track. A short scene between samples can go undetected.
@@ -86,14 +48,24 @@ func nagramAnalyzeCoreMLVideo(at url: URL, resumeKey: String? = nil, classify: (
                 IncompleteVideoScans.shared.finish(planKey, id: checkpoint.id, completed: completed, cleared: allSamples.subtracting(pending))
             }
         }
+        var lastError: Error?
         for _ in 0 ..< 2 {
+            lastError = nil
             for index in pending {
                 try Task.checkCancellation()
                 let seconds = duration * ((Double(index) + 0.5) / Double(count))
                 let time = CMTimeAdd(range.start, CMTime(seconds: seconds, preferredTimescale: 60000))
-                guard let frame = try? await nagramVideoFrame(generator, at: time) else { continue }
-                try Task.checkCancellation()
-                let verdict = try? await classify(frame.image)
+                let verdict: Bool?
+                do {
+                    let frame = try await nagramVideoFrame(generator, at: time)
+                    try Task.checkCancellation()
+                    verdict = try await classify(frame.image)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    lastError = error
+                    continue
+                }
                 try Task.checkCancellation()
                 if verdict == true {
                     completed = true
@@ -110,6 +82,7 @@ func nagramAnalyzeCoreMLVideo(at url: URL, resumeKey: String? = nil, classify: (
             if pending.count > 8 { break }
         }
         try Task.checkCancellation()
+        if let lastError { throw lastError }
         return nil
     } onCancel: {
         generator.cancelAllCGImageGeneration()

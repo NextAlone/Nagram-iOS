@@ -3,6 +3,12 @@ import CoreML
 import Foundation
 import Vision
 
+enum NagramCoreMLAnalysisFailure: Error {
+    case modelUnavailable
+    case invalidMedia
+    case predictionFailed
+}
+
 actor NagramCoreMLSensitiveMediaAnalyzer {
     // Change the resource name when its weights, labels or preprocessing change
     // so previous verdicts cannot be reused for a different classifier.
@@ -13,6 +19,7 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
         let model: VNCoreMLModel
         let labels: [String]
         private let labelSet: Set<String>
+        let reportsProbabilities: Bool
 
         init?(at url: URL) {
             guard let model = try? MLModel(contentsOf: url, configuration: MLModelConfiguration()) else { return nil }
@@ -36,6 +43,7 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
             self.model = vision
             self.labels = labels
             self.labelSet = labelSet
+            self.reportsProbabilities = description.predictedProbabilitiesName.flatMap { description.outputDescriptionsByName[$0]?.type } == .dictionary
         }
 
         func scores(from request: VNCoreMLRequest) -> [String: Float]? {
@@ -55,17 +63,6 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
             guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return false }
             return scores(from: request) != nil
         }
-    }
-
-    static func verdict(scores: [String: Float], selectedLabels: Set<String>) -> Bool? {
-        guard !scores.isEmpty, scores.values.allSatisfy(\.isFinite), let highest = scores.values.max() else { return nil }
-        var result: Bool?
-        for (label, score) in scores where score == highest {
-            let masked = selectedLabels.contains(label)
-            if let result, result != masked { return nil }
-            result = masked
-        }
-        return result
     }
 
     private let modelURL: URL
@@ -118,13 +115,13 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
     }
 
     func analyzeImage(at url: URL) async throws -> Bool? {
-        guard url.isFileURL else { return nil }
+        guard url.isFileURL else { throw NagramCoreMLAnalysisFailure.invalidMedia }
         return try await classify(VNImageRequestHandler(url: url))
     }
 
     private func classify(_ handler: VNImageRequestHandler) async throws -> Bool? {
         try Task.checkCancellation()
-        guard let classifier = loadClassifier() else { return nil }
+        guard let classifier = loadClassifier() else { throw NagramCoreMLAnalysisFailure.modelUnavailable }
         let request = VNCoreMLRequest(model: classifier.model)
         request.imageCropAndScaleOption = .scaleFit
         return try await withTaskCancellationHandler {
@@ -133,11 +130,12 @@ actor NagramCoreMLSensitiveMediaAnalyzer {
                 try handler.perform([request])
             } catch {
                 try Task.checkCancellation()
-                return nil
+                throw NagramCoreMLAnalysisFailure.predictionFailed
             }
             try Task.checkCancellation()
-            guard let scores = classifier.scores(from: request) else { return nil }
-            return Self.verdict(scores: scores, selectedLabels: selectedLabels)
+            guard let scores = classifier.scores(from: request) else { throw NagramCoreMLAnalysisFailure.predictionFailed }
+            return nagramCoreMLVerdict(scores: scores, selectedLabels: selectedLabels,
+                hasCompleteProbabilities: classifier.reportsProbabilities && scores.count == classifier.labels.count)
         } onCancel: {
             request.cancel()
         }

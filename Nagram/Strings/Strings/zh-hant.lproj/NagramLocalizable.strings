@@ -219,7 +219,8 @@
 "Nagram.DisableFiltering.Footer" = "「關閉敏感內容過濾」會變更 Telegram 帳號設定。「自動顯示遮罩內容」會直接顯示帶有劇透遮罩的文字、圖片和影片，以及 Telegram 允許查看的敏感媒體。需要年齡驗證時仍須完成驗證。";
 "Nagram.SkipSensitiveContentWarning" = "自動顯示遮罩內容";
 "Nagram.MaskSensitiveMedia" = "遮罩敏感照片和影片";
-"Nagram.MaskSensitiveMedia.Footer" = "符合此裝置偵測條件的照片和影片會加上遮罩，右上角會顯示 NSFW。點一下遮罩即可查看。";
+"Nagram.MaskSensitiveMedia.Footer" = "偵測期間會先顯示照片和影片預覽。偵測到符合條件的內容後，媒體會加上遮罩並標示 NSFW。點一下遮罩即可查看。";
+"Nagram.MaskSensitiveMedia.DetectionFailed" = "偵測失敗";
 "Nagram.MaskSensitiveMedia.Backend" = "偵測方式";
 "Nagram.MaskSensitiveMedia.Backend.apple" = "Apple 系統偵測";
 "Nagram.MaskSensitiveMedia.Backend.coreML" = "Core ML";
@@ -235,7 +236,7 @@
 "Nagram.MaskSensitiveMedia.Model.ReadError" = "無法讀取模型。請確認可在「檔案」中存取模型，然後再試一次。";
 "Nagram.MaskSensitiveMedia.Model.StorageError" = "無法將模型儲存到此裝置。請檢查可用儲存空間後再試一次。";
 "Nagram.MaskSensitiveMedia.Model.Categories" = "要遮罩的類別";
-"Nagram.MaskSensitiveMedia.Model.CategoriesHelp" = "勾選需要遮罩的類別。模型預測中信賴度最高的類別被勾選時，媒體會加上遮罩。留空並儲存，此模型就不會觸發遮罩。";
+"Nagram.MaskSensitiveMedia.Model.CategoriesHelp" = "勾選需要加上遮罩的類別。若信賴度最高的類別已勾選，媒體就會加上遮罩。如果模型提供完整的類別機率，所選類別的機率合計達到 50% 時也會加上遮罩。留空並儲存可暫停使用此模型偵測。";
 "Nagram.MaskSensitiveMedia.Model.Save" = "儲存";
 "Nagram.MaskSensitiveMedia.Model.Stale" = "目前的模型或已選類別已變更。請返回並重新開啟類別列表。";
 "Nagram.MaskSensitiveMedia.Backend.RequiresIOS17" = "Apple 系統偵測需要 iOS 17 或以上版本。";

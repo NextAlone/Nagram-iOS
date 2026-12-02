@@ -219,7 +219,8 @@
 "Nagram.DisableFiltering.Footer" = "Disable Filtering changes your Telegram account setting. Auto-Show Masked Content reveals spoilers in text, photos and videos, and shows sensitive media when Telegram allows it. Telegram may still require age verification.";
 "Nagram.SkipSensitiveContentWarning" = "Auto-Show Masked Content";
 "Nagram.MaskSensitiveMedia" = "Mask Sensitive Photos and Videos";
-"Nagram.MaskSensitiveMedia.Footer" = "When on-device detection finds a match, the photo or video is covered and marked NSFW in the upper-right corner. Tap the cover to view it.";
+"Nagram.MaskSensitiveMedia.Footer" = "Photo and video previews appear while detection runs. When a match is found, the media is covered and marked NSFW. Tap the cover to view it.";
+"Nagram.MaskSensitiveMedia.DetectionFailed" = "Detection failed";
 "Nagram.MaskSensitiveMedia.Backend" = "Detection Method";
 "Nagram.MaskSensitiveMedia.Backend.apple" = "Apple Sensitive Content Analysis";
 "Nagram.MaskSensitiveMedia.Backend.coreML" = "Core ML";
@@ -235,7 +236,7 @@
 "Nagram.MaskSensitiveMedia.Model.ReadError" = "The file could not be read. Make sure it is available in Files and try again.";
 "Nagram.MaskSensitiveMedia.Model.StorageError" = "The model could not be saved on this device. Check the available storage and try again.";
 "Nagram.MaskSensitiveMedia.Model.Categories" = "Categories to Mask";
-"Nagram.MaskSensitiveMedia.Model.CategoriesHelp" = "Select the categories to mask. Media is masked when its highest-confidence category is selected. Save an empty selection to mask nothing.";
+"Nagram.MaskSensitiveMedia.Model.CategoriesHelp" = "Select the categories to mask. Media is covered when its highest-scoring category is selected. If the model provides probabilities for all categories, it is also covered when the selected categories add up to 50% or more. Save an empty selection to pause detection with this model.";
 "Nagram.MaskSensitiveMedia.Model.Save" = "Save";
 "Nagram.MaskSensitiveMedia.Model.Stale" = "The active model or its selection has changed. Go back and open the categories again.";
 "Nagram.MaskSensitiveMedia.Backend.RequiresIOS17" = "Apple Sensitive Content Analysis requires iOS 17 or later.";

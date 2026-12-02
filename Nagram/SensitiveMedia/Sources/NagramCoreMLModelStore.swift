@@ -128,6 +128,13 @@ public final class NagramCoreMLModelStore: @unchecked Sendable {
         return activeLoadFailed
     }
 
+    var detectionConfiguration: (model: NagramCoreMLModel, loadFailed: Bool)? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let active, active.hasMaskedLabels else { return nil }
+        return (active, activeLoadFailed)
+    }
+
     func refreshHealth() async {
         _ = await current?.analyzer.prepareForAnalysis(refreshFromDisk: true)
     }

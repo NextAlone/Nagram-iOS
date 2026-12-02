@@ -2,7 +2,7 @@ import Foundation
 
 // Standalone host test. Supply a classifier followed by three image/label pairs
 // with distinct, unambiguous predictions from that classifier.
-// swiftc Nagram/SensitiveMedia/Sources/{NagramCoreMLModelStore,NagramCoreMLSensitiveMediaAnalyzer}.swift Nagram/SensitiveMedia/Tests/CoreMLModelImportTests.swift -o /tmp/model-import-test
+// swiftc Nagram/SensitiveMedia/Sources/{NagramCoreMLModelStore,NagramCoreMLSensitiveMediaAnalyzer,NagramCoreMLVerdict}.swift Nagram/SensitiveMedia/Tests/CoreMLModelImportTests.swift -o /tmp/model-import-test
 @main
 private enum CoreMLModelImportTests {
     private static func checkImportErrors(store: NagramCoreMLModelStore, directory: URL) async throws {
@@ -58,6 +58,14 @@ private enum CoreMLModelImportTests {
         precondition(second.identifier != first.identifier)
         try await check(second, against: [false, false, true])
         try await check(first, against: [true, true, false])
+        let invalidImage = directory.appendingPathComponent("invalid-image.png")
+        try Data([0]).write(to: invalidImage)
+        do {
+            _ = try await second.analyzer.analyzeImage(at: invalidImage)
+            preconditionFailure("An unusable image must report a local analysis failure")
+        } catch is NagramCoreMLAnalysisFailure {}
+        precondition(!store.loadFailed)
+        try await check(second, against: [false, false, true])
 
         let reopened = NagramCoreMLModelStore(directory: modelDirectory)
         let restored = try await reopened.prepareCurrent()

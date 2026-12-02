@@ -37,7 +37,13 @@ private struct AppleSensitiveMediaClassifier: NagramSensitiveMediaClassifier {
 
 extension NagramCoreMLSensitiveMediaAnalyzer: NagramSensitiveMediaClassifier {
     func analyzeVideo(at url: URL, resumeKey: String?) async throws -> Bool? {
-        try await nagramAnalyzeCoreMLVideo(at: url, resumeKey: resumeKey) { try await self.analyzeImage($0) }
+        do {
+            return try await nagramAnalyzeCoreMLVideo(at: url, resumeKey: resumeKey) { try await self.analyzeImage($0) }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw NagramCoreMLAnalysisFailure.predictionFailed
+        }
     }
 }
 
@@ -76,25 +82,30 @@ public var nagramSensitiveMediaAnalysisAvailable: Bool {
 
 enum NagramSensitiveMediaDetector: Equatable {
     case apple(policy: Int)
-    case coreML(NagramCoreMLModel)
+    case coreML(NagramCoreMLModel, loadFailed: Bool)
+
+    var modelLoadFailed: Bool {
+        if case .coreML(_, loadFailed: true) = self { return true }
+        return false
+    }
 
     // Keep the existing Apple cache keys. A model or interpretation change gets its own namespace.
     var identifier: String {
         switch self {
         case let .apple(policy): return String(policy)
-        case let .coreML(model): return "coreml-\(model.identifier)-1"
+        case let .coreML(model, _): return "coreml-\(model.identifier)-2"
         }
     }
 
-    func makeClassifier() async -> NagramSensitiveMediaClassifier? {
+    func makeClassifier() async throws -> NagramSensitiveMediaClassifier? {
         switch self {
         case let .apple(policy):
             guard #available(iOS 17.0, *) else { return nil }
             let analyzer = SCSensitivityAnalyzer()
             guard analyzer.analysisPolicy != .disabled, analyzer.analysisPolicy.rawValue == policy else { return nil }
             return AppleSensitiveMediaClassifier(analyzer: analyzer)
-        case let .coreML(model):
-            guard await model.analyzer.prepareForAnalysis() else { return nil }
+        case let .coreML(model, _):
+            guard await model.analyzer.prepareForAnalysis() else { throw NagramCoreMLAnalysisFailure.modelUnavailable }
             return model.analyzer
         }
     }
@@ -119,8 +130,8 @@ enum NagramSensitiveMediaDetector: Equatable {
             case .coreML:
                 return nagramCoreMLModelChanges()
                 |> map {
-                    guard let model = NagramCoreMLModelStore.shared.current, model.hasMaskedLabels else { return nil }
-                    return .coreML(model)
+                    guard let configuration = NagramCoreMLModelStore.shared.detectionConfiguration else { return nil }
+                    return .coreML(configuration.model, loadFailed: configuration.loadFailed)
                 }
             }
         }

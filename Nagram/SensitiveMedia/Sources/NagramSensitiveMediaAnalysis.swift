@@ -69,6 +69,12 @@ private final class AnalysisFile {
     deinit { EngineTempBox.shared.dispose(self.file) }
 }
 
+private struct AnalysisOutput {
+    var verdict: Bool?
+    var sampledTimes: [NagramVideoSampleTime] = []
+    var failedFrames: Set<Int64> = []
+}
+
 private enum AnalysisInput {
     case file(path: String, fileExtension: String, video: Bool)
     case bytes(Data, complete: Bool)
@@ -82,18 +88,26 @@ private enum AnalysisInput {
         }
     }
 
-    func analyze(excluding sampledTimes: [NagramVideoSampleTime], key: AnalysisKey) async throws -> (verdict: Bool?, sampledTimes: [NagramVideoSampleTime]) {
+    func analyze(excluding sampledTimes: [NagramVideoSampleTime], key: AnalysisKey) async throws -> AnalysisOutput {
         try Task.checkCancellation()
-        guard let classifier = await key.detector.makeClassifier() else { return (nil, []) }
         switch self {
         case let .cachedVideo(snapshot, mimeType):
-            var sensitive = false
-            let times = await nagramCachedVideoFrames(snapshot: snapshot, mimeType: mimeType, excluding: sampledTimes) { _, image in
-                guard let result = try await classifier.analyzeImage(image) else { return nil }
-                sensitive = result
-                return result
+            guard let classifier = try await key.detector.makeClassifier() else { return AnalysisOutput() }
+            var result = AnalysisOutput()
+            let times = await nagramCachedVideoFrames(snapshot: snapshot, mimeType: mimeType, excluding: sampledTimes) { time, image in
+                do {
+                    if let match = try await classifier.analyzeImage(image) {
+                        result.verdict = match
+                        return match
+                    }
+                } catch is NagramCoreMLAnalysisFailure {
+                    result.failedFrames.insert(time)
+                }
+                return nil
             }
-            return (times.isEmpty ? nil : sensitive, times)
+            try Task.checkCancellation()
+            result.sampledTimes = times
+            return result
         case let .bytes(data, complete):
             let verdict = try await nagramContentVerdict(.bytes(data), directory: key.directory, namespace: key.namespace + (complete ? "-image" : "-prefix"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) { _ in
                 let source = CGImageSourceCreateIncremental(nil)
@@ -103,16 +117,23 @@ private enum AnalysisInput {
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: 1024
                 ]
-                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                    if complete, case .coreML = key.detector { throw NagramCoreMLAnalysisFailure.invalidMedia }
+                    return nil
+                }
+                guard let classifier = try await key.detector.makeClassifier() else { return nil }
+                // Incomplete progressive scans can still be undecodable by the model.
+                if !complete { return try? await classifier.analyzeImage(image) }
                 return try await classifier.analyzeImage(image)
             }
-            return (verdict, [])
+            return AnalysisOutput(verdict: verdict)
         case let .file(path, fileExtension, video):
             // MediaBox names its files by resource ID. Give the framework a typed URL
             // for the duration of the scan, without leaving a second link in the cache.
             let file = AnalysisFile(path: path, fileExtension: fileExtension)
             let verdict = try await nagramContentVerdict(.file(file.file.path), directory: key.directory, namespace: key.namespace + (video ? "-video" : "-image"), allowsPersistentCache: key.reuse.allowsDisk, didWrite: key.didWrite) { contentKey in
                 defer { withExtendedLifetime(file) {} }
+                guard let classifier = try await key.detector.makeClassifier() else { return nil }
                 let url = URL(fileURLWithPath: file.file.path)
                 if video {
                     let resumeKey = contentKey ?? (key.reuse.memory ? key.path : nil)
@@ -120,7 +141,7 @@ private enum AnalysisInput {
                 }
                 return try await classifier.analyzeImage(at: url)
             }
-            return (verdict, [])
+            return AnalysisOutput(verdict: verdict)
         }
     }
 }
@@ -134,7 +155,10 @@ private final class AnalysisQueue {
         let key: AnalysisKey
         var work = NagramAnalysisWork<AnalysisInput>()
         var samplesSinceSave = 0
-        let subscribers = Bag<(Bool?, Bool) -> Void>()
+        let subscribers = Bag<(NagramSensitiveMediaState, Bool) -> Void>()
+        var lastState: NagramSensitiveMediaState?
+        var failedFrames: Set<Int64> = []
+        var fileFailed = false
         var task: Task<Void, Never>?
         var rangeSubscription: Disposable?
         var record: AnalysisRecord
@@ -195,10 +219,10 @@ private final class AnalysisQueue {
         }
     }
 
-    func check(key: AnalysisKey, whenAvailable input: Signal<AnalysisInput, NoError>, snapshots: Signal<AnalysisInput, NoError>? = nil) -> Signal<Bool?, NoError> {
+    func check(key: AnalysisKey, whenAvailable input: Signal<AnalysisInput, NoError>, snapshots: Signal<AnalysisInput, NoError>? = nil) -> Signal<NagramSensitiveMediaState, NoError> {
         return Signal { subscriber in
             if let cached = self.cachedResult(key: key) {
-                subscriber.putNext(cached)
+                subscriber.putNext(NagramSensitiveMediaState(result: cached, canClear: true))
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
@@ -213,7 +237,7 @@ private final class AnalysisQueue {
                    let saved = try? JSONDecoder().decode(AnalysisRecord.self, from: data) {
                     if let verdict = saved.verdict {
                         self.results.setObject(NSNumber(value: verdict), forKey: key.path as NSString)
-                        subscriber.putNext(verdict)
+                        subscriber.putNext(NagramSensitiveMediaState(result: verdict, canClear: true))
                         subscriber.putCompletion()
                         return EmptyDisposable
                     }
@@ -226,9 +250,11 @@ private final class AnalysisQueue {
                 subscriber.putNext(verdict)
                 if final { subscriber.putCompletion() }
             }
-            if !request.record.sampledTimes.isEmpty {
+            if let previous = request.lastState {
+                subscriber.putNext(previous)
+            } else if !request.record.sampledTimes.isEmpty {
                 if key.reuse.memory { self.sampled.setObject(SampledFrames(request.record), forKey: key.path as NSString) }
-                subscriber.putNext(false)
+                subscriber.putNext(.unmasked)
             }
 
             func enqueue(_ value: AnalysisInput, isSnapshot: Bool) {
@@ -272,26 +298,44 @@ private final class AnalysisQueue {
             let (input, isSnapshot) = request.work.take()
             let sampledTimes = request.record.sampledTimes
             request.task = Task.detached(priority: .utility) {
-                let result = try? await input.analyze(excluding: sampledTimes, key: request.key)
+                let result: AnalysisOutput
+                let failed: Bool
+                do {
+                    result = try await input.analyze(excluding: sampledTimes, key: request.key)
+                    failed = false
+                } catch {
+                    result = AnalysisOutput()
+                    failed = error is NagramCoreMLAnalysisFailure && !Task.isCancelled
+                }
                 self.queue.async {
                     self.scheduler.finished(isVideo: isVideo)
                     request.task = nil
                     if self.requests[request.key.path] === request {
-                        let verdict = result?.verdict
-                        switch request.record.accept(verdict: verdict, times: result?.sampledTimes ?? [], isSnapshot: isSnapshot, observesRanges: request.rangeSubscription != nil) {
+                        switch request.record.accept(verdict: result.verdict, times: result.sampledTimes, isSnapshot: isSnapshot, observesRanges: request.rangeSubscription != nil) {
                         case let .finished(final):
                             if final != nil { self.save(request) }
                             self.remove(request)
-                            for notify in request.subscribers.copyItems() { notify(final, true) }
+                            let state = failed ? .failed : NagramSensitiveMediaState(result: final, canClear: true)
+                            for notify in request.subscribers.copyItems() { notify(state, true) }
                         case let .continueSampling(firstClear, added):
-                            if !isSnapshot { request.work.retryFile() }
+                            if !isSnapshot {
+                                request.fileFailed = failed
+                                request.work.retryFile()
+                            }
+                            request.failedFrames.subtract(result.sampledTimes.map(\.actual))
+                            request.failedFrames.formUnion(result.failedFrames)
                             request.samplesSinceSave += added
                             if firstClear || request.samplesSinceSave >= 24 { self.save(request) }
                             if added > 0, request.key.reuse.memory {
                                 self.sampled.setObject(SampledFrames(request.record), forKey: request.key.path as NSString)
                             }
-                            if firstClear {
-                                for notify in request.subscribers.copyItems() { notify(false, false) }
+                            let hasFailure = failed || request.fileFailed || !request.failedFrames.isEmpty
+                            if hasFailure || firstClear || request.lastState == .failed {
+                                let state: NagramSensitiveMediaState = hasFailure ? .failed : (request.record.sampledTimes.isEmpty ? .pending : .unmasked)
+                                if request.lastState != state {
+                                    request.lastState = state
+                                    for notify in request.subscribers.copyItems() { notify(state, false) }
+                                }
                             }
                             if request.work.next != nil { self.scheduler.enqueue(request) }
                         }
@@ -305,6 +349,7 @@ private final class AnalysisQueue {
 
 private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resources, isThumbnail: Bool, display: NagramSensitiveMediaDisplay, allowsPersistentCache: Bool, imageData: Signal<Data, NoError>?, detector: NagramSensitiveMediaDetector, cachedVideoOnly: Bool = false) -> Signal<NagramSensitiveMediaState, NoError> {
     var checks: [Signal<NagramSensitiveMediaState, NoError>] = []
+    var originalPhotoChecks = Set<Int>()
     var hasSensitiveResult = false
     let namespace = "\(nagramSensitiveMediaCacheGeneration)-\(detector.identifier)"
 
@@ -312,19 +357,27 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
     // an encrypted file/photo alike, including ordinary-looking previews and tiny images.
     let hasSecretResource: Bool
     let stillPhoto: Bool
+    let originalPhoto: EngineMediaResource.Id?
     switch media {
     case let .file(file):
         stillPhoto = !file.isVideo && file.mimeType.lowercased().hasPrefix("image/")
+        originalPhoto = stillPhoto ? EngineMediaResource.Id(file.resource.id) : nil
         hasSecretResource = file.resource is SecretFileMediaResource
             || file.previewRepresentations.contains { $0.resource is SecretFileMediaResource }
             || file.videoCover?.representations.contains { $0.resource is SecretFileMediaResource } == true
     case let .image(image):
         stillPhoto = image.video == nil && image.videoRepresentations.isEmpty
+        originalPhoto = stillPhoto ? largestImageRepresentation(image.representations).map { EngineMediaResource.Id($0.resource.id) } : nil
         hasSecretResource = image.representations.contains { $0.resource is SecretFileMediaResource }
             || image.video?.resource is SecretFileMediaResource
             || image.videoRepresentations.contains { $0.resource is SecretFileMediaResource }
+    case let .webFile(file):
+        stillPhoto = false
+        originalPhoto = file.mimeType.lowercased().hasPrefix("image/") ? EngineMediaResource.Id(file.resource.id) : nil
+        hasSecretResource = false
     default:
         stillPhoto = false
+        originalPhoto = nil
         hasSecretResource = false
     }
 
@@ -344,7 +397,8 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         })
     }
 
-    func addCheck(_ input: Signal<AnalysisInput, NoError>, key: AnalysisKey, canClear: Bool, evidence: NagramImageEvidence = .complete, snapshots: Signal<AnalysisInput, NoError>? = nil) {
+    func addCheck(_ input: Signal<AnalysisInput, NoError>, key: AnalysisKey, canClear: Bool, evidence: NagramImageEvidence = .complete, isOriginalPhoto: Bool = false, snapshots: Signal<AnalysisInput, NoError>? = nil) {
+        if isOriginalPhoto { originalPhotoChecks.insert(checks.count) }
         let clears = canClear && evidence.canClear(stillPhoto: stillPhoto)
         func state(for result: Bool?) -> NagramSensitiveMediaState {
             NagramSensitiveMediaState(result: result, canClear: clears)
@@ -358,7 +412,8 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
             checks.append(.single(state(for: cached)))
             return
         }
-        let verdict = AnalysisQueue.shared.check(key: key, whenAvailable: input, snapshots: snapshots) |> map(state(for:))
+        let verdict = AnalysisQueue.shared.check(key: key, whenAvailable: input, snapshots: snapshots)
+            |> map { state in state == .unmasked && !clears ? NagramSensitiveMediaState.pending : state }
         let initial: NagramSensitiveMediaState = clears && AnalysisQueue.shared.hasAnalyzedFrames(key: key) ? .unmasked : .pending
         checks.append(.single(initial) |> then(verdict))
     }
@@ -377,7 +432,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         } else {
             snapshots = nil
         }
-        addCheck(input, key: key(for: resource, evidence: video ? "video" : "image"), canClear: canClear, snapshots: snapshots)
+        addCheck(input, key: key(for: resource, evidence: video ? "video" : "image"), canClear: canClear, isOriginalPhoto: resource.id == originalPhoto, snapshots: snapshots)
     }
 
     func addPhotos(_ representations: [TelegramMediaImageRepresentation], image: TelegramMediaImage? = nil, canClear: Bool) {
@@ -441,7 +496,7 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
 
     func addImageBytes(resource: EngineMediaResource?, tinyThumbnail: Data?, externalData: Signal<Data, NoError>?, canClear: Bool) {
         if let externalData {
-            addCheck(externalData |> map { .bytes($0, complete: true) }, key: key(for: resource, evidence: "image"), canClear: canClear)
+            addCheck(externalData |> map { .bytes($0, complete: true) }, key: key(for: resource, evidence: "image"), canClear: canClear, isOriginalPhoto: originalPhoto != nil && resource?.id == originalPhoto)
         }
         if let tinyThumbnail, let data = decodeTinyThumbnail(data: tinyThumbnail) {
             addCheck(.single(.bytes(data, complete: true)), key: key(for: resource, evidence: "tiny"), canClear: canClear, evidence: .tiny)
@@ -515,7 +570,8 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
         if case .image = media { return .single(.pending) }
         return .single(.unmasked)
     }
-    let base = combineLatest(queue: .mainQueue(), checks) |> map(NagramSensitiveMediaState.combined)
+    let base = combineLatest(queue: .mainQueue(), checks)
+        |> map { NagramSensitiveMediaState.combined($0, originalPhotos: originalPhotoChecks) }
     let result: Signal<NagramSensitiveMediaState, NoError>
     if !cachedVideoOnly, case let .videoPoster(poster) = display, case let .file(file) = media {
         let resource = EngineMediaResource(file.resource)
@@ -529,11 +585,13 @@ private func analyzeMedia(_ media: EngineMedia, resources: TelegramEngine.Resour
                 let frameKey = key(for: resource, evidence: "rendered-" + source)
                 let input = AnalysisInput.file(path: path, fileExtension: "jpg", video: false)
                 let verdict = AnalysisQueue.shared.check(key: frameKey, whenAvailable: .single(input))
-                return .single(.pending) |> then(verdict |> map { value in value.map { $0 ? .sensitive : .unmasked } ?? .pending })
+                return .single(.pending) |> then(verdict |> map { Optional($0) })
             }
         }
         result = combineLatest(queue: .mainQueue(), base, displayed) |> map { original, override in
-            original == .sensitive ? .sensitive : (override ?? original)
+            if original == .sensitive || override == .sensitive { return .sensitive }
+            if original == .failed { return .failed }
+            return override ?? original
         }
     } else {
         result = base
@@ -568,6 +626,7 @@ public func nagramSensitiveMediaState(context: AccountContext, peerId: EnginePee
             }
             return nagramWhileVideoIsClosed(context: context, media: media, policy: detector.identifier) {
                 analyzeMedia(media, resources: context.engine.resources, isThumbnail: isThumbnail, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData, detector: detector)
+                    |> map { state in detector.modelLoadFailed && state == .pending ? .failed : state }
             }
         }
     }

@@ -40,7 +40,7 @@ public final class NagramSensitiveMediaLayerBinding {
     private var cover: NagramSensitiveMediaCoverLayer?
     private let belowHostControls: Bool
 
-    public var isCovered: Bool { self.cover != nil }
+    public var isCovered: Bool { self.cover?.isMasking == true }
     public var badgeInsets: UIEdgeInsets = .zero {
         didSet {
             if self.badgeInsets != oldValue { self.cover?.badgeInsets = self.badgeInsets }
@@ -104,7 +104,7 @@ public final class NagramSensitiveMediaLayerBinding {
                 self.spoilerImageDisposable.set(nil)
                 self.cover?.removeFromSuperlayer()
                 self.cover = nil
-            case .sensitive:
+            case .sensitive, .failed:
                 let cover: NagramSensitiveMediaCoverLayer
                 if let current = self.cover {
                     cover = current
@@ -120,12 +120,17 @@ public final class NagramSensitiveMediaLayerBinding {
                         host.addSublayer(cover)
                     }
                     self.cover = cover
+                }
+                if state == .sensitive && !cover.isMasking {
                     self.spoilerImageDisposable.set(nagramSensitiveMediaSpoilerImage(context: context, media: media, imageData: imageData).startStrict(next: { [weak cover] image in
                         cover?.spoilerImage = image
                     }))
+                } else if state == .failed && cover.isMasking {
+                    self.spoilerImageDisposable.set(nil)
+                    cover.spoilerImage = nil
                 }
                 cover.frame = host.bounds
-                cover.update(state: state)
+                cover.update(state: state, languageCode: context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode)
             }
         }))
     }

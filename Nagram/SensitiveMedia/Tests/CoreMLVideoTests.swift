@@ -3,7 +3,7 @@ import Foundation
 
 // From the repository root, generate a black clip that turns white from seconds 8 to 10:
 // ffmpeg -f lavfi -i "color=black:s=64x64:r=4:d=12" -vf "drawbox=color=white:t=fill:enable='between(t,8,10)'" -c:v libx264 -y /tmp/nagram-coreml-video.mp4
-// swiftc Nagram/SensitiveMedia/Sources/NagramCoreMLVideoAnalysis.swift Nagram/SensitiveMedia/Tests/CoreMLVideoTests.swift -o /tmp/nagram-coreml-video-tests
+// swiftc Nagram/SensitiveMedia/Sources/{NagramCoreMLVideoAnalysis,NagramIncompleteVideoScans}.swift Nagram/SensitiveMedia/Tests/CoreMLVideoTests.swift -o /tmp/nagram-coreml-video-tests
 // /tmp/nagram-coreml-video-tests /tmp/nagram-coreml-video.mp4
 @main
 private enum CoreMLVideoTests {
@@ -39,6 +39,32 @@ private enum CoreMLVideoTests {
             return inspected == 3 ? nil : false
         }
         precondition(transient == false && inspected == 7, "Only the transiently failed sample needs retrying")
+
+        enum PredictionError: Error { case failed }
+        inspected = 0
+        let afterError = try await nagramAnalyzeCoreMLVideo(at: video) { image in
+            inspected += 1
+            if inspected == 1 { throw PredictionError.failed }
+            return isWhite(image)
+        }
+        precondition(afterError == true && inspected == 5, "A later match takes precedence over an earlier error")
+
+        inspected = 0
+        do {
+            _ = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: "failed-frame") { image in
+                inspected += 1
+                if isWhite(image) { throw PredictionError.failed }
+                return false
+            }
+            preconditionFailure("An unresolved prediction error must reach the preview")
+        } catch PredictionError.failed {}
+        precondition(inspected == 7)
+        inspected = 0
+        let repaired = try await nagramAnalyzeCoreMLVideo(at: video, resumeKey: "failed-frame") { _ in
+            inspected += 1
+            return false
+        }
+        precondition(repaired == false && inspected == 1)
 
         inspected = 0
         let resumeKey = "clip-model-A"

@@ -7,6 +7,7 @@ import UIKit
 
 public final class NagramSensitiveMediaCoverLayer: CALayer {
     private var dustLayer: MediaDustLayer?
+    private(set) var isMasking = false
     public var spoilerImage: UIImage? {
         didSet {
             CATransaction.begin()
@@ -23,6 +24,7 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
         }
     }
     private let badge = CALayer()
+    private var badgeSize = CGSize.zero
     public var badgeInsets: UIEdgeInsets = .zero {
         didSet { if self.badgeInsets != oldValue { self.setNeedsLayout() } }
     }
@@ -31,7 +33,6 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
         super.init()
         self.masksToBounds = true
         self.isHidden = true
-        self.badge.contents = NagramSensitiveMediaBadge.image
         self.addSublayer(self.badge)
     }
 
@@ -43,10 +44,20 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
         return nil
     }
 
-    public func update(state: NagramSensitiveMediaState) {
+    public func update(state: NagramSensitiveMediaState, languageCode: String = "en") {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        self.isHidden = state != .sensitive
+        self.isMasking = state == .sensitive
+        self.isHidden = !self.isMasking && state != .failed
+        if !self.isHidden {
+            let title = self.isMasking ? "NSFW" : ngI18n("Nagram.MaskSensitiveMedia.DetectionFailed", languageCode)
+            let image = NagramSensitiveMediaBadge.image(for: title)
+            self.badge.contents = image
+            if let image {
+                self.badgeSize = CGSize(width: CGFloat(image.width) / CGFloat(NagramSensitiveMediaBadge.scale), height: CGFloat(image.height) / CGFloat(NagramSensitiveMediaBadge.scale))
+                self.setNeedsLayout()
+            }
+        }
         self.updateSpoiler()
         CATransaction.commit()
     }
@@ -56,8 +67,9 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         // Cover the full bounds even before the thumbnail arrives or the dust layer lays out.
-        self.backgroundColor = self.usesHostSpoiler ? nil : UIColor(white: 0.14, alpha: 1).cgColor
-        guard !self.isHidden, !self.usesHostSpoiler else {
+        let showsSpoiler = self.isMasking && !self.usesHostSpoiler
+        self.backgroundColor = showsSpoiler ? UIColor(white: 0.14, alpha: 1).cgColor : nil
+        guard showsSpoiler else {
             self.dustLayer?.removeFromSuperlayer()
             self.dustLayer = nil
             return
@@ -85,7 +97,7 @@ public final class NagramSensitiveMediaCoverLayer: CALayer {
     }
 
     func layoutBadge(transition: ContainedViewLayoutTransition) {
-        let size = NagramSensitiveMediaBadge.size
+        let size = self.badgeSize
         let availableWidth = self.bounds.width - self.badgeInsets.left - self.badgeInsets.right
         // Leave room for the trailing margin and rounding on narrow, cropped thumbnails.
         let scale = min(1, max(0, floor(availableWidth) - 2) / (size.width + 6), self.bounds.height / 28)
@@ -221,11 +233,17 @@ public final class NagramSensitiveMediaCover: UIButton {
 
     private func applyState() {
         let covered = self.analysisState == .sensitive && !self.userRevealed
-        self.maskLayer.update(state: covered ? .sensitive : .unmasked)
-        self.isHidden = !covered
+        let visibleState: NagramSensitiveMediaState = self.userRevealed && self.analysisState == .sensitive ? .unmasked : self.analysisState
+        self.maskLayer.update(state: visibleState, languageCode: self.languageCode)
+        self.isHidden = self.maskLayer.isHidden
         self.isUserInteractionEnabled = covered
-        self.isAccessibilityElement = covered
-        self.accessibilityLabel = covered ? ngI18n("Nagram.MaskSensitiveMedia.Reveal", self.languageCode) : nil
+        self.isAccessibilityElement = !self.isHidden
+        self.accessibilityTraits = covered ? .button : .staticText
+        if self.isAccessibilityElement {
+            self.accessibilityLabel = ngI18n(covered ? "Nagram.MaskSensitiveMedia.Reveal" : "Nagram.MaskSensitiveMedia.DetectionFailed", self.languageCode)
+        } else {
+            self.accessibilityLabel = nil
+        }
         self.setNeedsLayout()
     }
 

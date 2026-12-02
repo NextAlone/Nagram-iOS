@@ -1246,17 +1246,16 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         }), nil)
     })
 
-    let settingsTab = combineLatest(queue: .mainQueue(), tabPromise.get(), context.sharedContext.applicationBindings.applicationInForeground |> distinctUntilChanged, nagramMaskSensitiveMediaSignal(), nagramSensitiveMediaBackendSignal())
-    |> map { tab, foreground, enabled, backend -> Int32 in
-        if tab == NagramTab.experimental.rawValue, foreground, enabled, backend == .coreML {
-            nagramRefreshCoreMLModelHealth()
-        }
-        return tab
-    }
+    let modelHealthDisposable = MetaDisposable()
+    let detectionSettings = Promise(initializeOnFirstAccess: combineLatest(queue: .mainQueue(),
+        context.sharedContext.applicationBindings.applicationInForeground |> distinctUntilChanged,
+        nagramMaskSensitiveMediaSignal(),
+        nagramSensitiveMediaBackendSignal()
+    ))
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
-        settingsTab,
-        combineLatest(updatePromise.get(), nagramCoreMLModelChanges()),
+        tabPromise.get(),
+        combineLatest(updatePromise.get(), nagramCoreMLModelChanges(), detectionSettings.get()),
         contentSettingsConfigurationPromise.get(),
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -1364,9 +1363,22 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
     }
     |> afterDisposed {
         updateSensitiveContentDisposable.dispose()
+        modelHealthDisposable.dispose()
     }
 
     let controller = ItemListController(context: context, state: signal)
+    controller.didAppear = { _ in
+        let shouldCheck = combineLatest(queue: .mainQueue(), tabPromise.get(), detectionSettings.get())
+        |> map { tab, settings in
+            let (foreground, enabled, backend) = settings
+            return tab == NagramTab.experimental.rawValue && foreground && enabled && backend == .coreML
+        }
+        |> distinctUntilChanged
+        modelHealthDisposable.set(shouldCheck.start(next: { active in
+            if active { nagramRefreshCoreMLModelHealth() }
+        }))
+    }
+    controller.didDisappear = { _ in modelHealthDisposable.set(nil) }
     settingsController = controller
     controller.navigationPresentation = .default
     if let autoOpenNavigationAction {

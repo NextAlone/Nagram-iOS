@@ -1,4 +1,4 @@
-load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
 
 # rules_apple compiles the optional image classifier into the main app's .mlmodelc resource.
 filegroup(
@@ -28,4 +28,14 @@ swift_library(
         "//submodules/TinyThumbnail:TinyThumbnail",
     ],
     visibility = ["//visibility:public"],
+)
+
+swift_test(
+    name = "SensitiveMediaLogicTests",
+    srcs = [
+        "Sources/NagramAnalysisScheduling.swift",
+        "Sources/NagramCoreMLVerdict.swift",
+        "Sources/NagramIncompleteVideoScans.swift",
+        "Tests/SensitiveMediaLogicTests.swift",
+    ],
 )

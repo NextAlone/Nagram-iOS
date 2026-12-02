@@ -24,6 +24,7 @@ public enum NagramSensitiveMediaState: Equatable {
     case unmasked
     case pending
     case sensitive
+    case failed
 
     init(result: Bool?, canClear: Bool) {
         switch result {
@@ -33,8 +34,10 @@ public enum NagramSensitiveMediaState: Equatable {
         }
     }
 
-    static func combined(_ states: [Self]) -> Self {
+    static func combined(_ states: [Self], originalPhotos: Set<Int> = []) -> Self {
         if states.contains(.sensitive) { return .sensitive }
+        if originalPhotos.contains(where: { states[$0] == .unmasked }) { return .unmasked }
+        if states.contains(.failed) { return .failed }
         if states.contains(.unmasked) { return .unmasked }
         return .pending
     }

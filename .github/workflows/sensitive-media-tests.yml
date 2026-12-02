@@ -1,0 +1,26 @@
+name: Sensitive media logic tests
+
+on:
+  pull_request:
+    paths:
+      - 'Nagram/SensitiveMedia/**'
+      - '.github/workflows/sensitive-media-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run host tests
+        run: |
+          git submodule update --init --depth 1 -- build-system/bazel-rules/{apple_support,rules_apple,rules_swift,rules_xcodeproj}
+          # Root MODULE.bazel declares this local module even for unsigned host tests.
+          mkdir -p build-input/configuration-repository
+          echo 'module(name = "build_configuration")' > build-input/configuration-repository/MODULE.bazel
+          export USE_BAZEL_VERSION="$(jq -r '.bazel | split(":")[0]' versions.json)"
+          bazelisk test //Nagram/SensitiveMedia:SensitiveMediaLogicTests --test_output=errors

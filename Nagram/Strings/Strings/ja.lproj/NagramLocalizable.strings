@@ -219,7 +219,8 @@
 "Nagram.DisableFiltering.Footer" = "「センシティブ内容のフィルターを無効化」は Telegram のアカウント設定を変更します。「非表示のコンテンツを自動表示」をオンにすると、ネタバレ指定のテキスト・写真・動画と、Telegram で閲覧が許可されているセンシティブなメディアが表示されます。年齢確認が必要な場合は認証が求められます。";
 "Nagram.SkipSensitiveContentWarning" = "非表示のコンテンツを自動表示";
 "Nagram.MaskSensitiveMedia" = "センシティブな写真と動画を隠す";
-"Nagram.MaskSensitiveMedia.Footer" = "この端末で検出した写真や動画を隠し、右上に NSFW と表示します。カバーをタップすると内容を確認できます。";
+"Nagram.MaskSensitiveMedia.Footer" = "判定中も写真や動画のプレビューは表示されます。対象の内容が検出されると、メディアが隠れ、NSFW と表示されます。タップすると内容を確認できます。";
+"Nagram.MaskSensitiveMedia.DetectionFailed" = "判定失敗";
 "Nagram.MaskSensitiveMedia.Backend" = "検出方法";
 "Nagram.MaskSensitiveMedia.Backend.apple" = "Apple のセンシティブな内容の検出";
 "Nagram.MaskSensitiveMedia.Backend.coreML" = "Core ML";
@@ -235,7 +236,7 @@
 "Nagram.MaskSensitiveMedia.Model.ReadError" = "モデルを読み取れません。「ファイル」でモデルを開けることを確認してから、もう一度試してください。";
 "Nagram.MaskSensitiveMedia.Model.StorageError" = "このデバイスにモデルを保存できません。空き容量を確認してから、もう一度試してください。";
 "Nagram.MaskSensitiveMedia.Model.Categories" = "隠すカテゴリ";
-"Nagram.MaskSensitiveMedia.Model.CategoriesHelp" = "隠したいカテゴリを選んでください。モデルの予測で信頼度が最も高いカテゴリが選択されていれば、メディアを隠します。何も選ばずに保存すると、このモデルではメディアを隠しません。";
+"Nagram.MaskSensitiveMedia.Model.CategoriesHelp" = "隠したいカテゴリを選んでください。信頼度が最も高いカテゴリが選択されていれば、メディアを隠します。モデルがすべてのカテゴリの確率を返す場合は、選択したカテゴリの確率の合計が 50% 以上になったときも隠します。何も選ばずに保存すると、このモデルでの判定を一時停止します。";
 "Nagram.MaskSensitiveMedia.Model.Save" = "保存";
 "Nagram.MaskSensitiveMedia.Model.Stale" = "使用中のモデルまたは選択内容が変更されました。前の画面に戻り、カテゴリの一覧を開き直してください。";
 "Nagram.MaskSensitiveMedia.Backend.RequiresIOS17" = "Apple の検出機能には iOS 17 以降が必要です。";
