@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramUIPreferences
 import GalleryUI
 import LocationUI
+import NagramSensitiveMedia // MARK: NAGRAM
 
 /// Routes a media tap (originating from V1's full-page Instant View, or from V2's in-bubble preview)
 /// to the appropriate viewer:
@@ -36,6 +37,9 @@ public func openInstantPageMedia(
     webPage: TelegramMediaWebpage,
     context: AccountContext,
     userLocation: MediaResourceUserLocation,
+    sensitiveMediaPeerId: EnginePeer.Id? = nil, // MARK: NAGRAM
+    sensitiveMediaSurface: NagramSensitiveMediaSurface = .instantView, // MARK: NAGRAM
+    allowsSensitiveMediaDiskCache: Bool = true, // MARK: NAGRAM
     captureProtected: Bool = false,
     present: (ViewController, Any?) -> Void,
     push: (ViewController) -> Void,
@@ -113,7 +117,8 @@ public func openInstantPageMedia(
     }
 
     if let centralIndex = centralIndex {
-        let controller = InstantPageGalleryController(context: context, userLocation: userLocation, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, captureProtected: captureProtected, replaceRootController: { _, _ in
+        // MARK: NAGRAM — Carry the article policy into the gallery.
+        let controller = InstantPageGalleryController(context: context, userLocation: userLocation, sensitiveMediaPeerId: sensitiveMediaPeerId, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, webPage: webPage, entries: entries, centralIndex: centralIndex, fromPlayingVideo: fromPlayingVideo, captureProtected: captureProtected, replaceRootController: { _, _ in
         }, baseNavigationController: baseNavigationController())
         let hiddenMediaDisposable = MetaDisposable()
         hiddenMediaDisposable.set((controller.hiddenMedia |> deliverOnMainQueue).start(next: { entry in

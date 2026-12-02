@@ -1192,7 +1192,19 @@ public func chatMessagePhotoThumbnail(account: Account, userLocation: MediaResou
     }
 }
 
-public func chatMessageVideoThumbnail(account: Account, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, blurred: Bool = false, synchronousLoads: Bool = false) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+// MARK: NAGRAM — nil selects the thumbnail; an empty path keeps a mutable partial frame covered.
+private func displayedVideoFramePath(_ frame: Tuple2<Data, String>?, complete: Bool, scaled: Bool, file: TelegramMediaFile, postbox: Postbox) -> String? {
+    guard let frame else { return nil }
+    if complete { return frame._1 }
+    if let reduced = file.videoThumbnails.first {
+        let representation: EngineMediaResourceRepresentation = scaled ? CachedScaledVideoFirstFrameRepresentation(size: CGSize(width: 160.0, height: 160.0)) : CachedVideoFirstFrameRepresentation()
+        let path = postbox.mediaBox.cachedRepresentationPathForId(reduced.resource.id.stringRepresentation, representationId: representation.uniqueId, keepDuration: representation.keepDuration)
+        if frame._1 == path { return path }
+    }
+    return ""
+}
+
+public func chatMessageVideoThumbnail(account: Account, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, blurred: Bool = false, synchronousLoads: Bool = false, generatedFrameChanged: ((String?) -> Void)? = nil) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> { // MARK: NAGRAM
     let signal = chatMessageVideoDatas(postbox: account.postbox, userLocation: userLocation, fileReference: fileReference, previewSourceFileReference: nil, thumbnailSize: true, synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, forceThumbnail: blurred)
     
     return signal
@@ -1200,6 +1212,7 @@ public func chatMessageVideoThumbnail(account: Account, userLocation: MediaResou
         let thumbnailData = value._0
         let fullSizeData = value._1
         let fullSizeComplete = value._2
+        generatedFrameChanged?(blurred ? nil : displayedVideoFramePath(fullSizeData, complete: fullSizeComplete, scaled: true, file: fileReference.media, postbox: account.postbox)) // MARK: NAGRAM
         return { arguments in
             guard let context = DrawingContext(size: arguments.drawingSize, scale: arguments.scale ?? 0.0, clear: true) else {
                 return nil
@@ -1715,14 +1728,14 @@ public func mediaGridMessagePhoto(account: Account, userLocation: MediaResourceU
     }
 }
 
-public func mediaGridMessageVideo(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType customUserContentType: MediaResourceUserContentType? = nil, videoReference: FileMediaReference, hlsFiles: [(playlist: TelegramMediaFile, video: TelegramMediaFile)] = [], onlyFullSize: Bool = false, useLargeThumbnail: Bool = false, synchronousLoad: Bool = false, autoFetchFullSizeThumbnail: Bool = false, overlayColor: UIColor? = nil, nilForEmptyResult: Bool = false, useMiniThumbnailIfAvailable: Bool = false, blurred: Bool = false, preferredHLSQualityFileId: Int64? = nil) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
-    return internalMediaGridMessageVideo(postbox: postbox, userLocation: userLocation, customUserContentType: customUserContentType, videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: onlyFullSize, useLargeThumbnail: useLargeThumbnail, synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: autoFetchFullSizeThumbnail, overlayColor: overlayColor, nilForEmptyResult: nilForEmptyResult, useMiniThumbnailIfAvailable: useMiniThumbnailIfAvailable, preferredHLSQualityFileId: preferredHLSQualityFileId)
+public func mediaGridMessageVideo(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType customUserContentType: MediaResourceUserContentType? = nil, videoReference: FileMediaReference, hlsFiles: [(playlist: TelegramMediaFile, video: TelegramMediaFile)] = [], onlyFullSize: Bool = false, useLargeThumbnail: Bool = false, synchronousLoad: Bool = false, autoFetchFullSizeThumbnail: Bool = false, overlayColor: UIColor? = nil, nilForEmptyResult: Bool = false, useMiniThumbnailIfAvailable: Bool = false, blurred: Bool = false, preferredHLSQualityFileId: Int64? = nil, generatedFrameChanged: ((String?) -> Void)? = nil) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> { // MARK: NAGRAM
+    return internalMediaGridMessageVideo(postbox: postbox, userLocation: userLocation, customUserContentType: customUserContentType, videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: onlyFullSize, useLargeThumbnail: useLargeThumbnail, synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: autoFetchFullSizeThumbnail, overlayColor: overlayColor, nilForEmptyResult: nilForEmptyResult, useMiniThumbnailIfAvailable: useMiniThumbnailIfAvailable, preferredHLSQualityFileId: preferredHLSQualityFileId, generatedFrameChanged: generatedFrameChanged)
     |> map {
         return $0.1
     }
 }
 
-public func internalMediaGridMessageVideo(postbox: Postbox, userLocation: MediaResourceUserLocation, customUserContentType: MediaResourceUserContentType? = nil, videoReference: FileMediaReference, hlsFiles: [(playlist: TelegramMediaFile, video: TelegramMediaFile)] = [],previewSourceFileReference: FileMediaReference? = nil, imageReference: ImageMediaReference? = nil, alternativeFileAndRange: Signal<(TelegramMediaFile, Range<Int64>), NoError>? = nil, onlyFullSize: Bool = false, useLargeThumbnail: Bool = false, synchronousLoad: Bool = false, autoFetchFullSizeThumbnail: Bool = false, overlayColor: UIColor? = nil, nilForEmptyResult: Bool = false, useMiniThumbnailIfAvailable: Bool = false, blurred: Bool = false, preferredHLSQualityFileId: Int64? = nil) -> Signal<(() -> CGSize?, (TransformImageArguments) -> DrawingContext?), NoError> {
+public func internalMediaGridMessageVideo(postbox: Postbox, userLocation: MediaResourceUserLocation, customUserContentType: MediaResourceUserContentType? = nil, videoReference: FileMediaReference, hlsFiles: [(playlist: TelegramMediaFile, video: TelegramMediaFile)] = [],previewSourceFileReference: FileMediaReference? = nil, imageReference: ImageMediaReference? = nil, alternativeFileAndRange: Signal<(TelegramMediaFile, Range<Int64>), NoError>? = nil, onlyFullSize: Bool = false, useLargeThumbnail: Bool = false, synchronousLoad: Bool = false, autoFetchFullSizeThumbnail: Bool = false, overlayColor: UIColor? = nil, nilForEmptyResult: Bool = false, useMiniThumbnailIfAvailable: Bool = false, blurred: Bool = false, preferredHLSQualityFileId: Int64? = nil, generatedFrameChanged: ((String?) -> Void)? = nil) -> Signal<(() -> CGSize?, (TransformImageArguments) -> DrawingContext?), NoError> { // MARK: NAGRAM
     let signal: Signal<Tuple3<Data?, Tuple2<Data, String>?, Bool>, NoError>
     if let imageReference = imageReference {
         signal = chatMessagePhotoDatas(postbox: postbox, userLocation: userLocation, customUserContentType: customUserContentType, photoReference: imageReference, tryAdditionalRepresentations: true, synchronousLoad: synchronousLoad, forceThumbnail: blurred)
@@ -1741,6 +1754,7 @@ public func internalMediaGridMessageVideo(postbox: Postbox, userLocation: MediaR
         let thumbnailData = value._0
         let fullSizeData = value._1
         let fullSizeComplete = value._2
+        generatedFrameChanged?(displayedVideoFramePath(fullSizeData, complete: fullSizeComplete, scaled: false, file: videoReference.media, postbox: postbox)) // MARK: NAGRAM
         return ({
             var fullSizeImage: CGImage?
             if let fullSizeData = fullSizeData {

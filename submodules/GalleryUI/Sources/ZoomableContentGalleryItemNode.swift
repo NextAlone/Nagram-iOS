@@ -2,12 +2,70 @@ import Foundation
 import UIKit
 import Display
 import AsyncDisplayKit
+// MARK: NAGRAM
+import AccountContext
+import NagramSensitiveMedia
+import SwiftSignalKit
+import TelegramCore
 
 open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate {
     public let scrollNode: ASScrollNode
     
     private var containerLayout: ContainerViewLayout?
     
+    // MARK: NAGRAM
+    let sensitiveMedia = NagramSensitiveMediaBinding()
+    private var sensitiveMediaNavigationHeight: CGFloat = 0.0
+    private let openedVideo = NagramOpenedVideo()
+    private weak var openedVideoContext: AccountContext?
+    private var openedVideoMedia: EngineMedia?
+    private var isCurrentItem = false
+
+    public func setOpenedVideo(context: AccountContext, media: EngineMedia?) {
+        self.openedVideoContext = context
+        self.openedVideoMedia = media
+        self.openedVideo.update(context: context, media: self.isCurrentItem ? media : nil)
+    }
+
+    open override func centralityUpdated(isCentral: Bool) {
+        super.centralityUpdated(isCentral: isCentral)
+        self.isCurrentItem = isCentral
+        if let context = self.openedVideoContext {
+            self.openedVideo.update(context: context, media: isCentral ? self.openedVideoMedia : nil)
+        }
+    }
+
+    public var isSensitiveMediaCovered: Bool { self.sensitiveMedia.isCovered }
+
+    public func bindSensitiveMedia(context: AccountContext, peerId: EnginePeer.Id?, surface: NagramSensitiveMediaSurface = .chat, messageId: EngineMessage.Id? = nil, media: EngineMedia?, display: NagramSensitiveMediaDisplay = .photo(width: 1280), allowsPersistentCache: Bool = true, imageData: Signal<Data, NoError>? = nil) {
+        self.sensitiveMedia.update(context: context, peerId: peerId, surface: surface, messageId: messageId, identity: AnyHashable(media?.id), media: media, display: display, allowsPersistentCache: allowsPersistentCache, imageData: imageData) { [weak self] cover in
+            self?.displaySensitiveMediaCover(cover)
+        }
+    }
+
+    func displaySensitiveMediaCover(_ cover: NagramSensitiveMediaCover) {
+        if cover.superview !== self.view {
+            self.view.insertSubview(cover, aboveSubview: self.scrollNode.view)
+        }
+        self.layoutSensitiveMediaCover()
+    }
+
+    private func layoutSensitiveMediaCover() {
+        guard let cover = self.sensitiveMedia.cover, !cover.isHidden else { return }
+        let mediaFrame = self.zoomableContent.map { $0.1.view.convert($0.1.bounds, to: self.view) } ?? self.bounds
+        let visibleFrame = mediaFrame.intersection(self.bounds)
+        cover.frame = visibleFrame.isNull ? .zero : visibleFrame
+        cover.badgeInsets = UIEdgeInsets(
+            top: max(0.0, self.sensitiveMediaNavigationHeight - cover.frame.minY),
+            left: 0.0, bottom: 0.0,
+            right: max(0.0, (self.containerLayout?.safeInsets.right ?? 0.0) - (self.bounds.maxX - cover.frame.maxX))
+        )
+    }
+
+    open func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        self.layoutSensitiveMediaCover()
+    }
+
     private var ignoreZoom = false
     private var ignoreZoomTransition: ContainedViewLayoutTransition?
     
@@ -23,6 +81,7 @@ open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate
             }
             self.resetScrollViewContents(transition: .immediate)
             self.centerScrollViewContents(transition: .immediate)
+            self.layoutSensitiveMediaCover() // MARK: NAGRAM
         }
     }
     
@@ -119,6 +178,8 @@ open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate
             shouldResetContents = true
         }
         self.containerLayout = layout
+        self.sensitiveMediaNavigationHeight = navigationBarHeight // MARK: NAGRAM
+        defer { self.layoutSensitiveMediaCover() } // MARK: NAGRAM
         
         if shouldResetContents {
             var previousFrame: CGRect?
@@ -271,6 +332,7 @@ open class ZoomableContentGalleryItemNode: GalleryItemNode, ASScrollViewDelegate
     }
     
     open func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        defer { self.layoutSensitiveMediaCover() } // MARK: NAGRAM
         if !self.ignoreZoom {
             self.centerScrollViewContents(transition: self.ignoreZoomTransition ?? .immediate)
         }

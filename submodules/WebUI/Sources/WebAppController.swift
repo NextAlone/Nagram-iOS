@@ -66,6 +66,7 @@ public struct WebAppParameters {
     
     let source: Source
     let peerId: EnginePeer.Id
+    let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
     let botId: EnginePeer.Id
     let botName: String
     let botVerified: Bool
@@ -86,6 +87,7 @@ public struct WebAppParameters {
     public init(
         source: Source,
         peerId: EnginePeer.Id,
+        sensitiveMediaPeerId: EnginePeer.Id? = nil, // MARK: NAGRAM
         botId: EnginePeer.Id,
         botName: String,
         botVerified: Bool,
@@ -105,6 +107,7 @@ public struct WebAppParameters {
     ) {
         self.source = source
         self.peerId = peerId
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId // MARK: NAGRAM
         self.botId = botId
         self.botName = botName
         self.botVerified = botVerified
@@ -1496,8 +1499,10 @@ public final class WebAppController: ViewController, AttachmentContainable {
                                 }
                                 switch result {
                                 case let .instantView(webPage, anchor):
-                                    let controller = strongSelf.context.sharedContext.makeInstantPageController(context: strongSelf.context, webPage: webPage, anchor: anchor, sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .otherPrivate))
-                                    strongSelf.controller?.getNavigationController()?.pushViewController(controller)
+                                    guard let webApp = strongSelf.controller else { return }
+                                    let sourceLocation = InstantPageSourceLocation(userLocation: .other, peerType: .otherPrivate, sensitiveMediaPeerId: webApp.sensitiveMediaPeerId) // MARK: NAGRAM
+                                    let controller = strongSelf.context.sharedContext.makeInstantPageController(context: strongSelf.context, webPage: webPage, anchor: anchor, sourceLocation: sourceLocation)
+                                    webApp.getNavigationController()?.pushViewController(controller)
                                 default:
                                     strongSelf.context.sharedContext.openExternalUrl(context: strongSelf.context, urlContext: .generic, url: url, forceExternal: true, presentationData: strongSelf.context.sharedContext.currentPresentationData.with { $0 }, navigationController: nil, dismissInput: {})
                                 }
@@ -3709,6 +3714,7 @@ public final class WebAppController: ViewController, AttachmentContainable {
     private let context: AccountContext
     public let source: WebAppParameters.Source
     private let peerId: EnginePeer.Id
+    private let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
     public let botId: EnginePeer.Id
     fileprivate let botName: String
     fileprivate let botVerified: Bool
@@ -3745,6 +3751,7 @@ public final class WebAppController: ViewController, AttachmentContainable {
         self.context = context
         self.source = params.source
         self.peerId = params.peerId
+        self.sensitiveMediaPeerId = params.sensitiveMediaPeerId // MARK: NAGRAM
         self.botId = params.botId
         self.botName = params.botName
         self.botVerified = params.botVerified

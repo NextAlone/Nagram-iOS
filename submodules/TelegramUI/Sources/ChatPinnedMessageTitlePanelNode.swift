@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -77,6 +78,9 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
 
     private var currentLayout: (CGFloat, CGFloat, CGFloat)?
     private var currentMessage: ChatPinnedMessage?
+    // MARK: NAGRAM
+    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
     private var previousMediaReference: AnyMediaReference?
     // MARK: NAGRAM
     private var previousMediaSpoiler = false
@@ -842,7 +846,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
                         updateImageSignal = chatMessageAnimatedSticker(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), file: fileReference.media, small: false, size: dimensions.cgSize.aspectFitted(CGSize(width: 160.0, height: 160.0)))
                         updatedFetchMediaSignal = context.engine.resources.fetch(reference: fileReference.resourceReference(fileReference.media.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: fileReference.media))
                     } else if fileReference.media.isVideo || fileReference.media.isAnimated {
-                        updateImageSignal = chatMessageVideoThumbnail(account: context.account, userLocation: .peer(message.id.peerId), fileReference: fileReference, blurred: hasSpoiler)
+                        updateImageSignal = chatMessageVideoThumbnail(account: context.account, userLocation: .peer(message.id.peerId), fileReference: fileReference, blurred: hasSpoiler, generatedFrameChanged: self.sensitiveVideoPoster.observe(fileReference.media)) // MARK: NAGRAM
                     } else if let iconImageRepresentation = smallestImageRepresentation(fileReference.media.previewRepresentations) {
                         updateImageSignal = chatWebpageSnippetFile(account: context.account, userLocation: .peer(message.id.peerId), mediaReference: fileReference.abstract, representation: iconImageRepresentation)
                     }
@@ -932,6 +936,16 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         
         strongSelf.previousMediaSpoiler = hasSpoiler // MARK: NAGRAM
         strongSelf.previousMediaReference = updatedMediaReference
+        // MARK: NAGRAM
+        strongSelf.sensitiveMediaBinding.cornerRadius = 8.0
+        let previewMedia = updatedMediaReference.map { EngineMedia($0.media) }
+        let display: NagramSensitiveMediaDisplay
+        if case let .file(file)? = previewMedia, !file.isAnimatedSticker, file.isVideo || file.isAnimated {
+            display = .videoPoster(strongSelf.sensitiveVideoPoster)
+        } else {
+            display = .messageThumbnail(previewMedia)
+        }
+        strongSelf.sensitiveMediaBinding.update(context: strongSelf.context, peerId: message.id.peerId, media: previewMedia, host: strongSelf.imageNode.layer, display: display, allowsPersistentCache: EngineMessage(message).allowsSensitiveMediaDiskCache)
         
         animationTransition.updateFrameAdditive(node: strongSelf.contentTextContainer, frame: CGRect(origin: CGPoint(x: contentLeftInset + textLineInset, y: 0.0), size: CGSize(width: width, height: panelHeight)))
         
@@ -996,6 +1010,7 @@ final class ChatPinnedMessageTitlePanelNode: ChatTitleAccessoryPanelNode {
         
         strongSelf.imageNodeContainer.frame = CGRect(origin: CGPoint(x: contentLeftInset + 9.0, y: 7.0), size: CGSize(width: 36.0, height: 36.0))
         strongSelf.imageNode.frame = CGRect(origin: CGPoint(), size: CGSize(width: 36.0, height: 36.0))
+        strongSelf.sensitiveMediaBinding.layout(in: strongSelf.imageNode.bounds) // MARK: NAGRAM
         
         if let applyImage = applyImage {
             applyImage()

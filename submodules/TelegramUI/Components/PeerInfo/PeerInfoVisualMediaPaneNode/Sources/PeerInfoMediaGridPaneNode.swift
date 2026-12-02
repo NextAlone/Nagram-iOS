@@ -16,6 +16,7 @@ import TelegramNotices
 import TelegramStringFormatting
 import PeerInfoPaneNode
 import MediaGrid
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 
 private final class MediaGridPaneHostNode: ASDisplayNode {
@@ -229,6 +230,14 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
 
     var shimmerViewport: (offset: CGFloat, height: CGFloat) {
         return (self.gridView.contentOffset, self.gridView.bounds.height)
+    }
+
+    // MARK: NAGRAM
+    func updateSensitiveMedia(at index: Int, cell: MediaGridPaneCellLayer) {
+        let message = self.dataSource.message(at: index)
+        let media = message.flatMap { mediaGridPaneSelectedMedia($0, preferVideoCover: false) }
+        let width = mediaGridPanePreviewWidth(cellPointWidth: cell.targetPixelWidth / UIScreenScale)
+        cell.sensitiveMedia.update(context: self.context, peerId: message?.id.peerId, media: media, host: cell, display: .grid(width: width), allowsPersistentCache: message?.allowsSensitiveMediaDiskCache == true)
     }
 
     func cellState(at index: Int) -> MediaGridPaneCellState? {
@@ -818,6 +827,8 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
         guard let index = self.dataSource.index(of: messageId), let cell = self.visibleCell(at: index), let frame = self.gridView.frameForItem(at: index) else {
             return nil
         }
+        // MARK: NAGRAM — The transition proxy copies raw pixels without the cover.
+        guard !cell.sensitiveMedia.isCovered else { return nil }
         let proxyNode = ASDisplayNode()
         proxyNode.frame = self.view.convert(frame, from: self.gridView)
         proxyNode.contents = cell.contents

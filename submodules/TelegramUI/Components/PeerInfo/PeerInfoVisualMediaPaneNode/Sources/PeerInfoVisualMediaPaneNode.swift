@@ -29,6 +29,7 @@ import MediaPickerUI
 import ChatControllerInteraction
 import UIKitRuntimeUtils
 import PeerInfoPaneNode
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettings // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 
@@ -300,6 +301,7 @@ final class VisualMediaDurationLayer: CALayer {
 }
 
 private protocol ItemLayer: SparseItemGridLayer {
+    var sensitiveMedia: NagramSensitiveMediaLayerBinding { get } // MARK: NAGRAM
     var item: VisualMediaItem? { get set }
     var durationLayer: VisualMediaDurationLayer? { get set }
     var minFactor: CGFloat { get set }
@@ -318,6 +320,7 @@ private protocol ItemLayer: SparseItemGridLayer {
 }
 
 private final class GenericItemLayer: CALayer, ItemLayer {
+    let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     var item: VisualMediaItem?
     var livePhotoLayer: SimpleLayer?
     var durationLayer: VisualMediaDurationLayer?
@@ -428,11 +431,13 @@ private final class GenericItemLayer: CALayer, ItemLayer {
     }
 
     func updateSelection(theme: CheckNodeTheme, isSelected: Bool?, animated: Bool) {
+        self.sensitiveMedia.badgeInsets.top = isSelected == nil ? 0 : 28 // MARK: NAGRAM
         if let isSelected = isSelected {
             if let selectionLayer = self.selectionLayer {
                 selectionLayer.updateSelected(isSelected, animated: animated)
             } else {
                 let selectionLayer = GridMessageSelectionLayer(theme: theme)
+                selectionLayer.zPosition = 2 // MARK: NAGRAM — Above the sensitive-media cover.
                 selectionLayer.updateSelected(isSelected, animated: false)
                 self.selectionLayer = selectionLayer
                 self.addSublayer(selectionLayer)
@@ -475,6 +480,7 @@ private final class GenericItemLayer: CALayer, ItemLayer {
     }
 
     func unbind() {
+        self.sensitiveMedia.reset() // MARK: NAGRAM
         self.item = nil
     }
 
@@ -483,6 +489,7 @@ private final class GenericItemLayer: CALayer, ItemLayer {
     }
 
     func update(size: CGSize, insets: UIEdgeInsets, displayItem: SparseItemGridDisplayItem, binding: SparseItemGridBinding, item: SparseItemGrid.Item?) {
+        self.sensitiveMedia.layout(in: CGRect(origin: .zero, size: size)) // MARK: NAGRAM
         if let durationLayer = self.durationLayer {
             durationLayer.frame = CGRect(origin: CGPoint(x: size.width - 3.0, y: size.height - 3.0), size: CGSize())
         }
@@ -977,6 +984,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
 
                 let message = item.message._asMessage()
                 // MARK: NAGRAM
+                layer.sensitiveMedia.update(context: self.context, peerId: item.message.id.peerId, media: mediaGridPaneSelectedMedia(item.message, preferVideoCover: false), host: layer, display: .grid(width: imageWidthSpec), allowsPersistentCache: item.message.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
                 let hasSpoiler = self.hasSpoiler(item.message)
                 layer.updateHasSpoiler(hasSpoiler: hasSpoiler)
                 
@@ -2105,6 +2113,8 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
             }
         }
         if let itemLayer = foundItemLayer {
+            // MARK: NAGRAM — The transition proxy copies raw pixels without the cover.
+            if (itemLayer as? ItemLayer)?.sensitiveMedia.isCovered == true { return nil }
             let itemFrame = self.view.convert(self.itemGrid.frameForItem(layer: itemLayer), from: self.itemGrid.view)
             let proxyNode = ASDisplayNode()
             proxyNode.frame = itemFrame

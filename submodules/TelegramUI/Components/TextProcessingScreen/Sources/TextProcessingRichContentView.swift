@@ -13,6 +13,7 @@ import InstantPageUI
 /// while navigation-shaped actions (links, media gallery, audio) are inert no-ops — matching
 /// the long-press-Send preview and the plain areas' behavior.
 final class TextProcessingRichContentView: UIView {
+    let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
     private let context: AccountContext
     private let instantPage: InstantPage
     private let webpage: TelegramMediaWebpage
@@ -26,7 +27,8 @@ final class TextProcessingRichContentView: UIView {
     private var cachedContentSize: CGSize = .zero
     private(set) var currentTextLineMetrics: InstantPageV2TextLineMetrics?
 
-    init(context: AccountContext, instantPage: InstantPage) {
+    init(context: AccountContext, sensitiveMediaPeerId: EnginePeer.Id?, instantPage: InstantPage) { // MARK: NAGRAM
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId
         self.context = context
         self.instantPage = instantPage
 
@@ -56,7 +58,7 @@ final class TextProcessingRichContentView: UIView {
         let renderContext = InstantPageV2RenderContext(
             context: context,
             webpage: webpage,
-            sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .channel),
+            sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .channel, sensitiveMediaPeerId: sensitiveMediaPeerId), // MARK: NAGRAM
             imageReference: { image in
                 return ImageMediaReference.standalone(media: image)
             },

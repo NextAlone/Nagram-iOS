@@ -12,6 +12,8 @@ import TelegramUniversalVideoContent
 import HierarchyTrackingLayer
 import ButtonComponent
 import MultilineTextComponent
+// MARK: NAGRAM
+import NagramSensitiveMedia
 import TelegramPresentationData
 import TelegramCallsUI
 
@@ -168,6 +170,9 @@ final class StoryItemContentComponent: Component {
     }
 
     final class View: StoryContentItem.View {
+        // MARK: NAGRAM
+        private let sensitiveMediaBinding = NagramSensitiveMediaBinding()
+        private let openedVideo = NagramOpenedVideo()
         private let imageView: StoryItemImageView
         private let overlaysView: StoryItemOverlaysView
         private var videoNode: UniversalVideoNode?
@@ -270,6 +275,10 @@ final class StoryItemContentComponent: Component {
             
             self.layer.addSublayer(self.hierarchyTrackingLayer)
             
+            // MARK: NAGRAM
+            self.sensitiveMediaBinding.coverageChanged = { [weak self] in
+                self?.updateProgressMode(update: false)
+            }
             self.addSubview(self.imageView)
             self.addSubview(self.overlaysView)
             
@@ -309,6 +318,10 @@ final class StoryItemContentComponent: Component {
         }
         
         func allowsInstantPauseOnTouch(point: CGPoint) -> Bool {
+            // MARK: NAGRAM
+            if let cover = self.sensitiveMediaBinding.cover, cover.hitTest(self.convert(point, to: cover), with: nil) != nil {
+                return false
+            }
             if let _ = self.overlaysView.hitTest(self.convert(self.convert(point, to: self.overlaysView), to: self.overlaysView), with: nil) {
                 return false
             }
@@ -571,7 +584,8 @@ final class StoryItemContentComponent: Component {
         }
         
         private func updateProgressTimer() {
-            var needsTimer = self.progressMode.mode != .pause && self.contentLoaded && self.hierarchyTrackingLayer.isInHierarchy
+            // MARK: NAGRAM
+            var needsTimer = self.progressMode.mode != .pause && self.contentLoaded && self.hierarchyTrackingLayer.isInHierarchy && !self.sensitiveMediaBinding.isCovered
             if let component = self.component {
                 if component.item.isPending {
                     if case .file = self.currentMessageMedia {
@@ -751,6 +765,10 @@ final class StoryItemContentComponent: Component {
         }
         
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            // MARK: NAGRAM
+            if let cover = self.sensitiveMediaBinding.cover, let result = cover.hitTest(self.convert(point, to: cover), with: event) {
+                return result
+            }
             if let liveChatView = self.liveChat?.view {
                 if let result = liveChatView.hitTest(self.convert(point, to: liveChatView), with: event) {
                     return result
@@ -895,6 +913,23 @@ final class StoryItemContentComponent: Component {
                 }
             }
             self.currentMessageMetadataMedia = component.item.media
+            // MARK: NAGRAM
+            let imageForAnalysis: EngineMedia?
+            if case .image = messageMedia {
+                imageForAnalysis = messageMedia
+            } else {
+                imageForAnalysis = nil
+            }
+            self.openedVideo.update(context: component.context, media: component.isCurrent && imageForAnalysis == nil ? messageMedia : nil)
+            self.sensitiveMediaBinding.update(context: component.context, peerId: (component.controller() as? StoryContainerScreen)?.sensitiveMediaChatPeerId, surface: .story, identity: EngineStoryId(peerId: component.peer.id, id: component.item.id), media: imageForAnalysis) { [weak self] cover in
+                guard let self else { return }
+                if cover.superview !== self {
+                    self.addSubview(cover)
+                }
+                cover.layer.zPosition = 1
+                cover.frame = CGRect(origin: .zero, size: availableSize)
+                cover.badgeInsets.top = 56
+            }
             
             var fetchPriorityResourceId: String?
             switch messageMedia {

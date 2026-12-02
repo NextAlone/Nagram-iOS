@@ -28,6 +28,7 @@ import AppBundle
 import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import ShimmerEffect
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettings
 import NagramSettingsSignal // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
@@ -1103,6 +1104,9 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
     private let context: AccountContext
     let media: EngineMedia
     
+    // MARK: NAGRAM
+    private let sensitiveMediaBinding = NagramSensitiveMediaLayerBinding()
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
     private let imageNode: TransformImageNode
     private let playIcon: ASImageNode
     
@@ -1127,13 +1131,14 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
         self.disposable?.dispose()
     }
     
-    func updateLayout(message: EngineMessage, size: CGSize, synchronousLoads: Bool) {
+    func updateLayout(message: EngineMessage, surface: NagramSensitiveMediaSurface, size: CGSize, synchronousLoads: Bool) { // MARK: NAGRAM
         if let image = self.playIcon.image {
             self.playIcon.frame = CGRect(origin: CGPoint(x: floor((size.width - image.size.width) / 2.0), y: floor((size.height - image.size.height) / 2.0)), size: image.size)
         }
         
         let hasSpoiler = self.context.shouldConcealMediaSpoiler(message) // MARK: NAGRAM
         
+        var analysisMedia = self.media // MARK: NAGRAM
         var isRound = false
         var dimensions = CGSize(width: 100.0, height: 100.0)
         if case let .image(image) = self.media {
@@ -1150,6 +1155,7 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
                 self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
             }
         } else if case let .action(action) = self.media, case let .suggestedProfilePhoto(image) = action.action, let image = image {
+            analysisMedia = .image(image) // MARK: NAGRAM
             isRound = true
             self.playIcon.isHidden = true
             if let largest = largestImageRepresentation(image.representations) {
@@ -1173,7 +1179,7 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
                 dimensions = mediaDimensions.cgSize
                 if self.requestedSpoiler != hasSpoiler {
                     self.requestedSpoiler = hasSpoiler
-                    let signal = mediaGridMessageVideo(postbox: self.context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message._asMessage()), media: file), synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, useMiniThumbnailIfAvailable: true, blurred: hasSpoiler)
+                    let signal = mediaGridMessageVideo(postbox: self.context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message._asMessage()), media: file), synchronousLoad: synchronousLoads, autoFetchFullSizeThumbnail: true, useMiniThumbnailIfAvailable: true, blurred: hasSpoiler, generatedFrameChanged: self.sensitiveVideoPoster.observe(file)) // MARK: NAGRAM
                     self.imageNode.setSignal(signal, attemptSynchronously: synchronousLoads)
                 }
             }
@@ -1192,6 +1198,10 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
         self.imageNode.frame = CGRect(origin: CGPoint(), size: size)
         let apply = makeLayout(TransformImageArguments(corners: ImageCorners(radius: radius), imageSize: dimensions.aspectFilled(size), boundingSize: size, intrinsicInsets: UIEdgeInsets()))
         apply()
+        // MARK: NAGRAM
+        self.sensitiveMediaBinding.cornerRadius = radius
+        self.sensitiveMediaBinding.update(context: self.context, peerId: message.id.peerId, surface: surface, media: analysisMedia, host: self.imageNode.layer, display: .mediaGridThumbnail(analysisMedia, width: 36, videoPoster: self.sensitiveVideoPoster), allowsPersistentCache: message.allowsSensitiveMediaDiskCache)
+        self.sensitiveMediaBinding.layout(in: self.imageNode.bounds)
     }
 }
 
@@ -1503,7 +1513,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         var media: EngineMedia
         var size: CGSize
         
-        init(message: EngineMessage, media: EngineMedia, size: CGSize) {
+        let sensitiveMediaSurface: NagramSensitiveMediaSurface // MARK: NAGRAM
+
+        init(message: EngineMessage, media: EngineMedia, size: CGSize, sensitiveMediaSurface: NagramSensitiveMediaSurface = .chat) {
+            self.sensitiveMediaSurface = sensitiveMediaSurface
             self.message = message
             self.media = media
             self.size = size
@@ -3495,13 +3508,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                         if let image = content.image, let type = content.type, imageTypes.contains(type) {
                                             if let _ = largestImageRepresentation(image.representations) {
                                                 let fitSize = contentImageSize
-                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .image(image), size: fitSize))
+                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .image(image), size: fitSize, sensitiveMediaSurface: content.sensitiveMediaPreviewSurface)) // MARK: NAGRAM
                                             }
                                             break inner
                                         } else if let file = content.file {
                                             if file.isVideo, !file.isInstantVideo, let _ = file.dimensions {
                                                 let fitSize = contentImageSize
-                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .file(file), size: fitSize))
+                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .file(file), size: fitSize, sensitiveMediaSurface: content.sensitiveMediaPreviewSurface)) // MARK: NAGRAM
                                             }
                                             break inner
                                         }
@@ -3512,13 +3525,13 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                         if let image = storyItem.media as? TelegramMediaImage {
                                             if let _ = largestImageRepresentation(image.representations) {
                                                 let fitSize = contentImageSize
-                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .image(image), size: fitSize))
+                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .image(image), size: fitSize, sensitiveMediaSurface: .story)) // MARK: NAGRAM
                                             }
                                             break inner
                                         } else if let file = storyItem.media as? TelegramMediaFile {
                                             if file.isVideo, !file.isInstantVideo, let _ = file.dimensions {
                                                 let fitSize = contentImageSize
-                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .file(file), size: fitSize))
+                                                contentImageSpecs.append(ContentImageSpec(message: message, media: .file(file), size: fitSize, sensitiveMediaSurface: .story)) // MARK: NAGRAM
                                             }
                                             break inner
                                         }
@@ -5541,7 +5554,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             strongSelf.mediaPreviewNodes[mediaId] = previewNode
                             strongSelf.mainContentContainerNode.addSubnode(previewNode)
                         }
-                        previewNode.updateLayout(message: message, size: mediaSize, synchronousLoads: synchronousLoads)
+                        previewNode.updateLayout(message: message, surface: spec.sensitiveMediaSurface, size: mediaSize, synchronousLoads: synchronousLoads) // MARK: NAGRAM
                         previewNodeAlphaTransition.updateAlpha(node: previewNode, alpha: strongSelf.inputActivitiesNode.alpha.isZero ? 1.0 : 0.0)
                         previewNodeTransition.updateFrame(node: previewNode, frame: CGRect(origin: mediaPreviewOffset, size: mediaSize))
                         mediaPreviewOffset.x += mediaSize.width + contentImageSpacing
@@ -5579,7 +5592,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                         
                         avatarMediaNodeTransition.updateFrame(node: avatarMediaNode, frame: avatarFrame)
-                        avatarMediaNode.updateLayout(message: avatarContentImageSpec.message, size: avatarFrame.size, synchronousLoads: synchronousLoads)
+                        avatarMediaNode.updateLayout(message: avatarContentImageSpec.message, surface: avatarContentImageSpec.sensitiveMediaSurface, size: avatarFrame.size, synchronousLoads: synchronousLoads) // MARK: NAGRAM
                     } else {
                         strongSelf.avatarNode.isHidden = false
                         

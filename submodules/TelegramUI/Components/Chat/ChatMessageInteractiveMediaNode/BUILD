@@ -12,6 +12,7 @@ swift_library(
     deps = [
         "//submodules/ShimmerEffect",
         "//Nagram/Settings:NagramSettings", # MARK: NAGRAM
+        "//Nagram/SensitiveMedia:NagramSensitiveMedia", # MARK: NAGRAM
         "//submodules/AsyncDisplayKit",
         "//submodules/SSignalKit/SwiftSignalKit",
         "//submodules/Display",

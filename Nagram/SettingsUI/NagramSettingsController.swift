@@ -3,8 +3,11 @@ import Display
 import FaceScanScreen
 import Foundation
 import ItemListUI
+import LegacyMediaPickerUI
+import NagramSensitiveMedia
 import NagramSessionBackupUI
 import NagramSettings
+import NagramSettingsSignal
 import NagramStrings
 import PresentationDataUtils
 import SwiftSignalKit
@@ -15,7 +18,7 @@ import UIKit
 import UndoUI
 
 // MARK: NAGRAM — 增强设置页 UI。
-// 顶部 4 段(界面/会话/消息/其他)用 ItemListControllerTitle.sectionControl;段内用 section header 分层。
+// 顶部分页使用 ItemListControllerTitle.sectionControl，页内按设置分组。
 // 数据驱动:nagramGroups() 描述「tab → 段内分组(header/footer/行)」,加开关只改这张表。
 // 行类型 NagramRow:toggle(开关)/ choice(disclosure + ActionSheet 弹选,下载加速)/ slider(行内百分比滑杆,贴纸尺寸)。
 // 刷新机制:本地 updatePromise + bump()。toggle/choice 改值后调 bump() 触发列表重建(在 setter 返回之后,
@@ -26,6 +29,7 @@ private enum NagramTab: Int32, CaseIterable {
     case chats
     case messages
     case other
+    case experimental
 
     var titleKey: String {
         switch self {
@@ -33,6 +37,7 @@ private enum NagramTab: Int32, CaseIterable {
         case .chats: return "Nagram.Tab.Chats"
         case .messages: return "Nagram.Tab.Messages"
         case .other: return "Nagram.Tab.Other"
+        case .experimental: return "Nagram.Section.Experimental"
         }
     }
 
@@ -43,6 +48,7 @@ private enum NagramTab: Int32, CaseIterable {
         case .chats: return "chats"
         case .messages: return "messages"
         case .other: return "other"
+        case .experimental: return "experimental"
         }
     }
 }
@@ -69,6 +75,8 @@ private enum NagramRow {
     case choice(titleKey: String, prefix: String, options: [String], current: () -> String, set: (String) -> Void)
     case input(titleKey: String, placeholderKey: String, get: () -> String, set: (String) -> Void, isSecret: Bool, isVisible: () -> Bool)
     case startupFolder(titleKey: String)
+    case coreMLModel
+    case coreMLCategories
     case slider(titleKey: String?, minValue: Int32, maxValue: Int32, get: () -> Int32, set: (Int32) -> Void, isVisible: () -> Bool)
     case navigation(titleKey: String, action: () -> Void)
 }
@@ -99,6 +107,10 @@ private func nagramRowTitleKey(_ row: NagramRow) -> String {
         return titleKey
     case let .startupFolder(titleKey):
         return titleKey
+    case .coreMLModel:
+        return "Nagram.MaskSensitiveMedia.Model.Import"
+    case .coreMLCategories:
+        return "Nagram.MaskSensitiveMedia.Model.Categories"
     case let .slider(titleKey, _, _, _, _, _):
         return titleKey ?? "Nagram.StickerSize"
     case let .navigation(titleKey, _):
@@ -252,6 +264,10 @@ private func nagramRowDeepLinkAliases(titleKey: String) -> [String] {
         return ["AdminActions", "KickUser", "RemoveMember", "DeleteAllMessages", "KickAndDelete"]
     case "Nagram.DisableFiltering":
         return ["DisableFiltering"]
+    case "Nagram.MaskSensitiveMedia":
+        return ["NSFW", "SensitiveContentAnalysis"]
+    case "Nagram.MaskSensitiveMedia.Backend":
+        return ["Core ML", "SensitiveContentAnalysis"]
     case "Nagram.SkipSensitiveContentWarning":
         return ["AutoShowMaskedContent", "Spoiler", "剧透", "自動顯示受限媒體", "自动显示受限媒体", "AutoShowRestrictedMedia", "Skip18PlusConfirmation", "SkipAgeRestrictionAlert"]
     case "Nagram.ForceCopy":
@@ -323,8 +339,10 @@ private func nagramTabForDeepLinkSection(_ section: String?) -> NagramTab? {
         return .chats
     case "messages", "message", "m", "chat", "c", "stickers", "compose", "menu", "media", "services", "rules":
         return .messages
-    case "other", "o", "account", "a", "about", "privacy", "profile", "calls", "network", "config", "experimental", "e", "emoji":
+    case "other", "o", "account", "a", "about", "privacy", "profile", "calls", "network", "config", "emoji":
         return .other
+    case "experimental", "e":
+        return .experimental
     default:
         return nil
     }
@@ -407,11 +425,30 @@ private struct NagramGroup {
     let rows: [NagramRow]
 }
 
+private func nagramSensitiveMediaFooterKey() -> String {
+    guard NagramSettings.shared.maskSensitiveMedia else { return "Nagram.MaskSensitiveMedia.Footer" }
+    switch NagramSettings.shared.sensitiveMediaBackend {
+    case .apple:
+        guard #available(iOS 17.0, *) else { return "Nagram.MaskSensitiveMedia.Backend.RequiresIOS17" }
+        guard Bundle.main.object(forInfoDictionaryKey: "NagramSensitiveContentAnalysisEnabled") as? Bool == true else {
+            return "Nagram.MaskSensitiveMedia.MissingCapability"
+        }
+        if !nagramSensitiveMediaAnalysisAvailable { return "Nagram.MaskSensitiveMedia.Unavailable" }
+    case .coreML:
+        if nagramCoreMLModelLoadFailed { return "Nagram.MaskSensitiveMedia.Model.LoadFailed" }
+        if !nagramCoreMLSensitiveMediaModelAvailable { return "Nagram.MaskSensitiveMedia.Backend.ModelUnavailable" }
+        if !nagramCoreMLHasMaskingCategories { return "Nagram.MaskSensitiveMedia.Model.NoCategories" }
+    }
+    return "Nagram.MaskSensitiveMedia.Footer"
+}
+
 private func nagramGroups(
     hideCalls: @escaping () -> Bool,
     setHideCalls: @escaping (Bool) -> Void,
     sensitiveContentConfiguration: @escaping () -> ContentSettingsConfiguration?,
     setSensitiveContentEnabled: @escaping (Bool) -> Void,
+    setMaskSensitiveMedia: @escaping (Bool) -> Void,
+    sensitiveMediaScopeAction: @escaping () -> Void,
     bottomBarLayoutAction: @escaping () -> Void,
     settingsPageItemsAction: @escaping () -> Void,
     messageMenuAction: @escaping () -> Void,
@@ -601,11 +638,6 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.RegexFilters", action: regexFiltersAction),
         ]),
         // 其他
-        NagramGroup(tab: .other, headerKey: "Nagram.Section.Experimental", footerKeys: ["Nagram.MediaMetadata.Footer", "Nagram.FixLinkPreviews.Footer", "Nagram.RegisterTelegramLinks.Footer"], rows: [
-            .toggle(titleKey: "Nagram.MediaMetadata", get: { NagramSettings.shared.mediaMetadataEnabled }, set: { NagramSettings.shared.mediaMetadataEnabled = $0 }),
-            .toggle(titleKey: "Nagram.FixLinkPreviews", get: { NagramSettings.shared.fixLinkPreviews }, set: { NagramSettings.shared.fixLinkPreviews = $0 }),
-            .toggle(titleKey: "Nagram.RegisterTelegramLinks", get: { NagramSettings.shared.registerTelegramLinks }, set: { NagramSettings.shared.registerTelegramLinks = $0 }),
-        ]),
         NagramGroup(tab: .other, headerKey: "Nagram.Section.Profile", footerKeys: [], rows: [
             .toggle(titleKey: "Nagram.ShowProfileId", get: { NagramSettings.shared.showProfileId }, set: { NagramSettings.shared.showProfileId = $0 }),
             .toggle(titleKey: "Nagram.ShowDC", get: { NagramSettings.shared.showDC }, set: { NagramSettings.shared.showDC = $0 }),
@@ -636,6 +668,23 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.SessionBackup", action: sessionBackupAction),
             .toggle(titleKey: "Nagram.SessionBackup.ICloud", get: { NagramSettings.shared.sessionBackupICloudSync }, set: { NagramSettings.shared.sessionBackupICloudSync = $0 }),
         ]),
+        // 实验性功能
+        NagramGroup(tab: .experimental, headerKey: nil, footerKeys: ["Nagram.MaskSensitiveMedia.ExperimentalNotice", "Nagram.MaskSensitiveMedia.Footer"], rows: [
+            .toggle(titleKey: "Nagram.MaskSensitiveMedia", get: { NagramSettings.shared.maskSensitiveMedia }, set: setMaskSensitiveMedia),
+            .choice(titleKey: "Nagram.MaskSensitiveMedia.Backend", prefix: "Nagram.MaskSensitiveMedia.Backend", options: NagramSensitiveMediaBackend.allCases.map(\.rawValue), current: { NagramSettings.shared.sensitiveMediaBackend.rawValue }, set: { value in
+                if let backend = NagramSensitiveMediaBackend(rawValue: value) {
+                    NagramSettings.shared.sensitiveMediaBackend = backend
+                }
+            }),
+            .coreMLModel,
+            .coreMLCategories,
+            .navigation(titleKey: "Nagram.MaskSensitiveMedia.Scope", action: sensitiveMediaScopeAction),
+        ]),
+        NagramGroup(tab: .experimental, headerKey: nil, footerKeys: ["Nagram.MediaMetadata.Footer", "Nagram.FixLinkPreviews.Footer", "Nagram.RegisterTelegramLinks.Footer"], rows: [
+            .toggle(titleKey: "Nagram.MediaMetadata", get: { NagramSettings.shared.mediaMetadataEnabled }, set: { NagramSettings.shared.mediaMetadataEnabled = $0 }),
+            .toggle(titleKey: "Nagram.FixLinkPreviews", get: { NagramSettings.shared.fixLinkPreviews }, set: { NagramSettings.shared.fixLinkPreviews = $0 }),
+            .toggle(titleKey: "Nagram.RegisterTelegramLinks", get: { NagramSettings.shared.registerTelegramLinks }, set: { NagramSettings.shared.registerTelegramLinks = $0 }),
+        ]),
     ].filter { group in
         // 没有 iCloud KVS entitlement 的构建里同步不可用，不显示该分组。
         return group.headerKey != "Nagram.Section.Sync" || NagramSettings.isICloudSyncAvailable
@@ -661,6 +710,11 @@ private struct NagramSubpageSearchRows {
 // 规则列表这类动态内容（正则过滤规则、Inline Bot 规则）不进索引。
 private func nagramSubpageSearchRows(parentTitleKey: String) -> NagramSubpageSearchRows? {
     switch parentTitleKey {
+    case "Nagram.MaskSensitiveMedia.Scope":
+        let keys = NagramSensitiveMediaScope.allCases.map(\.rawValue) + NagramSensitiveMediaContentType.allCases.map(\.rawValue)
+        return NagramSubpageSearchRows(rows: keys.map { (key: $0, titleKey: "Nagram.MaskSensitiveMedia.Scope.\($0)") }, makeController: { context, key in
+            return nagramSensitiveMediaScopeController(context: context, focusOnRow: key)
+        })
     case "Nagram.BottomBarLayout":
         return NagramSubpageSearchRows(rows: ["ChatListTitle", "TopSearch", "EditButton", "ComposeButton", "SettingsButton", "Visibility", "SearchStyle", "ShowLabels", "ButtonWidth", "Alignment"].map { (key: $0, titleKey: "Nagram.BottomBarLayout.\($0)") }, makeController: { context, key in
             return nagramBottomBarSettingsController(context: context, focusOnRow: key)
@@ -703,6 +757,10 @@ private func nagramSearchAlternates(titleKey: String, title: String, key: String
 
 private func nagramRowIsVisible(_ row: NagramRow) -> Bool {
     switch row {
+    case .coreMLModel:
+        return NagramSettings.shared.sensitiveMediaBackend == .coreML
+    case .coreMLCategories:
+        return NagramSettings.shared.sensitiveMediaBackend == .coreML && nagramCoreMLSensitiveMediaModelAvailable && !nagramCoreMLModelLoadFailed
     case let .toggle(_, _, _, isVisible):
         return isVisible()
     case let .input(_, _, _, _, _, isVisible):
@@ -720,6 +778,8 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
         setHideCalls: { _ in },
         sensitiveContentConfiguration: { nil },
         setSensitiveContentEnabled: { _ in },
+        setMaskSensitiveMedia: { _ in },
+        sensitiveMediaScopeAction: {},
         bottomBarLayoutAction: {},
         settingsPageItemsAction: {},
         messageMenuAction: {},
@@ -923,6 +983,20 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var presentAgeVerificationImpl: ((@escaping () -> Void) -> Void)?
     var pushControllerImpl: ((ViewController) -> Void)?
+    func presentAppleSensitiveMediaWarningIfNeeded() {
+        guard NagramSettings.shared.maskSensitiveMedia, NagramSettings.shared.sensitiveMediaBackend == .apple,
+              #available(iOS 17.0, *),
+              Bundle.main.object(forInfoDictionaryKey: "NagramSensitiveContentAnalysisEnabled") as? Bool == true,
+              !nagramSensitiveMediaAnalysisAvailable else { return }
+
+        let strings = context.sharedContext.currentPresentationData.with { $0.strings }
+        let lang = strings.baseLanguageCode
+        let alert = textAlertController(context: context, title: ngI18n("Nagram.MaskSensitiveMedia.EnableWarningTitle", lang), text: ngI18n("Nagram.MaskSensitiveMedia.EnableWarningText", lang), actions: [
+            TextAlertAction(type: .genericAction, title: strings.Common_NotNow, action: {}),
+            TextAlertAction(type: .defaultAction, title: strings.AccessDenied_Settings, action: { context.sharedContext.applicationBindings.openSettings() })
+        ])
+        presentControllerImpl?(alert, nil)
+    }
     let groups = nagramGroups(hideCalls: {
         return !currentShowCallsTab
     }, setHideCalls: { hidden in
@@ -963,6 +1037,12 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         } else {
             update()
         }
+    }, setMaskSensitiveMedia: { enabled in
+        guard NagramSettings.shared.maskSensitiveMedia != enabled else { return }
+        NagramSettings.shared.maskSensitiveMedia = enabled
+        if enabled { presentAppleSensitiveMediaWarningIfNeeded() }
+    }, sensitiveMediaScopeAction: {
+        pushControllerImpl?(nagramSensitiveMediaScopeController(context: context))
     }, bottomBarLayoutAction: {
         pushControllerImpl?(nagramBottomBarSettingsController(context: context))
     }, settingsPageItemsAction: {
@@ -1012,6 +1092,44 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         updatePromise.set(updateValue)
     }
 
+    weak var settingsController: ItemListController?
+    var preparingCoreMLModel = false
+    func prepareCoreMLModel(from url: URL?) {
+        guard !preparingCoreMLModel, NagramSettings.shared.sensitiveMediaBackend == .coreML else { return }
+        preparingCoreMLModel = true
+        bump()
+        Task { @MainActor in
+            defer {
+                preparingCoreMLModel = false
+                bump()
+            }
+            do {
+                let draft: NagramCoreMLModelDraft
+                if let url {
+                    draft = try await NagramCoreMLModelStore.prepareModel(from: url)
+                } else {
+                    draft = try await NagramCoreMLModelStore.prepareCurrentModel()
+                }
+                guard let controller = settingsController, controller.navigationController?.topViewController === controller,
+                      NagramSettings.shared.sensitiveMediaBackend == .coreML else { return }
+                pushControllerImpl?(nagramCoreMLCategoriesController(context: context, draft: draft))
+            } catch {
+                guard let controller = settingsController, controller.navigationController?.topViewController === controller else { return }
+                controller.present(nagramCoreMLModelError(context: context, error: error), in: .window(.root))
+            }
+        }
+    }
+
+    func pickCoreMLModel() {
+        guard !preparingCoreMLModel, NagramSettings.shared.sensitiveMediaBackend == .coreML else { return }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        // Providers can expose .mlpackage and .mlmodelc as folders; the importer validates the selected URL.
+        let picker = legacyICloudFilePicker(theme: presentationData.theme, documentTypes: ["public.data", "com.apple.package", "public.folder"], completion: { urls in
+            if let url = urls.first { prepareCoreMLModel(from: url) }
+        })
+        presentControllerImpl?(picker, nil)
+    }
+
     let arguments = NagramSettingsArguments(toggle: { index, value in
         switch flatRows[index] {
         case let .toggle(_, _, set, _), let .toggleWithEnabled(_, _, set, _, _):
@@ -1027,6 +1145,11 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let lang = presentationData.strings.baseLanguageCode
             let actionSheet = ActionSheetController(presentationData: presentationData)
+            if titleKey == "Nagram.MaskSensitiveMedia.Backend", NagramSettings.shared.sensitiveMediaBackend != .apple {
+                actionSheet.dismissed = { _ in
+                    DispatchQueue.main.async { presentAppleSensitiveMediaWarningIfNeeded() }
+                }
+            }
             let dismissAction: () -> Void = { [weak actionSheet] in
                 actionSheet?.dismissAnimated()
             }
@@ -1044,6 +1167,10 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
                 ActionSheetItemGroup(items: [ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, action: { dismissAction() })])
             ])
             presentControllerImpl?(actionSheet, ViewControllerPresentationArguments(presentationAnimation: .modalSheet))
+        } else if case .coreMLModel = row {
+            pickCoreMLModel()
+        } else if case .coreMLCategories = row {
+            prepareCoreMLModel(from: nil)
         } else if case let .startupFolder(titleKey) = row {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let lang = presentationData.strings.baseLanguageCode
@@ -1119,10 +1246,16 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         }), nil)
     })
 
+    let modelHealthDisposable = MetaDisposable()
+    let detectionSettings = Promise(initializeOnFirstAccess: combineLatest(queue: .mainQueue(),
+        context.sharedContext.applicationBindings.applicationInForeground |> distinctUntilChanged,
+        nagramMaskSensitiveMediaSignal(),
+        nagramSensitiveMediaBackendSignal()
+    ))
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
         tabPromise.get(),
-        updatePromise.get(),
+        combineLatest(updatePromise.get(), nagramCoreMLModelChanges(), detectionSettings.get()),
         contentSettingsConfigurationPromise.get(),
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -1183,6 +1316,20 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
                         }
                     case let .startupFolder(titleKey):
                         entries.append(.disclosure(stableId: rowStableId, section: sectionId, title: ngI18n(titleKey, lang), label: nagramChatListStartupFolderLabel(accountPeerId: context.account.peerId.toInt64(), folderTitles: folderTitles, strings: presentationData.strings, lang: lang), index: rowIndex))
+                    case .coreMLModel:
+                        guard nagramRowIsVisible(row) else { continue }
+                        let label: String
+                        if preparingCoreMLModel {
+                            label = ngI18n("Nagram.MaskSensitiveMedia.Model.Importing", lang)
+                        } else if let name = NagramCoreMLModelStore.importedModelName {
+                            label = name
+                        } else {
+                            label = nagramCoreMLSensitiveMediaModelAvailable ? ngI18n("Nagram.MaskSensitiveMedia.Model.BuiltIn", lang) : ""
+                        }
+                        entries.append(.disclosure(stableId: rowStableId, section: sectionId, title: ngI18n(nagramRowTitleKey(row), lang), label: label, index: rowIndex))
+                    case .coreMLCategories:
+                        guard nagramRowIsVisible(row) else { continue }
+                        entries.append(.disclosure(stableId: rowStableId, section: sectionId, title: ngI18n(nagramRowTitleKey(row), lang), label: "", index: rowIndex))
                     case let .slider(titleKey, minValue, maxValue, get, _, isVisible):
                         if isVisible() {
                             entries.append(.slider(stableId: rowStableId, section: sectionId, title: titleKey.map { ngI18n($0, lang) }, minValue: minValue, maxValue: maxValue, value: get(), index: rowIndex))
@@ -1196,7 +1343,14 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             let footerStableId = stableId
             stableId += 1
             if isCurrent, !group.footerKeys.isEmpty {
-                let footerText = group.footerKeys.map { ngI18n($0, lang) }.joined(separator: "\n\n")
+                let footerText = group.footerKeys.map { key -> String in
+                    guard key == "Nagram.MaskSensitiveMedia.Footer" else { return ngI18n(key, lang) }
+                    let text = ngI18n(nagramSensitiveMediaFooterKey(), lang)
+                    if NagramSettings.shared.maskSensitiveMedia, NagramSettings.shared.sensitiveMediaBackend == .coreML {
+                        return text + "\n" + ngI18n("Nagram.MaskSensitiveMedia.Model.Requirements", lang)
+                    }
+                    return text
+                }.joined(separator: "\n\n")
                 entries.append(.footer(stableId: footerStableId, section: sectionId, text: footerText))
             }
         }
@@ -1209,9 +1363,23 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
     }
     |> afterDisposed {
         updateSensitiveContentDisposable.dispose()
+        modelHealthDisposable.dispose()
     }
 
     let controller = ItemListController(context: context, state: signal)
+    controller.didAppear = { _ in
+        let shouldCheck = combineLatest(queue: .mainQueue(), tabPromise.get(), detectionSettings.get())
+        |> map { tab, settings in
+            let (foreground, enabled, backend) = settings
+            return tab == NagramTab.experimental.rawValue && foreground && enabled && backend == .coreML
+        }
+        |> distinctUntilChanged
+        modelHealthDisposable.set(shouldCheck.start(next: { active in
+            if active { nagramRefreshCoreMLModelHealth() }
+        }))
+    }
+    controller.didDisappear = { _ in modelHealthDisposable.set(nil) }
+    settingsController = controller
     controller.navigationPresentation = .default
     if let autoOpenNavigationAction {
         var didAutoOpenNavigation = false

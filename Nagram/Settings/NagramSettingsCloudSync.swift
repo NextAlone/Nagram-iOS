@@ -6,6 +6,9 @@ enum NagramSettingsSyncKeys {
     private static let explicitKeys: Set<String> = [
         "nagram.forceCopyEnabled",
         NagramSettings.autoShowMaskedContentKey,
+        NagramSettings.maskSensitiveMediaKey,
+        NagramSettings.sensitiveMediaScopesKey,
+        NagramSettings.sensitiveMediaContentTypesKey,
         "nagram.hideReactions",
         "nagram.disableScrollToNextChannel",
         "nagram.disableScrollToNextTopic",

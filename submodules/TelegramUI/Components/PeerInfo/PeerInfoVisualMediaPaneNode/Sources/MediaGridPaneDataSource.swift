@@ -18,12 +18,13 @@ private final class MediaGridPaneImageRequest: MediaGridImageRequest {
     }
 }
 
-func mediaGridPaneSelectedMedia(_ message: EngineMessage) -> EngineMedia? {
+// MARK: NAGRAM — Analyze the video itself even when the grid shows its custom cover.
+func mediaGridPaneSelectedMedia(_ message: EngineMessage, preferVideoCover: Bool = true) -> EngineMedia? {
     for media in message._asMessage().effectiveMedia {
         if let image = media as? TelegramMediaImage {
             return .image(image)
         } else if let file = media as? TelegramMediaFile {
-            if let cover = file.videoCover {
+            if preferVideoCover, let cover = file.videoCover {
                 return .image(cover)
             } else {
                 return .file(file)

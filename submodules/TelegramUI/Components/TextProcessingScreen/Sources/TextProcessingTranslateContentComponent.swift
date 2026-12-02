@@ -110,6 +110,7 @@ final class TextProcessingTranslateContentComponent: Component {
     let strings: PresentationStrings
     let styles: [TextProcessingScreen.Style]
     let inputText: ComposedRichMessage
+    let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
     let messageId: EngineMessage.Id? // MARK: NAGRAM — chat context for manual translation.
     let externalState: ExternalState
     let mode: Mode
@@ -131,6 +132,7 @@ final class TextProcessingTranslateContentComponent: Component {
         externalState: ExternalState,
         inputText: ComposedRichMessage,
         messageId: EngineMessage.Id?,
+        sensitiveMediaPeerId: EnginePeer.Id?, // MARK: NAGRAM
         mode: Mode,
         appliedPrompt: String?,
         copyAction: (() -> Void)?,
@@ -149,6 +151,7 @@ final class TextProcessingTranslateContentComponent: Component {
         self.externalState = externalState
         self.inputText = inputText
         self.messageId = messageId
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId // MARK: NAGRAM
         self.mode = mode
         self.appliedPrompt = appliedPrompt
         self.copyAction = copyAction
@@ -180,7 +183,7 @@ final class TextProcessingTranslateContentComponent: Component {
         if lhs.inputText != rhs.inputText {
             return false
         }
-        if lhs.messageId != rhs.messageId {
+        if lhs.messageId != rhs.messageId || lhs.sensitiveMediaPeerId != rhs.sensitiveMediaPeerId { // MARK: NAGRAM
             return false
         }
         if lhs.mode != rhs.mode {
@@ -703,6 +706,7 @@ final class TextProcessingTranslateContentComponent: Component {
                     transition: transition,
                     component: AnyComponent(TextProcessingTextAreaComponent(
                         context: component.context,
+                        sensitiveMediaPeerId: component.sensitiveMediaPeerId, // MARK: NAGRAM
                         theme: component.theme,
                         strings: component.strings,
                         titleFormat: fromFormat,
@@ -762,6 +766,7 @@ final class TextProcessingTranslateContentComponent: Component {
                 transition: transition,
                 component: AnyComponent(TextProcessingTextAreaComponent(
                     context: component.context,
+                    sensitiveMediaPeerId: component.sensitiveMediaPeerId, // MARK: NAGRAM
                     theme: component.theme,
                     strings: component.strings,
                     titleFormat: toFormat,

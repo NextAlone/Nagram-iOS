@@ -24,7 +24,7 @@ final class ChatSendMessageRichTextPreview: ChatSendMessageContextScreenRichText
         return self.pageView
     }
 
-    init(context: AccountContext, instantPage: InstantPage) {
+    init(context: AccountContext, peerId: EnginePeer.Id?, instantPage: InstantPage) { // MARK: NAGRAM
         self.context = context
         self.instantPage = instantPage
 
@@ -54,7 +54,7 @@ final class ChatSendMessageRichTextPreview: ChatSendMessageContextScreenRichText
         let renderContext = InstantPageV2RenderContext(
             context: context,
             webpage: webpage,
-            sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .channel),
+            sourceLocation: InstantPageSourceLocation(userLocation: .other, peerType: .channel, sensitiveMediaPeerId: peerId), // MARK: NAGRAM
             imageReference: { image in
                 return ImageMediaReference.standalone(media: image)
             },

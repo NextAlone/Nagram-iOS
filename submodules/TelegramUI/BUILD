@@ -93,6 +93,7 @@ swift_library(
         "//Nagram/LinkMetadata:NagramLinkMetadata",
         "//Nagram/InAppSafari:NagramInAppSafari", # MARK: NAGRAM
         "//Nagram/MediaActions:NagramMediaActions", # MARK: NAGRAM
+        "//Nagram/SensitiveMedia:NagramSensitiveMedia", # MARK: NAGRAM
         "//Nagram/SettingsSignal:NagramSettingsSignal",
         "//Nagram/TelegramSettingsCloudSync:NagramTelegramSettingsCloudSync",
         "//Nagram/Strings:NagramStrings",

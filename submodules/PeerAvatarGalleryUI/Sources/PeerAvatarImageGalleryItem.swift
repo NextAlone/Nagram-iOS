@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -13,20 +14,40 @@ import GalleryUI
 import TelegramUniversalVideoContent
 import UndoUI
 
-private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
-    let account: Account
-    let peer: EnginePeer
-    let content: [ImageRepresentationWithReference]
-    
-    init(account: Account, peer: EnginePeer, content: [ImageRepresentationWithReference]) {
-        self.account = account
-        self.peer = peer
-        self.content = content
+// MARK: NAGRAM
+private extension AvatarGalleryEntry {
+    var sensitiveGalleryMedia: EngineMedia {
+        let imageId: EngineMedia.Id
+        switch self {
+        case let .image(id, _, _, _, _, _, _, _, _, _, _, _):
+            imageId = id
+        case .topImage:
+            imageId = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: self.peer?.id.toInt64() ?? 0)
+        }
+        return .image(TelegramMediaImage(
+            imageId: imageId, representations: self.representations.map { $0.representation },
+            videoRepresentations: self.videoRepresentations.map { $0.representation },
+            immediateThumbnailData: self.immediateThumbnailData, reference: nil, partialReference: nil, flags: []
+        ))
     }
-    
+}
+
+private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
+    let context: AccountContext
+    let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
+    let entry: AvatarGalleryEntry
+
+    // MARK: NAGRAM
+    var sensitiveMediaSource: (AccountContext, EngineMedia)? { (self.context, self.entry.sensitiveGalleryMedia) }
+    var sensitiveMediaDisplay: NagramSensitiveMediaDisplay {
+        guard let representation = imageRepresentationLargerThan(self.content.map { $0.representation }, size: PixelDimensions(width: 127, height: 127)) else { return .smallest }
+        return .representation(id: EngineMediaResource.Id(representation.resource.id))
+    }
+    var content: [ImageRepresentationWithReference] { self.entry.representations }
+
     func image(synchronous: Bool) -> (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, CGSize) {
         if let representation = largestImageRepresentation(self.content.map({ $0.representation })) {
-            return (avatarGalleryThumbnailPhoto(account: self.account, representations: self.content, synchronousLoad: synchronous), representation.dimensions.cgSize)
+            return (avatarGalleryThumbnailPhoto(account: self.context.account, representations: self.content, synchronousLoad: synchronous), representation.dimensions.cgSize)
         } else {
             return (.single({ _ in return nil }), CGSize(width: 128.0, height: 128.0))
         }
@@ -34,7 +55,8 @@ private struct PeerAvatarImageGalleryThumbnailItem: GalleryThumbnailItem {
     
     func isEqual(to: GalleryThumbnailItem) -> Bool {
         if let to = to as? PeerAvatarImageGalleryThumbnailItem {
-            return self.content == to.content
+            // MARK: NAGRAM — Rebind only when the image source or analysis input changes.
+            return self.sensitiveMediaPeerId == to.sensitiveMediaPeerId && self.content == to.content && self.entry.sensitiveGalleryMedia == to.entry.sensitiveGalleryMedia
         } else {
             return false
         }
@@ -94,15 +116,8 @@ class PeerAvatarImageGalleryItem: GalleryItem {
     }
     
     func thumbnailItem() -> (Int64, GalleryThumbnailItem)? {
-        let content: [ImageRepresentationWithReference]
-        switch self.entry {
-            case let .topImage(representations, _, _, _, _, _):
-                content = representations
-            case let .image(_, _, representations, _, _, _, _, _, _, _, _, _):
-                content = representations
-        }
-        
-        return (0, PeerAvatarImageGalleryThumbnailItem(account: self.context.account, peer: self.peer, content: content))
+        // MARK: NAGRAM
+        return (0, PeerAvatarImageGalleryThumbnailItem(context: self.context, sensitiveMediaPeerId: self.peer.id, entry: self.entry))
     }
 }
 
@@ -315,6 +330,12 @@ final class PeerAvatarImageGalleryItemNode: ZoomableContentGalleryItemNode {
         let previousRepresentations = self.entry?.representations
         let previousVideoRepresentations = self.entry?.videoRepresentations
         if self.entry != entry {
+            // MARK: NAGRAM
+            let media = entry.sensitiveGalleryMedia
+            let playsVideo = !entry.videoRepresentations.isEmpty
+            let display = largestImageRepresentation(entry.representations.map { $0.representation }).map { NagramSensitiveMediaDisplay.representation(id: EngineMediaResource.Id($0.resource.id)) } ?? .smallest
+            self.bindSensitiveMedia(context: self.context, peerId: self.peer.id, media: playsVideo ? nil : media, display: display)
+            self.setOpenedVideo(context: self.context, media: playsVideo ? media : nil)
             self.entry = entry
             
             var barButtonItems: [UIBarButtonItem] = []
@@ -481,6 +502,11 @@ final class PeerAvatarImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateIn(from node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        // MARK: NAGRAM
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         var transformedFrame = node.0.view.convert(node.0.view.bounds, to: self.contentNode.view)
         let transformedSuperFrame = node.0.view.convert(node.0.view.bounds, to: self.contentNode.view.superview)
         let transformedSelfFrame = node.0.view.convert(node.0.view.bounds, to: self.view)
@@ -574,6 +600,11 @@ final class PeerAvatarImageGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     override func animateOut(to node: (ASDisplayNode, CGRect, () -> (UIView?, UIView?)), addToTransitionSurface: (UIView) -> Void, completion: @escaping () -> Void) {
+        // MARK: NAGRAM
+        if self.isSensitiveMediaCovered {
+            completion()
+            return
+        }
         var transformedFrame = node.0.view.convert(node.0.view.bounds, to: self.contentNode.view)
         let transformedSuperFrame = node.0.view.convert(node.0.view.bounds, to: self.contentNode.view.superview)
         let transformedSelfFrame = node.0.view.convert(node.0.view.bounds, to: self.view)

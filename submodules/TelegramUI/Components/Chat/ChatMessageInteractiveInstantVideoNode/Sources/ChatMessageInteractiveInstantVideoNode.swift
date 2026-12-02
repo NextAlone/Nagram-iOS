@@ -31,6 +31,7 @@ import WallpaperBackgroundNode
 import TelegramStringFormatting
 import InvisibleInkDustNode
 import StaticGlassBackground
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettings // MARK: NAGRAM
 
 public struct ChatMessageInstantVideoItemLayoutResult {
@@ -89,6 +90,10 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     }
     
     private var videoNode: UniversalVideoNode?
+    // MARK: NAGRAM
+    private let sensitiveMedia = NagramSensitiveMediaBinding()
+    private var hasCreatedProgressControl = false
+    private let openedVideo = NagramOpenedVideo()
     private let secretVideoPlaceholderBackground: ASImageNode
     private let secretVideoPlaceholder: TransformImageNode
     
@@ -142,6 +147,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     private var viewOnceIconImage: UIImage?
     
     private var shouldAcquireVideoContext: Bool {
+        guard !self.sensitiveMedia.isCovered else { return false } // MARK: NAGRAM
         if let item = self.item, item.associatedData.isStandalone {
             return true
         } else if self.visibility && self.trackingIsInHierarchy && !self.canAttachContent {
@@ -201,6 +207,13 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         self.muteIconNode.displaysAsynchronously = false
         
         super.init()
+        // MARK: NAGRAM
+        self.sensitiveMedia.coverageChanged = { [weak self] in
+            guard let self else { return }
+            self.updateProgressInteraction()
+            self.videoNode?.canAttachContent = self.shouldAcquireVideoContext
+            self.updateStatus()
+        }
         
         self.addSubnode(self.dateAndStatusNode)
         self.addSubnode(self.infoBackgroundNode)
@@ -244,7 +257,11 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         super.didLoad()
         
         let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapLongTapOrDoubleTapGesture(_:)))
-        recognizer.tapActionAtPoint = { point in
+        recognizer.tapActionAtPoint = { [weak self] point in
+            // MARK: NAGRAM
+            if self?.hitTest(point, with: nil) is NagramSensitiveMediaCover {
+                return .fail
+            }
             return .waitForSingleTap
         }
         self.view.addGestureRecognizer(recognizer)
@@ -1220,6 +1237,19 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     }
                     
                     strongSelf.updateHeaderAccessoriesAlpha(scaleProgress.isZero ? 1.0 : 0.0)
+                    // MARK: NAGRAM
+                    let video = updatedFile.map(EngineMedia.file)
+                    let opened = item.associatedData.isStandalone || !scaleProgress.isZero || item.associatedData.currentlyPlayingMessageId == item.message.index
+                    strongSelf.openedVideo.update(context: item.context, media: opened ? video : nil)
+                    strongSelf.sensitiveMedia.update(context: item.context, peerId: item.message.id.peerId, identity: item.message.id, media: opened ? nil : video, allowsPersistentCache: EngineMessage(item.message).allowsSensitiveMediaDiskCache) { [weak strongSelf] cover in
+                        guard let strongSelf, let frame = strongSelf.videoFrame else { return }
+                        strongSelf.view.addSubview(cover)
+                        cover.frame = frame
+                        cover.layer.cornerRadius = frame.width * 0.5
+                        cover.clipsToBounds = true
+                        let inset = frame.width * 0.15
+                        cover.badgeInsets = UIEdgeInsets(top: inset, left: 0.0, bottom: 0.0, right: inset)
+                    }
                 }
             })
         }
@@ -1248,6 +1278,13 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         }
     }
     
+    // MARK: NAGRAM — Progress normally delegates taps to the enclosing bubble.
+    private func updateProgressInteraction() {
+        guard self.hasCreatedProgressControl else { return }
+        self.isUserInteractionEnabled = self.sensitiveMedia.isCovered
+        self.statusNode?.isUserInteractionEnabled = !self.sensitiveMedia.isCovered
+    }
+
     private func updateStatus(animator: ControlledTransitionAnimator? = nil) {
         guard let item = self.item, let status = self.status, let videoFrame = self.videoFrame else {
             return
@@ -1348,9 +1385,11 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     overlayForegroundNodeColor: item.presentationData.theme.theme.chat.message.mediaOverlayControlColors.foregroundColor
                 )
                 statusNode.displaysAsynchronously = !item.presentationData.isPreview
-                self.isUserInteractionEnabled = false
                 self.statusNode = statusNode
                 self.addSubnode(statusNode)
+                // MARK: NAGRAM
+                self.hasCreatedProgressControl = true
+                self.updateProgressInteraction()
             }
         } else {
             if let statusNode = self.statusNode {
@@ -1538,7 +1577,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
             self.durationNode?.status = status
             |> map(Optional.init)
             
-            self.videoNode?.isHidden = false
+            self.videoNode?.isHidden = self.sensitiveMedia.isCovered // MARK: NAGRAM
             self.secretVideoPlaceholderBackground.isHidden = true
             self.secretVideoPlaceholder.isHidden = true
             
@@ -1553,9 +1592,9 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
             }
             
             self.durationNode?.status = .single(nil)
-            self.videoNode?.isHidden = isSecretMedia || isViewOnceMessage
+            self.videoNode?.isHidden = isSecretMedia || isViewOnceMessage || self.sensitiveMedia.isCovered // MARK: NAGRAM
             self.secretVideoPlaceholderBackground.isHidden = !isSecretMedia && !isViewOnceMessage
-            self.secretVideoPlaceholder.isHidden = !isSecretMedia && !isViewOnceMessage && !item.presentationData.isPreview
+            self.secretVideoPlaceholder.isHidden = (!isSecretMedia && !isViewOnceMessage && !item.presentationData.isPreview) || self.sensitiveMedia.isCovered // MARK: NAGRAM
             
             if isViewOnceMessage {
                 let dustNode: MediaDustNode
@@ -1674,6 +1713,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
         guard let item = self.item, self.shouldOpen() else {
             return
         }
+        guard !self.sensitiveMedia.isCovered else { return } // MARK: NAGRAM
         if self.infoBackgroundNode.alpha.isZero {
             if let status = self.status, case let .fetchStatus(fetchStatus) = status.mediaStatus, case .Remote = fetchStatus {
                 item.context.sharedContext.mediaManager.playlistControl(.playback(.pause), type: .voice)
@@ -1688,6 +1728,10 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     }
     
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // MARK: NAGRAM
+        if let cover = self.sensitiveMedia.cover, let result = cover.hitTest(self.view.convert(point, to: cover), with: event) {
+            return result
+        }
         if let audioTranscriptionButton = self.audioTranscriptionButton, !audioTranscriptionButton.isHidden, audioTranscriptionButton.frame.contains(point) {
             return audioTranscriptionButton
         }
@@ -1759,6 +1803,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     }
     
     public func videoContentNode(at point: CGPoint) -> ASDisplayNode? {
+        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
         if let videoFrame = self.videoFrame {
             if videoFrame.contains(point) {
                 return self.videoNode
@@ -1805,6 +1850,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     }
     
     public func play() {
+        guard !self.sensitiveMedia.isCovered else { return } // MARK: NAGRAM
         self.videoNode?.play()
     }
     
@@ -1813,6 +1859,7 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
     }
     
     public func playMediaWithSound() -> (action: (Double?) -> Void, soundEnabled: Bool, isVideoMessage: Bool, isUnread: Bool, badgeNode: ASDisplayNode?)? {
+        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
         if let item = self.item {
             var isUnconsumed = false
             for attribute in item.message.attributes {

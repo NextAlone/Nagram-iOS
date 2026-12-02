@@ -8,6 +8,7 @@ import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
 import AccountContext
+import NagramSensitiveMedia // MARK: NAGRAM
 import GalleryUI
 import ComponentFlow
 import TextFormat
@@ -776,6 +777,8 @@ public final class InstantPageV2View: UIView {
                             frame: itemFrame,
                             context: context,
                             userLocation: .other,
+                            sensitiveMediaPeerId: renderContext.sourceLocation.sensitiveMediaPeerId, // MARK: NAGRAM
+                            allowsSensitiveMediaDiskCache: renderContext.sourceLocation.allowsSensitiveMediaDiskCache, // MARK: NAGRAM
                             theme: theme,
                             captureProtected: renderContext.captureProtected
                         )

@@ -9,6 +9,7 @@ import SafariServices
 import TelegramPresentationData
 import AccountContext
 import GalleryUI
+import NagramSensitiveMedia // MARK: NAGRAM
 import TelegramUniversalVideoContent
 import OpenInExternalAppUI
 import UrlWhitelist
@@ -48,7 +49,8 @@ public struct InstantPageGalleryEntry: Equatable {
         return lhs.index == rhs.index && lhs.pageId == rhs.pageId && lhs.media == rhs.media && lhs.caption == rhs.caption && lhs.credit == rhs.credit && lhs.location == rhs.location
     }
     
-    func item(context: AccountContext, userLocation: MediaResourceUserLocation, webPage: TelegramMediaWebpage, message: EngineMessage?, presentationData: PresentationData, fromPlayingVideo: Bool, landscape: Bool, captureProtected: Bool, openUrl: @escaping (InstantPageUrlItem) -> Void, openUrlOptions: @escaping (InstantPageUrlItem) -> Void, getPreloadedResource: @escaping (String) -> Data?) -> GalleryItem {
+    // MARK: NAGRAM — Forward the cache policy to each image and video preview.
+    func item(context: AccountContext, userLocation: MediaResourceUserLocation, sensitiveMediaPeerId: EnginePeer.Id?, sensitiveMediaSurface: NagramSensitiveMediaSurface, allowsSensitiveMediaDiskCache: Bool, webPage: TelegramMediaWebpage, message: EngineMessage?, presentationData: PresentationData, fromPlayingVideo: Bool, landscape: Bool, captureProtected: Bool, openUrl: @escaping (InstantPageUrlItem) -> Void, openUrlOptions: @escaping (InstantPageUrlItem) -> Void, getPreloadedResource: @escaping (String) -> Data?) -> GalleryItem {
         let caption: NSAttributedString
         let credit: NSAttributedString
         
@@ -97,7 +99,7 @@ public struct InstantPageGalleryEntry: Equatable {
         }
         
         if case let .image(image) = self.media.media {
-            return InstantImageGalleryItem(context: context, presentationData: presentationData, itemId: self.index, userLocation: userLocation, imageReference: .webPage(webPage: WebpageReference(webPage), media: image), caption: caption, credit: credit, location: self.location, openUrl: openUrl, openUrlOptions: openUrlOptions, getPreloadedResource: getPreloadedResource, captureProtected: captureProtected)
+            return InstantImageGalleryItem(context: context, presentationData: presentationData, itemId: self.index, userLocation: userLocation, sensitiveMediaPeerId: sensitiveMediaPeerId, sensitiveMediaMessageId: message?.id, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, imageReference: .webPage(webPage: WebpageReference(webPage), media: image), caption: caption, credit: credit, location: self.location, openUrl: openUrl, openUrlOptions: openUrlOptions, getPreloadedResource: getPreloadedResource, captureProtected: captureProtected) // MARK: NAGRAM
         } else if case let .file(file) = self.media.media {
             if file.isVideo {
                 var indexData: GalleryItemIndexData?
@@ -112,7 +114,7 @@ public struct InstantPageGalleryEntry: Equatable {
                     nativeId = .instantPage(self.pageId, file.fileId)
                 }
                 
-                return UniversalVideoGalleryItem(context: context, presentationData: presentationData, content: NativeVideoContent(id: nativeId, userLocation: userLocation, fileReference: .webPage(webPage: WebpageReference(webPage), media: file), streamVideo: isMediaStreamable(media: file) ? .conservative : .none, captureProtected: captureProtected, storeAfterDownload: nil), originData: nil, indexData: indexData, contentInfo: .webPage(webPage, file, nil), caption: caption, credit: credit, fromPlayingVideo: fromPlayingVideo, landscape: landscape, playbackRate: { nil }, performAction: { _ in }, openActionOptions: { _, _ in }, storeMediaPlaybackState: { _, _, _ in }, present: { _, _ in })
+                return UniversalVideoGalleryItem(context: context, presentationData: presentationData, content: NativeVideoContent(id: nativeId, userLocation: userLocation, fileReference: .webPage(webPage: WebpageReference(webPage), media: file), streamVideo: isMediaStreamable(media: file) ? .conservative : .none, captureProtected: captureProtected, storeAfterDownload: nil), originData: nil, indexData: indexData, contentInfo: .webPage(webPage, file, nil), sensitiveMediaPeerId: sensitiveMediaPeerId, sensitiveMediaMessageId: message?.id, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, caption: caption, credit: credit, fromPlayingVideo: fromPlayingVideo, landscape: landscape, playbackRate: { nil }, performAction: { _ in }, openActionOptions: { _, _ in }, storeMediaPlaybackState: { _, _, _ in }, present: { _, _ in }) // MARK: NAGRAM
             } else {
                 var representations: [TelegramMediaImageRepresentation] = []
                 representations.append(contentsOf: file.previewRepresentations)
@@ -120,13 +122,14 @@ public struct InstantPageGalleryEntry: Equatable {
                     representations.append(TelegramMediaImageRepresentation(dimensions: dimensions, resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false))
                 }
                 let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: representations, immediateThumbnailData: file.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
-                return InstantImageGalleryItem(context: context, presentationData: presentationData, itemId: self.index, userLocation: userLocation, imageReference: .webPage(webPage: WebpageReference(webPage), media: image), caption: caption, credit: credit, location: self.location, openUrl: openUrl, openUrlOptions: openUrlOptions, getPreloadedResource: getPreloadedResource, captureProtected: captureProtected)
+                return InstantImageGalleryItem(context: context, presentationData: presentationData, itemId: self.index, userLocation: userLocation, sensitiveMediaPeerId: sensitiveMediaPeerId, sensitiveMediaMessageId: message?.id, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, imageReference: .webPage(webPage: WebpageReference(webPage), media: image), caption: caption, credit: credit, location: self.location, openUrl: openUrl, openUrlOptions: openUrlOptions, getPreloadedResource: getPreloadedResource, captureProtected: captureProtected) // MARK: NAGRAM
             }
         } else if case let .webpage(embedWebpage) = self.media.media, case let .Loaded(webpageContent) = embedWebpage.content {
             if webpageContent.url.hasSuffix(".m3u8") {
                 let content = PlatformVideoContent(id: .instantPage(embedWebpage.webpageId, embedWebpage.webpageId), userLocation: userLocation, content: .url(webpageContent.url), streamVideo: true, loopVideo: false)
                 return UniversalVideoGalleryItem(context: context, presentationData: presentationData, content: content, originData: nil, indexData: nil, contentInfo: .webPage(webPage, embedWebpage, { makeArguments, navigationController, present in
-                    let gallery = InstantPageGalleryController(context: context, userLocation: userLocation, webPage: webPage, entries: [self], centralIndex: 0, captureProtected: captureProtected, replaceRootController: { [weak navigationController] controller, ready in
+                    // MARK: NAGRAM
+                    let gallery = InstantPageGalleryController(context: context, userLocation: userLocation, sensitiveMediaPeerId: sensitiveMediaPeerId, sensitiveMediaSurface: sensitiveMediaSurface, allowsSensitiveMediaDiskCache: allowsSensitiveMediaDiskCache, webPage: webPage, entries: [self], centralIndex: 0, captureProtected: captureProtected, replaceRootController: { [weak navigationController] controller, ready in
                         if let navigationController = navigationController {
                             navigationController.replaceTopController(controller, animated: false, ready: ready)
                         }
@@ -164,6 +167,9 @@ public class InstantPageGalleryController: ViewController, StandalonePresentable
     }
     
     private let context: AccountContext
+    private let sensitiveMediaPeerId: EnginePeer.Id? // MARK: NAGRAM
+    private let sensitiveMediaSurface: NagramSensitiveMediaSurface // MARK: NAGRAM
+    private let allowsSensitiveMediaDiskCache: Bool // MARK: NAGRAM
     private let userLocation: MediaResourceUserLocation
     private let webPage: TelegramMediaWebpage
     private let message: EngineMessage?
@@ -206,9 +212,16 @@ public class InstantPageGalleryController: ViewController, StandalonePresentable
     private var openUrlOptions: (InstantPageUrlItem) -> Void
     private let getPreloadedResource: (String) -> Data?
     
-    public init(context: AccountContext, userLocation: MediaResourceUserLocation, webPage: TelegramMediaWebpage, message: EngineMessage? = nil, entries: [InstantPageGalleryEntry], centralIndex: Int, fromPlayingVideo: Bool = false, landscape: Bool = false, timecode: Double? = nil, captureProtected: Bool = false, replaceRootController: @escaping (ViewController, Promise<Bool>?) -> Void, baseNavigationController: NavigationController?, getPreloadedResource: @escaping (String) -> Data? = { _ in return nil }) {
+    // MARK: NAGRAM — Direct gallery callers may carry the originating message.
+    public init(context: AccountContext, userLocation: MediaResourceUserLocation, sensitiveMediaPeerId: EnginePeer.Id? = nil, sensitiveMediaSurface: NagramSensitiveMediaSurface = .instantView, allowsSensitiveMediaDiskCache: Bool = true, webPage: TelegramMediaWebpage, message: EngineMessage? = nil, entries: [InstantPageGalleryEntry], centralIndex: Int, fromPlayingVideo: Bool = false, landscape: Bool = false, timecode: Double? = nil, captureProtected: Bool = false, replaceRootController: @escaping (ViewController, Promise<Bool>?) -> Void, baseNavigationController: NavigationController?, getPreloadedResource: @escaping (String) -> Data? = { _ in return nil }) {
         self.context = context
         self.userLocation = userLocation
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId ?? userLocation.sensitiveMediaPeerId ?? message?.id.peerId // MARK: NAGRAM
+        self.sensitiveMediaSurface = sensitiveMediaSurface // MARK: NAGRAM
+        self.allowsSensitiveMediaDiskCache = allowsSensitiveMediaDiskCache
+            && userLocation.allowsSensitiveMediaDiskCache
+            && sensitiveMediaPeerId?.namespace != Namespaces.Peer.SecretChat
+            && (message?.allowsSensitiveMediaDiskCache ?? true)
         self.webPage = webPage
         self.message = message
         self.fromPlayingVideo = fromPlayingVideo
@@ -244,7 +257,7 @@ public class InstantPageGalleryController: ViewController, StandalonePresentable
                 strongSelf.centralEntryIndex = centralIndex
                 if strongSelf.isViewLoaded {
                     strongSelf.galleryNode.pager.replaceItems(strongSelf.entries.map({
-                        $0.item(context: context, userLocation: userLocation, webPage: webPage, message: message, presentationData: strongSelf.presentationData, fromPlayingVideo: fromPlayingVideo, landscape: landscape, captureProtected: captureProtected, openUrl: strongSelf.innerOpenUrl, openUrlOptions: strongSelf.openUrlOptions, getPreloadedResource: strongSelf.getPreloadedResource)
+                        $0.item(context: context, userLocation: userLocation, sensitiveMediaPeerId: strongSelf.sensitiveMediaPeerId, sensitiveMediaSurface: strongSelf.sensitiveMediaSurface, allowsSensitiveMediaDiskCache: strongSelf.allowsSensitiveMediaDiskCache, webPage: webPage, message: message, presentationData: strongSelf.presentationData, fromPlayingVideo: fromPlayingVideo, landscape: landscape, captureProtected: captureProtected, openUrl: strongSelf.innerOpenUrl, openUrlOptions: strongSelf.openUrlOptions, getPreloadedResource: strongSelf.getPreloadedResource) // MARK: NAGRAM
                     }), centralItemIndex: centralIndex)
                     
                     let ready = strongSelf.galleryNode.pager.ready() |> timeout(2.0, queue: Queue.mainQueue(), alternate: .single(Void())) |> afterNext { [weak strongSelf] _ in
@@ -410,7 +423,7 @@ public class InstantPageGalleryController: ViewController, StandalonePresentable
         }
         
         self.galleryNode.pager.replaceItems(self.entries.map({
-            $0.item(context: self.context, userLocation: self.userLocation, webPage: self.webPage, message: self.message, presentationData: self.presentationData, fromPlayingVideo: self.fromPlayingVideo, landscape: self.landscape, captureProtected: self.captureProtected, openUrl: self.innerOpenUrl, openUrlOptions: self.openUrlOptions, getPreloadedResource: self.getPreloadedResource)
+            $0.item(context: self.context, userLocation: self.userLocation, sensitiveMediaPeerId: self.sensitiveMediaPeerId, sensitiveMediaSurface: self.sensitiveMediaSurface, allowsSensitiveMediaDiskCache: self.allowsSensitiveMediaDiskCache, webPage: self.webPage, message: self.message, presentationData: self.presentationData, fromPlayingVideo: self.fromPlayingVideo, landscape: self.landscape, captureProtected: self.captureProtected, openUrl: self.innerOpenUrl, openUrlOptions: self.openUrlOptions, getPreloadedResource: self.getPreloadedResource) // MARK: NAGRAM
         }), centralItemIndex: self.centralEntryIndex)
         
         self.galleryNode.pager.centralItemIndexUpdated = { [weak self] index in

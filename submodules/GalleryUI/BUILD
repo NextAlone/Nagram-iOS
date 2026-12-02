@@ -10,6 +10,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//Nagram/SensitiveMedia:NagramSensitiveMedia", # MARK: NAGRAM
         "//Nagram/MediaActions:NagramMediaActions", # MARK: NAGRAM
         # MARK: NAGRAM — localized media information.
         "//Nagram/Strings:NagramStrings",

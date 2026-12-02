@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import ImageIO
 import AsyncDisplayKit
@@ -53,6 +54,8 @@ private func externalImagePixelDimensions(data: Data) -> PixelDimensions? {
 
 final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExternalMediaDimensionsNode {
     private let context: AccountContext
+    private let sensitiveMediaSurface: NagramSensitiveMediaSurface // MARK: NAGRAM
+    private var sourceLocation: InstantPageSourceLocation // MARK: NAGRAM
     private let webPage: TelegramMediaWebpage
     private var theme: InstantPageTheme
     private(set) var media: InstantPageMedia
@@ -82,6 +85,9 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     private var didReportExternalMediaDimensions = false
 
     private let pinchContainerNode: PinchSourceContainerNode
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
+    private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster() // MARK: NAGRAM
+    private var externalAnalysisData: Promise<Data>? // MARK: NAGRAM
     private let imageNode: TransformImageNode
     private let statusNode: RadialStatusNode
     private let linkIconNode: ASImageNode
@@ -121,8 +127,10 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     }
     private weak var spoilerBlurredNode: TransformImageNode?
 
-    init(context: AccountContext, sourceLocation: InstantPageSourceLocation, theme: InstantPageTheme, webPage: TelegramMediaWebpage, media: InstantPageMedia, attributes: [InstantPageImageAttribute], interactive: Bool, roundCorners: Bool, fit: Bool, openMedia: @escaping (InstantPageMedia) -> Void, longPressMedia: @escaping (InstantPageMedia) -> Void, activatePinchPreview: ((PinchSourceContainerNode) -> Void)?, pinchPreviewFinished: ((InstantPageNode) -> Void)?, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)? = nil, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)? = nil, autoDownloadImage: ((TelegramMediaImage) -> Bool)? = nil, autoDownloadFile: ((TelegramMediaFile) -> Bool)? = nil, emptyColor: UIColor? = nil, getPreloadedResource: @escaping (String) -> Data?) {
+    init(context: AccountContext, sourceLocation: InstantPageSourceLocation, sensitiveMediaSurface: NagramSensitiveMediaSurface = .instantView, theme: InstantPageTheme, webPage: TelegramMediaWebpage, media: InstantPageMedia, attributes: [InstantPageImageAttribute], interactive: Bool, roundCorners: Bool, fit: Bool, openMedia: @escaping (InstantPageMedia) -> Void, longPressMedia: @escaping (InstantPageMedia) -> Void, activatePinchPreview: ((PinchSourceContainerNode) -> Void)?, pinchPreviewFinished: ((InstantPageNode) -> Void)?, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)? = nil, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)? = nil, autoDownloadImage: ((TelegramMediaImage) -> Bool)? = nil, autoDownloadFile: ((TelegramMediaFile) -> Bool)? = nil, emptyColor: UIColor? = nil, getPreloadedResource: @escaping (String) -> Data?) {
         self.context = context
+        self.sensitiveMediaSurface = sensitiveMediaSurface // MARK: NAGRAM
+        self.sourceLocation = sourceLocation // MARK: NAGRAM
         self.theme = theme
         self.webPage = webPage
         self.media = media
@@ -199,7 +207,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
                 } else {
                     // `autoFetchFullSizeThumbnail` as in a standalone video message: without it a file that has a
                     // stripped `immediateThumbnailData` never fetches its preview representation and stays blurred.
-                    self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: sourceLocation.userLocation, videoReference: fileReference, autoFetchFullSizeThumbnail: true))
+                    self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: sourceLocation.userLocation, videoReference: fileReference, autoFetchFullSizeThumbnail: true, generatedFrameChanged: self.sensitiveVideoPoster.observe(file))) // MARK: NAGRAM
                 }
                 self.contentBlurredSignal = chatSecretMessageVideo(account: context.account, userLocation: sourceLocation.userLocation, videoReference: fileReference)
                 if file.isVideo {
@@ -227,6 +235,8 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
             self.statusNode.transitionToState(.play(.white), animated: false, completion: {})
             self.pinchContainerNode.contentNode.addSubnode(self.statusNode)
         }
+
+        self.bindSensitiveMedia() // MARK: NAGRAM
 
         if let activatePinchPreview = activatePinchPreview {
             self.pinchContainerNode.activate = { sourceNode in
@@ -316,6 +326,8 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     /// flash); the poster stays the moved-bytes image, which is identical to the cloud image.
     func updateInteractiveMediaBinding(sourceLocation: InstantPageSourceLocation, media: InstantPageMedia, imageReferenceForMedia: ((TelegramMediaImage) -> ImageMediaReference)?, fileReferenceForMedia: ((TelegramMediaFile) -> FileMediaReference)?) {
         self.media = media
+        self.sourceLocation = sourceLocation // MARK: NAGRAM
+        self.bindSensitiveMedia() // MARK: NAGRAM
         guard self.interactive else {
             return
         }
@@ -359,9 +371,40 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     /// that subscription for an unchanged resource would flicker the status back through `.Remote`.
     func updateMediaValue(_ media: InstantPageMedia) {
         self.media = media
+        self.bindSensitiveMedia() // MARK: NAGRAM
+    }
+
+    // MARK: NAGRAM
+    private func bindSensitiveMedia() {
+        let source: EngineMedia
+        switch self.media.media {
+        case let .webpage(webPage):
+            guard case let .Loaded(content) = webPage.content, let image = content.image else {
+                self.sensitiveMedia.reset()
+                return
+            }
+            source = .image(image)
+        case .image, .file:
+            source = self.media.media
+        default:
+            self.sensitiveMedia.reset()
+            return
+        }
+        let display: NagramSensitiveMediaDisplay
+        let isThumbnail: Bool
+        if case let .file(file) = source {
+            isThumbnail = !(file.resource is InstantPageExternalMediaResource) && !file.mimeType.hasPrefix("image/")
+            display = isThumbnail ? .videoPoster(self.sensitiveVideoPoster) : .photo(width: 1280)
+        } else {
+            isThumbnail = true
+            display = .photo(width: 1280)
+        }
+        self.sensitiveMedia.update(context: self.context, peerId: self.sourceLocation.sensitiveMediaPeerId, surface: self.sensitiveMediaSurface, media: source, host: self.imageNode.layer, isThumbnail: isThumbnail, display: display, allowsPersistentCache: self.sourceLocation.allowsSensitiveMediaDiskCache, imageData: self.externalAnalysisData?.get())
     }
     
     private func loadExternalImage(resourceUrl: String) {
+        // MARK: NAGRAM
+        if self.externalAnalysisData == nil { self.externalAnalysisData = Promise<Data>() }
         self.externalImageLoadState = .loading
         self.updateExternalImageLoadState()
         
@@ -395,6 +438,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
                 return
             }
             if let data = value._1 ?? value._0, UIImage(data: data) != nil {
+                strongSelf.externalAnalysisData?.set(.single(data)) // MARK: NAGRAM
                 if let dimensions = externalImagePixelDimensions(data: data) {
                     strongSelf.externalMediaDimensions = dimensions
                     strongSelf.externalMediaDimensionsUpdated = true
@@ -512,6 +556,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
             self.pinchContainerNode.frame = CGRect(origin: CGPoint(), size: size)
             self.pinchContainerNode.update(size: size, transition: .immediate)
             self.imageNode.frame = CGRect(origin: CGPoint(), size: size)
+            self.sensitiveMedia.layout(in: self.imageNode.bounds) // MARK: NAGRAM
             
             let radialStatusSize: CGFloat = max(18.0, min(50.0, floor(min(size.width, size.height) * 0.7)))
             self.statusNode.frame = CGRect(x: floorToScreenPixels((size.width - radialStatusSize) / 2.0), y: floorToScreenPixels((size.height - radialStatusSize) / 2.0), width: radialStatusSize, height: radialStatusSize)
@@ -565,6 +610,7 @@ final class InstantPageImageNode: ASDisplayNode, InstantPageNode, InstantPageExt
     }
 
     func transitionNode(media: InstantPageMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+        guard !self.sensitiveMedia.isCovered else { return nil } // MARK: NAGRAM
         if instantPageMediaMatchesNodeIdentity(media, self.media) {
             let imageNode = self.imageNode
             return (self.imageNode, self.imageNode.bounds, { [weak imageNode] in

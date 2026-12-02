@@ -57,6 +57,7 @@ load(
     "telegram_aps_environment",
     "telegram_team_id",
     "telegram_enable_icloud",
+    "nagram_enable_sensitive_content_analysis", # MARK: NAGRAM
     "telegram_enable_siri",
 )
 
@@ -680,6 +681,14 @@ official_background_gpu_fragment = """
 """
 background_gpu_fragment = official_background_gpu_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
 
+# MARK: NAGRAM
+sensitive_content_analysis_fragment = """
+<key>com.apple.developer.sensitivecontentanalysis.client</key>
+<array>
+    <string>analysis</string>
+</array>
+""" if nagram_enable_sensitive_content_analysis else ""
+
 plist_fragment(
     name = "TelegramEntitlements",
     extension = "entitlements",
@@ -696,6 +705,7 @@ plist_fragment(
         official_notification_filtering_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else "", # MARK: NAGRAM
         signin_fragment,
         background_gpu_fragment,
+        sensitive_content_analysis_fragment, # MARK: NAGRAM
     ])
 )
 
@@ -1832,6 +1842,9 @@ plist_fragment(
     extension = "plist",
     template = 
     """
+    <!-- MARK: NAGRAM -->
+    <key>NagramSensitiveContentAnalysisEnabled</key>
+    <{analysis_enabled}/>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
         <string>{telegram_bundle_id}.refresh</string>
@@ -2035,6 +2048,7 @@ plist_fragment(
     <true/>
     """.format(
         telegram_bundle_id = telegram_bundle_id,
+        analysis_enabled = "true" if nagram_enable_sensitive_content_analysis else "false", # MARK: NAGRAM
     )
 )
 
@@ -2091,6 +2105,7 @@ ios_application(
     resources = [
         ":LaunchScreen",
         ":NagramIconPreviews",
+        "//Nagram/SensitiveMedia:CoreMLClassifier", # MARK: NAGRAM
         #":DefaultAppIcon",
     ],
     ipa_post_processor = ":NagramFixComposerAlternateIcons", # MARK: NAGRAM

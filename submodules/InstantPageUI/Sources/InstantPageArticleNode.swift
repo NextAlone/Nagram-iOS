@@ -1,10 +1,12 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import Display
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
+import TelegramUIPreferences // MARK: NAGRAM
 import AccountContext
 import PhotoResources
 
@@ -16,6 +18,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
     
     private let contentTile: InstantPageTile
     private let contentTileNode: InstantPageTileNode
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding() // MARK: NAGRAM
     private var imageNode: TransformImageNode?
     
     let url: String
@@ -26,7 +29,8 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
     
     private var fetchedDisposable = MetaDisposable()
     
-    init(context: AccountContext, item: InstantPageArticleItem, webPage: TelegramMediaWebpage, strings: PresentationStrings, theme: InstantPageTheme, contentItems: [InstantPageItem], contentSize: CGSize, cover: TelegramMediaImage?, url: String, webpageId: EngineMedia.Id, openUrl: @escaping (InstantPageUrlItem) -> Void) {
+    // MARK: NAGRAM
+    init(context: AccountContext, item: InstantPageArticleItem, sourceLocation: InstantPageSourceLocation, webPage: TelegramMediaWebpage, strings: PresentationStrings, theme: InstantPageTheme, contentItems: [InstantPageItem], contentSize: CGSize, cover: TelegramMediaImage?, url: String, webpageId: EngineMedia.Id, openUrl: @escaping (InstantPageUrlItem) -> Void) {
         self.item = item
         self.url = url
         self.webpageId = webpageId
@@ -59,6 +63,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
             
             self.imageNode = imageNode
             self.addSubnode(imageNode)
+            self.sensitiveMedia.update(context: context, peerId: sourceLocation.sensitiveMediaPeerId, surface: .instantView, media: .image(image), host: imageNode.layer, allowsPersistentCache: sourceLocation.allowsSensitiveMediaDiskCache) // MARK: NAGRAM
         }
         
         self.buttonNode.addTarget(self, action: #selector(self.buttonPressed), forControlEvents: .touchUpInside)
@@ -107,6 +112,7 @@ final class InstantPageArticleNode: ASDisplayNode, InstantPageNode {
         }
         
         if let imageNode = self.imageNode {
+            self.sensitiveMedia.layout(in: CGRect(origin: .zero, size: imageSize)) // MARK: NAGRAM
             if item.hasRTL {
                 imageNode.frame = CGRect(origin: CGPoint(x: inset, y: 11.0), size: imageSize)
             } else {

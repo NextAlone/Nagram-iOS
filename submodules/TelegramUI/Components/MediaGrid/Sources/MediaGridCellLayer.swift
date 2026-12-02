@@ -9,6 +9,7 @@ public enum MediaGridCellDetail {
 
 open class MediaGridCellLayer: CALayer {
     public private(set) var index: Int = -1
+    public internal(set) var targetPixelWidth: CGFloat = 0 // MARK: NAGRAM — Match the image request when choosing analysis evidence.
 
     var imageRequest: MediaGridImageRequest?
     var bindingToken: Int = 0

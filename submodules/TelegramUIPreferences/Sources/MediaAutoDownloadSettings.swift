@@ -494,7 +494,21 @@ public struct InstantPageSourceLocation {
     public var userLocation: MediaResourceUserLocation
     public var peerType: MediaAutoDownloadPeerType
     
-    public init(userLocation: MediaResourceUserLocation, peerType: MediaAutoDownloadPeerType) {
+    // MARK: NAGRAM — An article can have a source chat even when its downloads are unassigned.
+    public let sensitiveMediaPeerId: EnginePeer.Id?
+    public let allowsSensitiveMediaDiskCache: Bool
+
+    public init(userLocation: MediaResourceUserLocation, peerType: MediaAutoDownloadPeerType, sensitiveMediaPeerId: EnginePeer.Id? = nil, sourceMessageIsSelfExpiring: Bool = false) {
+        let downloadPeerId: EnginePeer.Id?
+        if case let .peer(peerId) = userLocation {
+            downloadPeerId = peerId
+        } else {
+            downloadPeerId = nil
+        }
+        self.sensitiveMediaPeerId = sensitiveMediaPeerId ?? downloadPeerId
+        self.allowsSensitiveMediaDiskCache = !sourceMessageIsSelfExpiring
+            && downloadPeerId?.namespace != Namespaces.Peer.SecretChat
+            && sensitiveMediaPeerId?.namespace != Namespaces.Peer.SecretChat
         self.userLocation = userLocation
         self.peerType = peerType
     }

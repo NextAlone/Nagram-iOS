@@ -44,6 +44,35 @@ public func nagramAutoShowMaskedContentSignal() -> Signal<Bool, NoError> {
     return nagramBoolSignal(NagramSettings.autoShowMaskedContentKey, defaultValue: false)
 }
 
+public func nagramMaskSensitiveMediaSignal() -> Signal<Bool, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.maskSensitiveMedia }
+}
+
+public func nagramSensitiveMediaBackendSignal() -> Signal<NagramSensitiveMediaBackend, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaBackend }
+}
+
+public func nagramSensitiveMediaScopesSignal() -> Signal<Set<NagramSensitiveMediaScope>, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaScopes }
+}
+
+public func nagramSensitiveMediaContentTypesSignal() -> Signal<Set<NagramSensitiveMediaContentType>, NoError> {
+    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaContentTypes }
+}
+
+private func nagramSensitiveMediaSelectionSignal<T: Equatable>(_ read: @escaping () -> T) -> Signal<T, NoError> {
+    return Signal { subscriber in
+        let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: NagramDemoMode.userDefaults, queue: nil) { _ in
+            // UserDefaults posts inside its setter. Let the write finish before either
+            // the settings list or an active media filter reads the selected values.
+            DispatchQueue.main.async { subscriber.putNext(read()) }
+        }
+        subscriber.putNext(read())
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
+    }
+    |> distinctUntilChanged
+}
+
 public func nagramChineseScriptModeSignal() -> Signal<NagramChineseScriptMode, NoError> {
     return nagramStringSignal(NagramSettings.chineseScriptModeKey, defaultValue: NagramChineseScriptMode.off.rawValue)
     |> map { NagramChineseScriptMode(rawValue: $0) ?? .off }

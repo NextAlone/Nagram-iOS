@@ -33,11 +33,11 @@ extension ChatSendMessageEffect {
 // shown through the rich preview (`.quotesRequireRichContent`), so a quote-bearing message previews
 // as a rich bubble. Returns nil for plain / quote-free entity-expressible content, empty content, or
 // when a media preview is already shown (media-preview-wins).
-private func makeRichTextSendPreview(context: AccountContext, content: ChatInputContent, mediaPreview: ChatSendMessageContextScreenMediaPreview?) -> ChatSendMessageContextScreenRichTextPreview? {
+private func makeRichTextSendPreview(context: AccountContext, peerId: EnginePeer.Id?, content: ChatInputContent, mediaPreview: ChatSendMessageContextScreenMediaPreview?) -> ChatSendMessageContextScreenRichTextPreview? { // MARK: NAGRAM
     guard mediaPreview == nil, !content.isEmpty, !content.isEntityExpressible(options: [.quotesRequireRichContent]) else {
         return nil
     }
-    return ChatSendMessageRichTextPreview(context: context, instantPage: instantPage(from: content))
+    return ChatSendMessageRichTextPreview(context: context, peerId: peerId, instantPage: instantPage(from: content))
 }
 
 func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, node: ASDisplayNode, gesture: ContextGesture) {
@@ -194,7 +194,7 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 reactionItems: nil,
                 availableMessageEffects: nil,
                 isPremium: hasPremium,
-                richTextPreview: makeRichTextSendPreview(context: selfController.context, content: editMessage.inputState.content, mediaPreview: mediaPreview)
+                richTextPreview: makeRichTextSendPreview(context: selfController.context, peerId: selfController.chatLocation.peerId, content: editMessage.inputState.content, mediaPreview: mediaPreview) // MARK: NAGRAM
             )
             selfController.sendMessageActionsController = controller
             if layout.isNonExclusive {
@@ -360,7 +360,7 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                     if case .customChatContents = selfController.presentationInterfaceState.subject {
                         return nil
                     }
-                    return makeRichTextSendPreview(context: selfController.context, content: selfController.presentationInterfaceState.interfaceState.composeInputState.content, mediaPreview: mediaPreview)
+                    return makeRichTextSendPreview(context: selfController.context, peerId: selfController.chatLocation.peerId, content: selfController.presentationInterfaceState.interfaceState.composeInputState.content, mediaPreview: mediaPreview) // MARK: NAGRAM
                 }()
             )
             selfController.sendMessageActionsController = controller

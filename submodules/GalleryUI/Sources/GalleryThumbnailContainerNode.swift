@@ -3,13 +3,40 @@ import UIKit
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
+// MARK: NAGRAM
+import AccountContext
+import NagramSensitiveMedia
+import TelegramCore
 
 public protocol GalleryThumbnailItem {
+    var sensitiveMediaSurface: NagramSensitiveMediaSurface { get } // MARK: NAGRAM
+    var sensitiveMediaPeerId: EnginePeer.Id? { get } // MARK: NAGRAM
+    var sensitiveMediaSource: (AccountContext, EngineMedia)? { get } // MARK: NAGRAM
+    var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { get } // MARK: NAGRAM
+    var allowsSensitiveMediaDiskCache: Bool { get } // MARK: NAGRAM
     func isEqual(to: GalleryThumbnailItem) -> Bool
     func image(synchronous: Bool) -> (Signal<(TransformImageArguments) -> DrawingContext?, NoError>, CGSize)
 }
 
+// MARK: NAGRAM
+public extension GalleryThumbnailItem {
+    var sensitiveMediaSurface: NagramSensitiveMediaSurface { .chat }
+    var sensitiveMediaPeerId: EnginePeer.Id? { nil }
+    var sensitiveMediaSource: (AccountContext, EngineMedia)? { nil }
+    var sensitiveMediaDisplay: NagramSensitiveMediaDisplay { .mediaGridThumbnail(self.sensitiveMediaSource?.1) }
+    var allowsSensitiveMediaDiskCache: Bool { true }
+}
+
 private final class GalleryThumbnailItemNode: ASDisplayNode {
+    // MARK: NAGRAM
+    private let sensitiveMedia = NagramSensitiveMediaLayerBinding()
+    private let sensitiveMediaSurface: NagramSensitiveMediaSurface
+    private let sensitiveMediaPeerId: EnginePeer.Id?
+    private let sensitiveMediaSource: (AccountContext, EngineMedia)?
+    private let sensitiveMediaDisplay: NagramSensitiveMediaDisplay
+    private let allowsSensitiveMediaDiskCache: Bool
+    private let isVideo: Bool
+    private var analyzesPreview: Bool?
     private let itemBaseSize: CGSize
     private let maxWidth: CGFloat
     
@@ -19,6 +46,13 @@ private final class GalleryThumbnailItemNode: ASDisplayNode {
     private let imageSize: CGSize
     
     init(item: GalleryThumbnailItem, itemBaseSize: CGSize, maxWidth: CGFloat, synchronous: Bool) {
+        // MARK: NAGRAM
+        self.sensitiveMediaSurface = item.sensitiveMediaSurface
+        self.sensitiveMediaPeerId = item.sensitiveMediaPeerId
+        self.sensitiveMediaSource = item.sensitiveMediaSource
+        self.sensitiveMediaDisplay = item.sensitiveMediaDisplay
+        self.allowsSensitiveMediaDiskCache = item.allowsSensitiveMediaDiskCache
+        self.isVideo = self.sensitiveMediaSource.map { NagramOpenedVideo.containsVideo(context: $0.0, media: $0.1) } ?? false
         self.itemBaseSize = itemBaseSize
         self.maxWidth = maxWidth
         
@@ -36,7 +70,13 @@ private final class GalleryThumbnailItemNode: ASDisplayNode {
         self.imageNode.setSignal(signal, attemptSynchronously: synchronous)
     }
     
-    func updateLayout(height: CGFloat, progress: CGFloat, transition: ContainedViewLayoutTransition) -> CGFloat {
+    func updateLayout(height: CGFloat, progress: CGFloat, isCurrent: Bool, transition: ContainedViewLayoutTransition) -> CGFloat {
+        // MARK: NAGRAM — The selected video's thumbnail belongs to the opened player.
+        let analyzesPreview = !isCurrent || !self.isVideo
+        if self.analyzesPreview != analyzesPreview, let (context, media) = self.sensitiveMediaSource {
+            self.analyzesPreview = analyzesPreview
+            self.sensitiveMedia.update(context: context, peerId: self.sensitiveMediaPeerId, surface: self.sensitiveMediaSurface, media: analyzesPreview ? media : nil, host: self.imageNode.layer, display: self.sensitiveMediaDisplay, allowsPersistentCache: self.allowsSensitiveMediaDiskCache)
+        }
         let boundingSize = self.imageSize.aspectFilled(CGSize(width: 1.0, height: height))
         let width = self.itemBaseSize.width * (1.0 - progress) + min(self.maxWidth, boundingSize.width) * progress
         let arguments = TransformImageArguments(corners: ImageCorners(radius: 0), imageSize: boundingSize, boundingSize: boundingSize, intrinsicInsets: UIEdgeInsets())
@@ -46,6 +86,9 @@ private final class GalleryThumbnailItemNode: ASDisplayNode {
         transition.updateFrame(node: self.imageNode, frame: CGRect(origin: CGPoint(x: (width - boundingSize.width) / 2.0, y: 0.0), size: boundingSize))
         transition.updateFrame(node: self.imageContainerNode, frame: CGRect(origin: CGPoint(), size: CGSize(width: width, height: height)))
         
+        // MARK: NAGRAM — Keep the full image covered as its parent animates the crop.
+        let clippedInset = max(0.0, (boundingSize.width - width) / 2.0)
+        self.sensitiveMedia.layout(in: self.imageNode.bounds, badgeInsets: UIEdgeInsets(top: 0, left: clippedInset, bottom: 0, right: clippedInset), transition: transition)
         return width
     }
 }
@@ -214,7 +257,7 @@ public final class GalleryThumbnailContainerNode: ASDisplayNode, ASScrollViewDel
                 itemProgress = 0.0
             }
             let itemSpacing = itemProgress * centralSpacing + (1.0 - itemProgress) * spacing
-            let itemWidth = self.itemNodes[i].updateLayout(height: itemBaseSize.height, progress: itemProgress, transition: transition)
+            let itemWidth = self.itemNodes[i].updateLayout(height: itemBaseSize.height, progress: itemProgress, isCurrent: i == centralIndex, transition: transition) // MARK: NAGRAM
            
             if itemWidth > itemBaseSize.width {
                 xOffset -= (itemWidth - itemBaseSize.width) / 2.0

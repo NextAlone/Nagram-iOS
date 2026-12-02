@@ -21,6 +21,7 @@ import PresentationDataUtils
 import FetchManagerImpl
 import InAppPurchaseManager
 import NagramSettings
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramStrings
 import AnimationCache
 import MultiAnimationRenderer
@@ -314,6 +315,10 @@ public final class AccountContextImpl: AccountContext {
         self.sharedContextImpl = sharedContext
         self.account = account
         self.engine = TelegramEngine(account: account)
+        // MARK: NAGRAM — Prune this account's analysis cache and register existing verdicts in Storage Usage.
+        let resources = self.engine.resources
+        let cacheDirectory = URL(fileURLWithPath: resources.mediaBasePath).appendingPathComponent("cache", isDirectory: true)
+        nagramMaintainSensitiveMediaCache(in: cacheDirectory, refreshSizes: resources.refreshCachedRepresentationSizes(at:))
         
         self.imageCache = DirectMediaImageCache(account: account)
         

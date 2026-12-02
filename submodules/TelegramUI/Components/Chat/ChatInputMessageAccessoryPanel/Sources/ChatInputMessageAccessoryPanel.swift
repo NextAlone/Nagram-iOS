@@ -1,4 +1,5 @@
 import Foundation
+import NagramSensitiveMedia // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import TelegramPresentationData
@@ -273,6 +274,9 @@ public final class ChatInputMessageAccessoryPanel: Component {
         private let longPressGestureRecognizer: UILongPressGestureRecognizer
         
         private let lineView: UIImageView
+        // MARK: NAGRAM
+        private let sensitiveMedia = NagramSensitiveMediaLayerBinding()
+        private let sensitiveVideoPoster = NagramSensitiveMediaVideoPoster()
         private let imageNode: TransformImageNode
         private var previousMediaReference: AnyMediaReference?
         private var previousMediaSpoiler = false // MARK: NAGRAM
@@ -986,12 +990,16 @@ public final class ChatInputMessageAccessoryPanel: Component {
             var imageTextInset: CGFloat = 0.0
             if let thumbnailMediaReference, let thumbnailDimensions, let thumbnailPeerId {
                 if mediaUpdated {
+                    // MARK: NAGRAM — A cached clean result for the next item can immediately remove the previous cover.
+                    if self.sensitiveMedia.isCovered {
+                        self.imageNode.reset()
+                    }
                     var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
                     if let imageReference = thumbnailMediaReference.concrete(TelegramMediaImage.self) {
                         updateImageSignal = chatMessagePhotoThumbnail(account: component.context.account, userLocation: .peer(thumbnailPeerId), photoReference: imageReference, blurred: thumbnailHasSpoiler)
                     } else if let fileReference = thumbnailMediaReference.concrete(TelegramMediaFile.self) {
                         if fileReference.media.isVideo {
-                            updateImageSignal = chatMessageVideoThumbnail(account: component.context.account, userLocation: .peer(thumbnailPeerId), fileReference: fileReference, blurred: thumbnailHasSpoiler)
+                            updateImageSignal = chatMessageVideoThumbnail(account: component.context.account, userLocation: .peer(thumbnailPeerId), fileReference: fileReference, blurred: thumbnailHasSpoiler, generatedFrameChanged: self.sensitiveVideoPoster.observe(fileReference.media)) // MARK: NAGRAM
                         } else if let iconImageRepresentation = smallestImageRepresentation(fileReference.media.previewRepresentations) {
                             updateImageSignal = chatWebpageSnippetFile(account: component.context.account, userLocation: .peer(thumbnailPeerId), mediaReference: fileReference.abstract, representation: iconImageRepresentation)
                         }
@@ -1019,6 +1027,17 @@ public final class ChatInputMessageAccessoryPanel: Component {
             }
             let imageFrame = CGRect(origin: CGPoint(x: lineFrame.maxX + 7.0, y: lineFrame.minY + floor((lineFrame.height - imageSize.height) * 0.5)), size: imageSize)
             transition.setFrame(view: self.imageNode.view, frame: imageFrame)
+            // MARK: NAGRAM
+            self.sensitiveMedia.cornerRadius = isRoundThumbnail ? imageSize.width * 0.5 : 2.0
+            let analysisMedia = thumbnailMediaReference.map { EngineMedia($0.media) }
+            let analysisDisplay: NagramSensitiveMediaDisplay
+            if case let .file(file)? = analysisMedia, file.isVideo {
+                analysisDisplay = .videoPoster(self.sensitiveVideoPoster)
+            } else {
+                analysisDisplay = .messageThumbnail(analysisMedia)
+            }
+            self.sensitiveMedia.update(context: component.context, peerId: component.chatPeerId ?? self.messages.first?.id.peerId, media: analysisMedia, host: self.imageNode.layer, display: analysisDisplay, allowsPersistentCache: self.messages.first?.allowsSensitiveMediaDiskCache ?? false)
+            self.sensitiveMedia.layout(in: self.imageNode.bounds)
             
             let textInsets = UIEdgeInsets(top: 10.0, left: 8.0 + imageTextInset, bottom: 0.0, right: 44.0)
             
