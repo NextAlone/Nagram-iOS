@@ -46,16 +46,16 @@ UI 回归用例 `UITests/testSceneForegroundRoundTrip` 使用 `--ui-test` 隔离
 2. 检查目标设备是否已连接且 paired。
 3. 检查 Keychain 中的 Apple Development identity。
 4. 检查主 app 与 6 个扩展的 provisioning profiles；必须核对 profile 类型、Team ID、Application Identifier 和有效期，不能只按文件数量判断。
-5. 检查当前 jj workspace 的 `build-input/local-configuration.json`、`build-input/codesigning-development/` 和 `local.bazelrc`。
+5. 检查当前 workspace / worktree 的 `build-input/local-configuration.json`、`build-input/codesigning-development/` 和 `local.bazelrc`。
 6. 检查 `build-system/bazel-rules/` 等构建依赖目录是否已物化。
 7. 只有以上事实明确后，才能选择完整签名、免费 Apple ID 自签或模拟器免签。
 
 硬规则：
 
-- 隔离 jj workspace 中缺少 gitignored `build-input`，**不等于**只能免费自签。应先从操作者明确许可的私有来源恢复签名输入；未经许可不得访问其他 workspace。
+- 隔离 workspace / worktree 中缺少 gitignored `build-input`，**不等于**只能免费自签。应先从操作者明确许可的私有来源恢复签名输入；未经许可不得访问其他 workspace。
 - 如果主 app 与 6 个扩展 profile 齐全，必须走完整签名，不得设置 `disableExtensions` 或 `disableProvisioningProfiles`。
 - 只有完整 profiles 确实不可用且用户明确要求免费 Apple ID 自签时，才允许禁用扩展；真机包始终不得禁用 provisioning。
-- Bazel rule/submodule 目录为空属于依赖未物化，不能通过切换签名模式规避。若恢复依赖需要 `git` 命令，jj-only agent 必须先取得该具体命令的当次授权。
+- Bazel rule/submodule 目录为空属于依赖未物化，不能通过切换签名模式规避。
 - 完成标准是 IPA 生成、`devicectl` 安装成功且设备端安装结果已验证；仅构建成功不算完成。
 
 完整签名至少需要这些 provisioning 目标：
@@ -68,7 +68,7 @@ UI 回归用例 `UITests/testSceneForegroundRoundTrip` 使用 `--ui-test` 隔离
 - `Widget`
 - `BroadcastUpload`
 
-`build-input/*` 已被 gitignore，新建的隔离 jj workspace 不保证自带签名输入。若当前 workspace 缺失，应先按“在 workspace / worktree 构建真机包”从操作者许可的私有来源恢复；恢复后主 app 与 6 个扩展 development profiles 齐全时，必须使用“正式/完整签名真机包”模式，不能禁用扩展。
+`build-input/*` 已被 gitignore，新建的隔离 workspace / worktree 不保证自带签名输入。若当前 workspace 缺失，应先按“在 workspace / worktree 构建真机包”从操作者许可的私有来源恢复；恢复后主 app 与 6 个扩展 development profiles 齐全时，必须使用“正式/完整签名真机包”模式，不能禁用扩展。
 
 ## local.bazelrc 模板
 
@@ -223,28 +223,14 @@ build-input/local-configuration.json
 build-input/codesigning-development/
 ```
 
-主 checkout 已有这些输入时，可以从 `default` workspace 或主仓库目录复制 / 链接过来。先在目标 workspace / worktree 根目录确定来源目录 `PRIMARY`。
-
-从 `jj` 的 `default` workspace 读取：
+主 checkout 已有这些输入时，从主 worktree 复制 / 链接过来。先在目标 worktree 根目录确定来源目录 `PRIMARY`：
 
 ```sh
-PRIMARY="$(jj workspace list -T 'if(name == "default", root ++ "\n", "")' | head -n 1)"
+PRIMARY="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 test -n "${PRIMARY}" || {
-  echo "default workspace path not found" >&2
+  echo "main worktree path not found" >&2
   exit 1
 }
-```
-
-如果当前目录就是主仓库下的 `.worktrees/<name>` 或 `.workspaces/<name>`，也可以直接取上两级作为主仓库：
-
-```sh
-PRIMARY="$(cd ../.. && pwd)"
-```
-
-或者手写主仓库路径：
-
-```sh
-PRIMARY=/Volumes/Repository/iOS/Nagram-ios
 ```
 
 一次性复制签名输入：

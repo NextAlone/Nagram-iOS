@@ -50,9 +50,9 @@ For any request to build for or install on a physical iPhone, follow this order 
 1. Read `docs/build.md` sections “签名模式选择”, “真机构建强制预检”, “在 workspace / worktree 构建真机包”, and the matching signing-mode section.
 2. Check the connected device, Apple Development identity, main-app and all 6 extension profiles, `build-input/local-configuration.json`, `build-input/codesigning-development/`, Bazel rule/submodule directories, and signing flags in `local.bazelrc`.
 3. If the app and all 6 extension profiles are available, use full signing. Never set `disableExtensions` or `disableProvisioningProfiles`.
-4. Missing gitignored `build-input` files in an isolated jj workspace do **not** imply free-signing mode. Restore them from the operator-approved private source first; do not inspect another workspace without explicit permission.
+4. Missing gitignored `build-input` files in an isolated workspace or worktree do **not** imply free-signing mode. Restore them from the operator-approved private source first; do not inspect another workspace without explicit permission.
 5. Use free Apple ID signing only when complete profiles are genuinely unavailable and the user requested that mode. It may disable extensions, but never provisioning profiles.
-6. Empty Bazel rule/submodule directories are dependency failures, not signing failures. Do not change signing mode to work around them. If recovery requires a `git` command, request explicit authorization for that exact command under the jj-only policy.
+6. Empty Bazel rule/submodule directories are dependency failures, not signing failures. Do not change signing mode to work around them.
 7. Do not claim a device build succeeded until the IPA is produced, installed with `devicectl`, and the install result is verified.
 
 ### Build
@@ -145,12 +145,6 @@ There is no development server. Build the app, then run it in a simulator or ins
 
 ### Other scripts
 
-List shell scripts before using one:
-
-```sh
-find . -path './.jj' -prune -o -type f -name '*.sh' -print | sort
-```
-
 Prefer `build-system/Make/Make.py` for app build/test/clean. Use `build-system/generate-xcode-project.sh`, `build-system/verify.sh`, `Telegram/*Icon*.sh`, and `third-party/*/build-*-bazel.sh` only when the task specifically calls for them.
 
 ## Nagram Fork Patterns
@@ -200,7 +194,7 @@ FetchResourceError  → EngineFetchResourceError
 - Do not use `disableProvisioningProfiles` for device builds.
 - Do not disable extensions when full/formal provisioning profiles are present.
 - Do not mix functional changes with whitespace cleanup.
-- Do not treat stale-submodule errors (`tgcalls` missing files, WebRTC/FFmpeg API mismatches) as app code failures; verify submodule state first. The upstream README uses Git commands for this, so ask for explicit authorization before running them in a jj-only agent workspace.
+- Do not treat stale-submodule errors (`tgcalls` missing files, WebRTC/FFmpeg API mismatches) as app code failures; verify submodule state first.
 - Do not add production-data UI tests. XCUITests must launch with `--ui-test` so they use isolated data and Telegram test servers.
 
 ## Code Style
@@ -213,27 +207,13 @@ FetchResourceError  → EngineFetchResourceError
 
 ## Commit and Pull Request Guidelines
 
-Use `jj` in this workspace. The upstream `.github/CONTRIBUTING.md` is Git-oriented human guidance; AI agents should not run Git commands unless the user explicitly authorizes a concrete command in the current turn.
-
-Before editing:
-
-```sh
-jj st
-jj log -r @ -n 1 --no-graph
-```
-
 Before committing:
 
 - Re-read the request and confirm the change scope did not drift.
 - Run the narrowest useful validation, then a full app build when the touched area can affect compilation or runtime behavior.
-- For docs-only changes, at minimum inspect the Markdown and run `jj diff --git`.
 - Do not modify tests to fit a broken implementation.
 
-Commit messages in recent history use `type: summary`, especially `feat:`, `fix:`, `chore:`, and `docs:`. Prefer one focused change per commit:
-
-```sh
-jj commit -m "docs: improve agent guide"
-```
+Commit messages in recent history use `type: summary`, especially `feat:`, `fix:`, `chore:`, and `docs:`. Prefer one focused change per commit.
 
 Pull request descriptions should include:
 
