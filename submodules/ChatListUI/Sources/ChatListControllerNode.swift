@@ -619,7 +619,10 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             guard let self else {
                 return []
             }
-            guard NagramSettings.shared.chatListSwipeActionMode.allowsFolderSwitch else { // MARK: NAGRAM
+            // MARK: NAGRAM — Resolve the swipe mode once for this touch, including the one-direction case while scrolling.
+            let swipeMode = NagramSettings.shared.chatListSwipeActionMode
+            self.panRecognizer?.sharesCenterSwipesWithRowActions = swipeMode == .both && self.availableFilters.count > 1
+            guard swipeMode.allowsFolderSwitch else {
                 return []
             }
             guard self.availableFilters.count > 1 || (self.controller?.isStoryPostingAvailable == true && !(self.context.sharedContext.callManager?.hasActiveCall ?? false)) else {
@@ -648,7 +651,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             }
             if self.availableFilters.count > 1 {
                 // MARK: NAGRAM — Folder-only swipes also start at the screen edges.
-                if !NagramSettings.shared.chatListSwipeActionMode.allowsQuickActions {
+                if !swipeMode.allowsQuickActions {
                     return [.left, .right]
                 }
                 return [.leftCenter, .rightCenter]
