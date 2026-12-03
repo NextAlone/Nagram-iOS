@@ -305,7 +305,10 @@ public final class HorizontalTabsComponent: Component {
     public let isEditing: Bool
     public let layout: Layout
     public let liftWhileSwitching: Bool
-    
+    /// The titles' colour animates as a layer property through the update's transition (white text, tinted), with no
+    /// cross-fade: for a theme update that must not cross-fade (Profile v2's look switch).
+    public let tintsTitles: Bool
+
     public init(
         context: AccountContext?,
         theme: PresentationTheme,
@@ -313,7 +316,8 @@ public final class HorizontalTabsComponent: Component {
         selectedTab: Tab.Id?,
         isEditing: Bool,
         layout: Layout = .fill,
-        liftWhileSwitching: Bool = true
+        liftWhileSwitching: Bool = true,
+        tintsTitles: Bool = false
     ) {
         self.context = context
         self.theme = theme
@@ -322,6 +326,7 @@ public final class HorizontalTabsComponent: Component {
         self.isEditing = isEditing
         self.layout = layout
         self.liftWhileSwitching = liftWhileSwitching
+        self.tintsTitles = tintsTitles
     }
     
     public static func ==(lhs: HorizontalTabsComponent, rhs: HorizontalTabsComponent) -> Bool {
@@ -341,6 +346,9 @@ public final class HorizontalTabsComponent: Component {
             return false
         }
         if lhs.liftWhileSwitching != rhs.liftWhileSwitching {
+            return false
+        }
+        if lhs.tintsTitles != rhs.tintsTitles {
             return false
         }
         return true
@@ -919,7 +927,8 @@ public final class HorizontalTabsComponent: Component {
                         tab: tab,
                         isSelected: false,
                         isCompact: component.layout == .fit, // MARK: NAGRAM
-                        editing: itemEditing
+                        editing: itemEditing,
+                        tintsTitles: component.tintsTitles
                     )),
                     environment: {},
                     containerSize: CGSize(width: 1000.0, height: sizeHeight - lensInset * 2.0)
@@ -932,7 +941,8 @@ public final class HorizontalTabsComponent: Component {
                         tab: tab,
                         isSelected: true,
                         isCompact: component.layout == .fit, // MARK: NAGRAM
-                        editing: itemEditing
+                        editing: itemEditing,
+                        tintsTitles: component.tintsTitles
                     )),
                     environment: {},
                     containerSize: CGSize(width: 1000.0, height: sizeHeight - lensInset * 2.0)
@@ -1160,18 +1170,23 @@ private final class ItemComponent: Component {
     let isSelected: Bool
     let isCompact: Bool // MARK: NAGRAM
     let editing: Editing?
-    
-    init(context: AccountContext?, theme: PresentationTheme, tab: HorizontalTabsComponent.Tab, isSelected: Bool, isCompact: Bool, editing: Editing?) {
+    let tintsTitles: Bool
+
+    init(context: AccountContext?, theme: PresentationTheme, tab: HorizontalTabsComponent.Tab, isSelected: Bool, isCompact: Bool, editing: Editing?, tintsTitles: Bool) {
         self.context = context
         self.theme = theme
         self.tab = tab
         self.isSelected = isSelected
         self.isCompact = isCompact
         self.editing = editing
+        self.tintsTitles = tintsTitles
     }
     
     static func ==(lhs: ItemComponent, rhs: ItemComponent) -> Bool {
         if lhs.theme !== rhs.theme {
+            return false
+        }
+        if lhs.tintsTitles != rhs.tintsTitles {
             return false
         }
         if lhs.tab != rhs.tab {
@@ -1351,7 +1366,7 @@ private final class ItemComponent: Component {
                 // MARK: NAGRAM - Give emoji glyphs vertical room so folder-tab icons are not clipped by the text bounds.
                 let titleInset: CGFloat = 4.0
                 titleContentSize = titleContent.update(
-                    transition: .immediate,
+                    transition: component.tintsTitles ? transition : .immediate,
                     component: AnyComponent(MultilineTextWithEntitiesComponent(
                         context: component.context,
                         animationCache: component.context?.animationCache,
@@ -1359,7 +1374,8 @@ private final class ItemComponent: Component {
                         placeholderColor: component.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.1),
                         text: .plain(titleString),
                         insets: UIEdgeInsets(top: titleInset, left: 0.0, bottom: titleInset, right: 0.0),
-                        displaysAsynchronously: false
+                        displaysAsynchronously: false,
+                        tintColors: component.tintsTitles ? [component.theme.chat.inputPanel.panelControlColor] : nil
                     )),
                     environment: {},
                     containerSize: CGSize(width: 300.0, height: 100.0)

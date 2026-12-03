@@ -14,6 +14,7 @@ swift_library(
         "//submodules/MediaPlayer:UniversalMediaPlayer",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/TelegramCore:TelegramCore",
+        "//submodules/TelegramUI/Components/Chat/ChatMessageLocalTranscription",
     ],
     visibility = ["//visibility:public"],
 )

@@ -15,6 +15,8 @@ import PeerNameColorItem
 import WalletContext
 // MARK: NAGRAM
 import NagramSettings
+import NewsFeedSupport
+import PeerInfoData
 
 // MARK: NAGRAM — nagram 为独立设置分组，排在「我的资料」之后
 enum SettingsSection: Int, CaseIterable {

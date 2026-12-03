@@ -40,6 +40,19 @@ final class ProfilePaneSettingsTests: XCTestCase {
         XCTAssertFalse(user.isHidden(.files))
     }
 
+    func testExplicitOpeningRevealsOnlyItsAvailablePaneAndKeepsTheSavedOrder() {
+        let panes: [NagramProfilePane] = [.media, .gifts, .files]
+        self.settings.setProfilePaneOrder([.files, .gifts, .media], in: .channel, defaults: self.defaults)
+        self.settings.setProfilePaneHidden(true, for: .gifts, in: .channel, defaults: self.defaults)
+        self.settings.setProfilePaneHidden(true, for: .files, in: .channel, defaults: self.defaults)
+        let settings = self.settings.profilePaneSettings(for: .channel, defaults: self.defaults)
+        XCTAssertEqual(settings.visiblePanes(in: panes, revealing: nil), [.media])
+        XCTAssertEqual(settings.visiblePanes(in: panes, revealing: .gifts), [.gifts, .media])
+        XCTAssertEqual(settings.visiblePanes(in: panes, revealing: .members), [.media])
+        XCTAssertEqual(settings.visiblePanes(in: panes, revealing: nil), [.media])
+        XCTAssertEqual(self.settings.profilePaneSettings(for: .group, defaults: self.defaults).visiblePanes(in: panes, revealing: nil), panes)
+    }
+
     func testMainPaneWarningReflectsTheFirstVisibleTabAfterServerChange() {
         let panes: [NagramProfilePane] = [.gifts, .media, .files, .stories]
         func overrides(_ pane: NagramProfilePane) -> Bool {

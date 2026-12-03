@@ -1,6 +1,7 @@
 import Foundation
 import NaturalLanguage
 // MARK: NAGRAM — Nagram translation provider facade.
+import NagramSettings
 import NagramSettingsSignal
 import NagramTranslate
 import SwiftSignalKit
@@ -215,6 +216,16 @@ private func cachedChatTranslationPeerChoice(engine: TelegramEngine, peerId: Eng
 private func updateChatTranslationPeerChoice(engine: TelegramEngine, peerId: EnginePeer.Id, choice: ChatTranslationPeerChoice) -> Signal<Never, NoError> {
     return engine.itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.translationState, id: chatTranslationPeerChoiceKey(peerId: peerId), item: choice)
 }
+// MARK: NAGRAM — Keep the per-chat override and Telegram's translation state in sync on both profile screens.
+public func nagramSetProfileAutoTranslate(_ enabled: Bool, context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?) {
+    NagramSettings.shared.setAutoTranslateEnabled(enabled, accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64(), threadId: threadId)
+    let _ = updateChatTranslationStateInteractively(engine: context.engine, peerId: peerId, threadId: threadId, { $0?.withIsEnabled(enabled) }).startStandalone()
+    if enabled {
+        let _ = context.engine.messages.togglePeerMessagesTranslationHidden(peerId: peerId, hidden: false).startStandalone()
+        let _ = (chatTranslationState(context: context, peerId: peerId, threadId: threadId) |> take(1)).startStandalone()
+    }
+}
+
 public func updateChatTranslationStateInteractively(engine: TelegramEngine, peerId: EnginePeer.Id, threadId: Int64?, _ f: @escaping (ChatTranslationState?) -> ChatTranslationState?) -> Signal<Never, NoError> {
     return engine.data.get(
         TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.translationState, id: chatTranslationStateKey(peerId: peerId, threadId: threadId)),
@@ -386,12 +397,19 @@ private func chatTranslationLocationState(context: AccountContext, peerId: Engin
             baseLang = String(baseLang.dropLast(rawSuffix.count))
         }
 
+        let translationSettings: Signal<TranslationSettings, NoError> = context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.translationSettings])
+        |> map { sharedData -> TranslationSettings in
+            return sharedData.entries[ApplicationSpecificSharedDataKeys.translationSettings]?.get(TranslationSettings.self) ?? TranslationSettings.defaultSettings
+        }
+        // Only what is read below: the Translation sheet stores its language here while a chat is on screen.
+        |> distinctUntilChanged(isEqual: { lhs, rhs in
+            return lhs.translateChats == rhs.translateChats && lhs.ignoredLanguages == rhs.ignoredLanguages
+        })
+
         return combineLatest(
-            context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.translationSettings])
-            |> map { sharedData -> TranslationSettings in
-                return sharedData.entries[ApplicationSpecificSharedDataKeys.translationSettings]?.get(TranslationSettings.self) ?? TranslationSettings.defaultSettings
-            },
+            translationSettings,
             context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.AutoTranslateEnabled(id: peerId)),
+            // MARK: NAGRAM
             nagramAutoTranslateSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64(), threadId: threadId, inheritedPeerId: nagramAutoTranslateInheritedPeerId?.toInt64())
         )
         |> mapToSignal { settings, autoTranslateEnabled, nagramAutoTranslateEnabled in

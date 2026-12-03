@@ -2053,14 +2053,18 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 self.imageNode = imageNode
             }
             
-            var hasSettingsButton = false
+            var isMessage = false
+            if let contentInfo = item.contentInfo, case .message = contentInfo {
+                isMessage = true
+            }
+            let controls = UniversalVideoGalleryItemControls(isSecret: item.isSecret, isMessage: isMessage, isAnimated: isAnimated, disablePlayerControls: disablePlayerControls, disablePictureInPicture: disablePictureInPicture, forceEnablePictureInPicture: forceEnablePiP)
                         
             var barButtonItems: [UIBarButtonItem] = []
             if hasLinkedStickers {
                 self.displayStickersButton = true
             }
             
-            if forceEnablePiP || (!isAnimated && !disablePlayerControls && !disablePictureInPicture) {
+            if controls.pictureInPicture {
                 /*let rightBarButtonItem = UIBarButtonItem(image: pictureInPictureButtonImage, style: .plain, target: self, action: #selector(self.pictureInPictureButtonPressed))
                 rightBarButtonItem.accessibilityLabel = self.presentationData.strings.Gallery_VoiceOver_PictureInPicture
                 self.pictureInPictureButton = rightBarButtonItem
@@ -2126,10 +2130,6 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     hasMoreButton = true
                 }
                 
-                if !isAnimated && !disablePlayerControls {
-                    hasSettingsButton = true
-                }
-                
                 if hasMoreButton {
                     let moreMenuItem = UIBarButtonItem(customDisplayNode: self.moreBarButton)!
                     moreMenuItem.accessibilityLabel = self.presentationData.strings.Common_More
@@ -2137,11 +2137,13 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 }
             }
 
-            if hasSettingsButton {
+            if controls.settings {
                 self.settingsButtonState = ChatItemGalleryFooterContentNode.SettingsButtonState(
                     speed: nil,
                     quality: nil
                 )
+            } else {
+                self.settingsButtonState = nil
             }
             self._rightBarButtonItems.set(.single(barButtonItems))
         
@@ -3279,6 +3281,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         guard self.nativePictureInPictureContent == nil, let item = self.item, let videoNode = self.videoNode, videoNode.ownsContentNode else {
             return
         }
+        // Secret media stays in its protected viewer: without the content no path (button, link tap, automatic PiP
+        // on leaving the app) can start picture-in-picture.
+        if item.isSecret {
+            return
+        }
         
         if videoNode.getVideoLayer() == nil {
             return
@@ -3866,7 +3873,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 }
             } else {
                 // MARK: NAGRAM — Allow protected video saves when forceCopyEnabled is enabled.
-                if let (message, maybeFile, _) = strongSelf.contentInfo(), let file = maybeFile, (NagramSettings.shared.forceCopyEnabled || (!message.isCopyProtected() && !item.peerIsCopyProtected)) && message.paidContent == nil {
+                if let (message, maybeFile, _) = strongSelf.contentInfo(), let file = maybeFile, (NagramSettings.shared.forceCopyEnabled || (!message.isCopyProtected() && !item.peerIsCopyProtected)) && !message.containsSecretMedia && message.paidContent == nil {
                     items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_MenuSaveToGallery, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Download"), color: theme.actionSheet.primaryTextColor) }, action: { c, _ in
                         guard let self else {
                             c?.dismiss(result: .default, completion: nil)
@@ -4040,7 +4047,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     })))
                 }
                 // MARK: NAGRAM — Allow protected image saves when forceCopyEnabled is enabled.
-                if let (message, _, _) = strongSelf.contentInfo(), let image = message.effectiveMedia.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage, (NagramSettings.shared.forceCopyEnabled || (!message.isCopyProtected() && !item.peerIsCopyProtected)) && message.paidContent == nil {
+                if let (message, _, _) = strongSelf.contentInfo(), let image = message.effectiveMedia.first(where: { $0 is TelegramMediaImage }) as? TelegramMediaImage, (NagramSettings.shared.forceCopyEnabled || (!message.isCopyProtected() && !item.peerIsCopyProtected)) && !message.containsSecretMedia && message.paidContent == nil {
                     let context = strongSelf.context
                     var videoReference: AnyMediaReference?
                     if let video = image.video {

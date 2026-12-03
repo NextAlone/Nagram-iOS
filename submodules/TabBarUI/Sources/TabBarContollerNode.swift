@@ -10,6 +10,23 @@ import TabBarLayout
 import GlassControls
 import NagramSettings
 
+// MARK: NAGRAM — root tab identities remain available when Reduce Motion removes their animations.
+private let nagramRootTabIdentifierPrefix = "nagram.tab."
+
+public extension UITabBarItem {
+    var nagramBottomBarItemId: NagramBottomBarItemId? {
+        get {
+            guard let identifier = self.accessibilityIdentifier, identifier.hasPrefix(nagramRootTabIdentifierPrefix) else {
+                return nil
+            }
+            return NagramBottomBarItemId(rawValue: String(identifier.dropFirst(nagramRootTabIdentifierPrefix.count)))
+        }
+        set {
+            self.accessibilityIdentifier = newValue.map { nagramRootTabIdentifierPrefix + $0.rawValue }
+        }
+    }
+}
+
 final class TabBarControllerNode: ASDisplayNode {
     private struct Params: Equatable {
         let layout: ContainerViewLayout
@@ -74,10 +91,10 @@ final class TabBarControllerNode: ASDisplayNode {
     
     private var theme: PresentationTheme
     private var strings: PresentationStrings
-    private let itemSelected: (Int, Bool, [ASDisplayNode]) -> Void
-    private let itemHasDoubleTapAction: (Int) -> Bool
-    private let itemDoubleTapped: (Int) -> Void
-    private let contextAction: (Int, ContextExtractedContentContainingView, ContextGesture) -> Void
+    private let itemSelected: (UITabBarItem, Bool, [ASDisplayNode]) -> Void
+    private let itemHasDoubleTapAction: (UITabBarItem) -> Bool
+    private let itemDoubleTapped: (UITabBarItem) -> Void
+    private let contextAction: (UITabBarItem, ContextExtractedContentContainingView, ContextGesture) -> Void
     
     // MARK: NAGRAM — recreate native glass after restoring empty bottom-bar content.
     private var tabBarView = ComponentView<Empty>()
@@ -106,7 +123,9 @@ final class TabBarControllerNode: ASDisplayNode {
     private var isUpdateRequested: Bool = false
     private var isChangingSelectedIndex: Bool = false
     
-    func setCurrentController(_ controller: ViewController?) -> () -> Void {
+    /// `isInPlace`: the controller's node is already in the hierarchy beside the previous one's (`insertNeighbourController`,
+    /// after a swipe between tabs) and stays there: inserting it again would take its view out and put it back.
+    func setCurrentController(_ controller: ViewController?, isInPlace: Bool = false) -> () -> Void {
         guard controller !== self.currentController else {
             return {}
         }
@@ -114,10 +133,12 @@ final class TabBarControllerNode: ASDisplayNode {
         let previousNode = self.currentController?.displayNode
         self.currentController = controller
         if let currentControllerNode = self.currentController?.displayNode {
-            if let previousNode {
-                self.insertSubnode(currentControllerNode, aboveSubnode: previousNode)
-            } else {
-                self.insertSubnode(currentControllerNode, at: 0)
+            if !(isInPlace && currentControllerNode.supernode === self) {
+                if let previousNode {
+                    self.insertSubnode(currentControllerNode, aboveSubnode: previousNode)
+                } else {
+                    self.insertSubnode(currentControllerNode, at: 0)
+                }
             }
             if let tabBarView = self.tabBarView.view {
                 self.view.bringSubviewToFront(tabBarView)
@@ -129,6 +150,22 @@ final class TabBarControllerNode: ASDisplayNode {
                 previousNode?.removeFromSupernode()
             }
         }
+    }
+    
+    /// Puts the content of a tab next to the current one into the hierarchy for a swipe between tabs: right above the
+    /// current tab's content (the two are side by side), so under the bar.
+    func insertNeighbourController(_ controller: ViewController) {
+        let neighbourNode = controller.displayNode
+        if let currentNode = self.currentController?.displayNode, currentNode !== neighbourNode, currentNode.supernode === self {
+            self.insertSubnode(neighbourNode, aboveSubnode: currentNode)
+        } else {
+            self.insertSubnode(neighbourNode, at: 0)
+        }
+    }
+    
+    /// The bottom inset the last layout pass gave the current tab; nil before one, and when the tab keeps its own.
+    var currentBottomInset: CGFloat? {
+        return self.layoutResult?.bottomInset
     }
 
     var currentSearchNode: ASDisplayNode? {
@@ -144,7 +181,7 @@ final class TabBarControllerNode: ASDisplayNode {
         return !self.tabBarHidden && self.currentController?.toolbar == nil && self.appliedPlacement?.placement == nil && NagramSettings.shared.bottomBarSettings.isVisible(.search)
     }
     
-    init(theme: PresentationTheme, strings: PresentationStrings, itemSelected: @escaping (Int, Bool, [ASDisplayNode]) -> Void, itemHasDoubleTapAction: @escaping (Int) -> Bool, itemDoubleTapped: @escaping (Int) -> Void, contextAction: @escaping (Int, ContextExtractedContentContainingView, ContextGesture) -> Void, swipeAction: @escaping (Int, TabBarItemSwipeDirection) -> Void, toolbarActionSelected: @escaping (ToolbarActionOption) -> Void, disabledPressed: @escaping () -> Void, activateSearch: @escaping () -> Void, deactivateSearch: @escaping () -> Void) {
+    init(theme: PresentationTheme, strings: PresentationStrings, itemSelected: @escaping (UITabBarItem, Bool, [ASDisplayNode]) -> Void, itemHasDoubleTapAction: @escaping (UITabBarItem) -> Bool, itemDoubleTapped: @escaping (UITabBarItem) -> Void, contextAction: @escaping (UITabBarItem, ContextExtractedContentContainingView, ContextGesture) -> Void, swipeAction: @escaping (Int, TabBarItemSwipeDirection) -> Void, toolbarActionSelected: @escaping (ToolbarActionOption) -> Void, disabledPressed: @escaping () -> Void, activateSearch: @escaping () -> Void, deactivateSearch: @escaping () -> Void) {
         self.theme = theme
         self.strings = strings
         self.itemSelected = itemSelected
@@ -238,6 +275,9 @@ final class TabBarControllerNode: ASDisplayNode {
         if let layoutResult = self.layoutResult, layoutResult.params == params {
             return layoutResult.bottomInset
         } else {
+            if case .tablet = params.layout.deviceMetrics.type, self.layoutResult?.params.layout.inputHeight != params.layout.inputHeight {
+                keyboardFrameLog("TabBar inputHeight=\(String(describing: params.layout.inputHeight)) width=\(params.layout.size.width)")
+            }
             let bottomInset = self.updateImpl(params: params, transition: transition)
             self.layoutResult = LayoutResult(params: params, bottomInset: bottomInset)
             return bottomInset
@@ -249,29 +289,11 @@ final class TabBarControllerNode: ASDisplayNode {
         self.view.setNeedsLayout()
     }
 
-    private func nagramItemId(for item: UITabBarItem) -> NagramBottomBarItemId? {
-        switch item.animationName {
-        case "TabContacts":
-            return .contacts
-        case "TabCalls":
-            return .calls
-        case "TabChats":
-            return .chats
-        case "TabSettings":
-            return .settings
-        default:
-            if item.ringSelection {
-                return .settings
-            }
-            return nil
-        }
-    }
-
     // MARK: NAGRAM — the bar's items as configured: the bottom row and the standalone slot, limited to
     // tabs this controller has. Shared by the layout pass and the side placement so they agree.
     private func nagramVisibleItemIds(settings: NagramBottomBarSettings) -> (bottom: [NagramBottomBarItemId], external: NagramBottomBarItemId?) {
-        let availableIds = Set(self.tabBarItems.compactMap { self.nagramItemId(for: $0.item) })
-        let bottom = settings.visibleBottomItems.filter { $0 == .search || availableIds.contains($0) }
+        let availableIds = Set(self.tabBarItems.compactMap { $0.item.nagramBottomBarItemId })
+        let bottom = settings.visibleBottomItems(newsTabAvailable: availableIds.contains(.news), callsTabAvailable: availableIds.contains(.calls)).filter { availableIds.contains($0) }
         let external: NagramBottomBarItemId?
         if let externalItemId = settings.externalItem, externalItemId != .search, !settings.hiddenItems.contains(externalItemId), availableIds.contains(externalItemId) {
             external = externalItemId
@@ -314,11 +336,9 @@ final class TabBarControllerNode: ASDisplayNode {
         }
         
         let bottomBarSettings = params.nagramBottomBarSettings
-        let tabBarItemsById: [NagramBottomBarItemId: (index: Int, item: TabBarNodeItem)] = Dictionary(uniqueKeysWithValues: self.tabBarItems.enumerated().compactMap { index, item -> (NagramBottomBarItemId, (Int, TabBarNodeItem))? in
-            guard let id = self.nagramItemId(for: item.item) else {
-                return nil
-            }
-            return (id, (index, item))
+        // MARK: NAGRAM — callbacks follow their item even when Calls or News moves while a tap is pending.
+        let tabBarItemsById = Dictionary(uniqueKeysWithValues: self.tabBarItems.compactMap { item in
+            item.item.nagramBottomBarItemId.map { ($0, item.item) }
         })
         let makeComponentItem: (NagramBottomBarItemId) -> TabBarComponent.Item? = { [weak self] id in
             guard let self else {
@@ -337,17 +357,16 @@ final class TabBarControllerNode: ASDisplayNode {
             guard let item = tabBarItemsById[id] else {
                 return nil
             }
-            let index = item.index
             return TabBarComponent.Item(
-                content: .tabBarItem(item.item.item),
+                content: .tabBarItem(item),
                 action: { [weak self] isLongTap in
-                    self?.itemSelected(index, isLongTap, [])
+                    self?.itemSelected(item, isLongTap, [])
                 },
-                doubleTapAction: self.itemHasDoubleTapAction(index) ? { [weak self] in
-                    self?.itemDoubleTapped(index)
+                doubleTapAction: self.itemHasDoubleTapAction(item) ? { [weak self] in
+                    self?.itemDoubleTapped(item)
                 } : nil,
                 contextAction: { [weak self] gesture, sourceView in
-                    self?.contextAction(index, sourceView, gesture)
+                    self?.contextAction(item, sourceView, gesture)
                 }
             )
         }
@@ -428,6 +447,7 @@ final class TabBarControllerNode: ASDisplayNode {
         let searchIsVisible = sidePlacement == nil && bottomBarSettings.isVisible(.search)
         let hasVisibleSearch = searchIsVisible && tabBarSearchState != nil
         let hasTabBarItems = !visibleComponentItems.isEmpty
+        let searchMode = bottomBarSettings.effectiveSearchMode(hasVisibleBottomItems: hasTabBarItems) // MARK: NAGRAM
         let hasVisibleTabBarContent = hasTabBarItems || externalComponentItem != nil || hasVisibleSearch
         if let previousState = self.tabBarContentState {
             if (!previousState.hasItems && hasTabBarItems) || (!previousState.hasContent && hasVisibleTabBarContent) {
@@ -454,7 +474,8 @@ final class TabBarControllerNode: ASDisplayNode {
         if self.tabBarView.view == nil {
             tabBarTransition = .immediate
         }
-        let nagramLayoutItemCount = max(visibleComponentItems.count, NagramBottomBarSettings.defaultBottomItems.count)
+        // MARK: NAGRAM — retain the four-slot width until five buttons actually share the row.
+        let nagramLayoutItemCount = max(visibleComponentItems.count, 4)
         let tabBarSize = self.tabBarView.update(
             transition: tabBarTransition,
             component: AnyComponent(TabBarComponent(
@@ -465,7 +486,7 @@ final class TabBarControllerNode: ASDisplayNode {
                 search: searchIsVisible ? tabBarSearchState.flatMap { tabBarSearchState in
                     return TabBarComponent.Search(
                         isActive: tabBarSearchState.isActive,
-                        showsButton: bottomBarSettings.searchMode != .bar,
+                        showsButton: searchMode != .bar,
                         activate: { [weak self] in
                             guard let self else {
                                 return
@@ -508,7 +529,7 @@ final class TabBarControllerNode: ASDisplayNode {
                 centeredX = floor((params.layout.size.width - tabBarSize.width) * 0.5)
             }
             let tabBarOriginX: CGFloat
-            let onlySearchButton = hasVisibleSearch && bottomBarSettings.searchMode != .bar && visibleComponentItems.isEmpty && externalComponentItem == nil && tabBarSearchState?.isActive != true
+            let onlySearchButton = hasVisibleSearch && searchMode != .bar && !hasTabBarItems && externalComponentItem == nil && tabBarSearchState?.isActive != true
             let fillsAvailableWidth = !onlySearchButton && (bottomBarSettings.buttonWidthFillRatio >= 100 || externalComponentItem != nil || hasVisibleSearch)
             if onlySearchButton {
                 tabBarOriginX = params.layout.size.width - tabBarSideInset - tabBarSize.width

@@ -13,6 +13,7 @@ import TelegramCore
 import Display
 import GalleryUI
 import NagramSettings // MARK: NAGRAM
+import PeerInfoData
 
 final class PeerInfoEditingAvatarNode: ASDisplayNode {
     private let context: AccountContext

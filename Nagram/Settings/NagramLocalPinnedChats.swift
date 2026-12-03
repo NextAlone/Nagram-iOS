@@ -50,6 +50,20 @@ public extension NagramSettings {
         return true
     }
 
+    /// Returns the locally stored order for a drag. A stale row must not restore a chat that was just unpinned.
+    static func reorderedLocalPinnedChatIds(_ ids: [Int64], moving id: Int64, relativeTo referenceId: Int64, after: Bool) -> [Int64]? {
+        guard id != referenceId, let from = ids.firstIndex(of: id) else {
+            return nil
+        }
+        var reordered = ids
+        reordered.remove(at: from)
+        guard let index = reordered.firstIndex(of: referenceId) else {
+            return nil
+        }
+        reordered.insert(id, at: after ? index + 1 : index)
+        return reordered == ids ? nil : reordered
+    }
+
     func removeLocalPinnedChat(_ peerId: Int64, accountPeerId: Int64) {
         let values = self.localPinnedChatIds(accountPeerId: accountPeerId)
         guard values.contains(peerId) else {

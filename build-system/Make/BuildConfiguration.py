@@ -35,7 +35,7 @@ class BuildConfiguration:
         self.enable_icloud = enable_icloud
 
     # MARK: NAGRAM — Generate capability flags from the main app entitlements.
-    def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, app_entitlements, path):
+    def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, app_entitlements, path, has_widget_runtime_profile=False):
         string = ''
         string += 'telegram_bazel_path = "{}"\n'.format(bazel_path)
         string += 'telegram_use_xcode_managed_codesigning = {}\n'.format('True' if use_xcode_managed_codesigning else 'False')
@@ -57,6 +57,8 @@ class BuildConfiguration:
             sensitive_analysis = self.bundle_id == 'xyz.nextalone.nagram'
         string += 'nagram_enable_sensitive_content_analysis = {}\n'.format(sensitive_analysis)
         string += 'telegram_enable_watch = True\n'
+        # The message widget runtime extension is embedded only when its profile was found (Telegram/BUILD).
+        string += 'telegram_has_widget_runtime_extension = {}\n'.format('True' if has_widget_runtime_profile else 'False')
 
         if os.path.exists(path):
             os.remove(path)
@@ -162,7 +164,8 @@ def copy_profiles_from_directory(source_path, destination_path, team_id, bundle_
         '.watchkitapp': 'WatchApp',
         '.watchkitapp.watchkitextension': 'WatchExtension',
         '.Widget': 'Widget',
-        '.BroadcastUpload': 'BroadcastUpload'
+        '.BroadcastUpload': 'BroadcastUpload',
+        '.WidgetRuntime': 'WidgetRuntime'
     }
 
     for file_name in os.listdir(source_path):

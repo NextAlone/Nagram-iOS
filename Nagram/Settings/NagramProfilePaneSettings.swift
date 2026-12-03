@@ -70,6 +70,11 @@ public struct NagramProfilePaneSettings: Equatable {
         return reorderProfilePanes(available, by: self.order.compactMap(NagramProfilePane.init(rawValue:)))
     }
 
+    /// An explicit media, gift or album entry may show its hidden tab for this visit.
+    public func visiblePanes(in available: [NagramProfilePane], revealing explicitPane: NagramProfilePane?) -> [NagramProfilePane] {
+        return self.ordered(available).filter { $0 == explicitPane || !self.isHidden($0) }
+    }
+
     public func overridesMainPane(_ pane: NagramProfilePane, in available: [NagramProfilePane]) -> Bool {
         let serverOrder = [pane] + available.filter { $0 != pane }
         return self.ordered(serverOrder).first(where: { !self.isHidden($0) }) != pane

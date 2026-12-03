@@ -6,6 +6,7 @@ import Foundation
 import ItemListUI
 import NagramSettings
 import NagramStrings
+import NewsFeedSupport
 import PresentationDataUtils
 import SwiftSignalKit
 import TabBarComponent
@@ -225,11 +226,13 @@ private enum NagramBottomBarEntry: ItemListNodeEntry {
                 arguments.setTitle(value)
             }, action: {})
         case let .visibility(_, section, title, settings, itemTitles):
-            let visibleBottomItems = Set(settings.visibleBottomItems)
-            let chips = NagramBottomBarItemId.allCases.map { id in
-                let isSelected = settings.isVisible(id)
-                let isEnabled = id == .search || !isSelected || !visibleBottomItems.contains(id) || settings.canHide(id)
-                return NagramBottomBarChipRowItem.Chip(id: id.rawValue, title: itemTitles[id] ?? id.rawValue, isSelected: isSelected, isEnabled: isEnabled)
+            let newsTabAvailable = itemTitles[.news] != nil
+            let visibleBottomItems = Set(nagramEditableBottomItems(settings, newsTabAvailable: newsTabAvailable))
+            let chips = NagramBottomBarItemId.allCases.compactMap { id -> NagramBottomBarChipRowItem.Chip? in
+                guard let title = itemTitles[id] else { return nil }
+                let isSelected = visibleBottomItems.contains(id) || settings.isVisible(id)
+                let isEnabled = !visibleBottomItems.contains(id) || (settings.isVisible(id) && settings.canHide(id))
+                return NagramBottomBarChipRowItem.Chip(id: id.rawValue, title: title, isSelected: isSelected, isEnabled: isEnabled)
             }
             return NagramBottomBarChipRowItem(theme: presentationData.theme, title: title, chips: chips, sectionId: section, selected: { rawValue in
                 guard let id = NagramBottomBarItemId(rawValue: rawValue) else {
@@ -240,7 +243,7 @@ private enum NagramBottomBarEntry: ItemListNodeEntry {
                         settings.toggleHidden(.search)
                     } else {
                         if settings.isVisible(id) {
-                            settings.hide(id)
+                            settings.hide(id, newsTabAvailable: newsTabAvailable)
                         } else {
                             settings.moveToBottom(id, at: settings.bottomItems.count)
                         }
@@ -269,22 +272,10 @@ private enum NagramBottomBarEntry: ItemListNodeEntry {
     }
 }
 
-private func nagramBottomBarSettingsCanUseSearchBar(_ settings: NagramBottomBarSettings) -> Bool {
-    return settings.isVisible(.search) && settings.visibleBottomItems.isEmpty
-}
-
-private func nagramBottomBarSettingsNormalizedForLayout(_ settings: NagramBottomBarSettings) -> NagramBottomBarSettings {
-    var result = settings
-    if result.searchMode == .bar && !nagramBottomBarSettingsCanUseSearchBar(result) {
-        result.setSearchMode(.button)
-    }
-    return result
-}
-
-private func nagramBottomBarSettings(_ settings: NagramBottomBarSettings, applyingShowCallsTab showCallsTab: Bool) -> NagramBottomBarSettings {
-    var result = settings
-    result.setVisible(.calls, visible: showCallsTab)
-    return nagramBottomBarSettingsNormalizedForLayout(result)
+private func nagramEditableBottomItems(_ settings: NagramBottomBarSettings, newsTabAvailable: Bool) -> [NagramBottomBarItemId] {
+    var previewSettings = settings
+    previewSettings.isBottomBarVisible = true
+    return previewSettings.visibleBottomItems(newsTabAvailable: newsTabAvailable)
 }
 
 public func nagramBottomBarSettingsController(context: AccountContext, focusOnRow: String? = nil) -> ViewController {
@@ -298,11 +289,23 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var currentShowCallsTab = CallListSettings.defaultSettings.showTab
     var pendingShowCallsTab: Bool?
+    var newsTabAvailable = isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: context.isPremium)
+
+    func currentSettings() -> NagramBottomBarSettings {
+        var settings = NagramSettings.shared.bottomBarSettings
+        if settings.isVisible(.calls) != currentShowCallsTab {
+            if currentShowCallsTab {
+                settings.show(.calls)
+            } else {
+                settings.hide(.calls, newsTabAvailable: newsTabAvailable)
+            }
+        }
+        return settings
+    }
 
     let saveSettings: (NagramBottomBarSettings) -> Void = { settings in
-        let normalizedSettings = nagramBottomBarSettingsNormalizedForLayout(settings)
-        let nextShowCallsTab = normalizedSettings.isVisible(.calls)
-        NagramSettings.shared.bottomBarSettings = normalizedSettings
+        let nextShowCallsTab = settings.isVisible(.calls)
+        NagramSettings.shared.bottomBarSettings = settings
         if nextShowCallsTab != currentShowCallsTab {
             currentShowCallsTab = nextShowCallsTab
             pendingShowCallsTab = nextShowCallsTab
@@ -313,8 +316,13 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
     }
 
     let arguments = NagramBottomBarArguments(update: { update in
-        var settings = nagramBottomBarSettings(NagramSettings.shared.bottomBarSettings, applyingShowCallsTab: currentShowCallsTab)
+        var settings = currentSettings()
+        let previousItems = nagramEditableBottomItems(settings, newsTabAvailable: newsTabAvailable)
         update(&settings)
+        // Choosing a new bottom button makes room for it. Account eligibility alone changes only the presentation.
+        if settings.searchMode == .bar && nagramEditableBottomItems(settings, newsTabAvailable: newsTabAvailable).contains(where: { !previousItems.contains($0) }) {
+            settings.setSearchMode(.button)
+        }
         saveSettings(settings)
         bump()
     }, option: { option in
@@ -337,10 +345,11 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
             ]
         case .searchMode:
             titleKey = "Nagram.BottomBarLayout.SearchStyle"
-            let settings = nagramBottomBarSettings(NagramSettings.shared.bottomBarSettings, applyingShowCallsTab: currentShowCallsTab)
+            let settings = currentSettings()
+            let canUseSearchBar = settings.isVisible(.search) && nagramEditableBottomItems(settings, newsTabAvailable: newsTabAvailable).isEmpty
             items = [
                 ("Nagram.BottomBarLayout.SearchStyle.button", { $0.setSearchMode(.button) })
-            ] + (nagramBottomBarSettingsCanUseSearchBar(settings) ? [
+            ] + (canUseSearchBar ? [
                 ("Nagram.BottomBarLayout.SearchStyle.bar", { $0.setSearchMode(.bar) })
             ] : [])
         }
@@ -349,7 +358,7 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
         for (key, apply) in items {
             actionItems.append(ActionSheetButtonItem(title: ngI18n(key, lang), color: .accent, action: {
                 dismissAction()
-                var settings = nagramBottomBarSettings(NagramSettings.shared.bottomBarSettings, applyingShowCallsTab: currentShowCallsTab)
+                var settings = currentSettings()
                 apply(&settings)
                 saveSettings(settings)
                 bump()
@@ -388,15 +397,24 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
         return context.sharedContext.mainWindow?.viewController?.view.window
     })
 
+    let newsAvailability = context.engine.data.subscribe(
+        TelegramEngine.EngineData.Item.Configuration.App(),
+        TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
+    )
+    |> map { configuration, peer in isNewsFeedEnabled(appConfiguration: configuration, isPremium: peer?.isPremium ?? false) }
+    |> distinctUntilChanged
+
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
         updatePromise.get(),
+        newsAvailability,
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
             return sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self)?.showTab ?? CallListSettings.defaultSettings.showTab
         }
     )
-    |> map { presentationData, _, showCallsTab -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, _, available, showCallsTab -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        newsTabAvailable = available
         if let pendingShowCallsTabValue = pendingShowCallsTab {
             if showCallsTab == pendingShowCallsTabValue {
                 pendingShowCallsTab = nil
@@ -406,14 +424,18 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
             currentShowCallsTab = showCallsTab
         }
         let lang = presentationData.strings.baseLanguageCode
-        let settings = nagramBottomBarSettings(NagramSettings.shared.bottomBarSettings, applyingShowCallsTab: currentShowCallsTab)
-        let itemTitles: [NagramBottomBarItemId: String] = [
+        let settings = currentSettings()
+        let searchMode = settings.effectiveSearchMode(hasVisibleBottomItems: !nagramEditableBottomItems(settings, newsTabAvailable: newsTabAvailable).isEmpty)
+        var itemTitles: [NagramBottomBarItemId: String] = [
             .contacts: ngI18n("Nagram.BottomBarLayout.Item.contacts", lang),
             .calls: ngI18n("Nagram.BottomBarLayout.Item.calls", lang),
             .chats: ngI18n("Nagram.BottomBarLayout.Item.chats", lang),
             .settings: ngI18n("Nagram.BottomBarLayout.Item.settings", lang),
             .search: ngI18n("Nagram.BottomBarLayout.Item.search", lang)
         ]
+        if newsTabAvailable {
+            itemTitles[.news] = presentationData.strings.News_Title
+        }
 
         let alignmentLabel: String
         switch settings.alignment {
@@ -452,7 +474,7 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
         entries.append(contentsOf: [
             .header(stableId: 10, section: 2, text: ngI18n("Nagram.BottomBarLayout.BottomBar", lang)),
             .visibility(stableId: 11, section: 2, title: ngI18n("Nagram.BottomBarLayout.Visibility", lang), settings: settings, itemTitles: itemTitles),
-            .disclosure(stableId: 12, section: 2, title: ngI18n("Nagram.BottomBarLayout.SearchStyle", lang), label: settings.searchMode == .bar ? ngI18n("Nagram.BottomBarLayout.SearchStyle.bar", lang) : ngI18n("Nagram.BottomBarLayout.SearchStyle.button", lang), option: .searchMode),
+            .disclosure(stableId: 12, section: 2, title: ngI18n("Nagram.BottomBarLayout.SearchStyle", lang), label: searchMode == .bar ? ngI18n("Nagram.BottomBarLayout.SearchStyle.bar", lang) : ngI18n("Nagram.BottomBarLayout.SearchStyle.button", lang), option: .searchMode),
             .toggle(stableId: 13, section: 2, title: ngI18n("Nagram.BottomBarLayout.ShowLabels", lang), value: settings.showLabels, option: .labels),
             .slider(stableId: 14, section: 2, title: ngI18n("Nagram.BottomBarLayout.ButtonWidth", lang), value: settings.buttonWidthFillRatio),
             .disclosure(stableId: 15, section: 2, title: ngI18n("Nagram.BottomBarLayout.Alignment", lang), label: settings.buttonWidthFillRatio >= 100 ? ngI18n("Nagram.BottomBarLayout.Alignment.disabled", lang) : alignmentLabel, option: .alignment),
@@ -558,10 +580,20 @@ private final class NagramBottomBarChipRowItemNode: ListViewItemNode, ItemListIt
     }
 
     func asyncLayout() -> (_ item: NagramBottomBarChipRowItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
-        return { item, params, neighbors in
+        return { [self] item, params, neighbors in
             let separatorHeight = UIScreenPixel
             let separatorRightInset: CGFloat = 16.0
-            let contentHeight: CGFloat = 84.0
+            let gap: CGFloat = 7.0
+            let availableWidth = max(1.0, params.width - params.leftInset - params.rightInset - 32.0)
+            let font = Font.medium(13.0)
+            let widestTitle = item.chips.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0.0
+            let minimumWidth = max(44.0, ceil(widestTitle) + 12.0)
+            let maxColumns = max(1, Int((availableWidth + gap) / (minimumWidth + gap)))
+            let rows = max(1, (item.chips.count + maxColumns - 1) / maxColumns)
+            let columns = max(1, (item.chips.count + rows - 1) / rows)
+            let chipWidth = floor((availableWidth - gap * CGFloat(columns - 1)) / CGFloat(columns))
+            let chipHeight: CGFloat = 30.0
+            let contentHeight: CGFloat = 84.0 + CGFloat(rows - 1) * (chipHeight + gap)
             let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: contentHeight), insets: itemListNeighborsGroupedInsets(neighbors, params))
             let insets = layout.insets
             return (layout, { [weak self] in
@@ -618,16 +650,12 @@ private final class NagramBottomBarChipRowItemNode: ListViewItemNode, ItemListIt
                 self.titleLabel.textColor = item.theme.list.itemPrimaryTextColor
                 self.titleLabel.frame = CGRect(x: params.leftInset + 16.0, y: 12.0, width: params.width - params.leftInset - params.rightInset - 32.0, height: 22.0)
 
-                let availableWidth = params.width - params.leftInset - params.rightInset - 32.0
-                let gap: CGFloat = 7.0
-                let chipCount = max(1, item.chips.count)
-                let chipWidth = floor((availableWidth - gap * CGFloat(chipCount - 1)) / CGFloat(chipCount))
                 var activeIds = Set<String>()
                 for (index, chip) in item.chips.enumerated() {
                     activeIds.insert(chip.id)
                     let button = self.button(for: chip.id)
                     button.chipId = chip.id
-                    button.frame = CGRect(x: params.leftInset + 16.0 + CGFloat(index) * (chipWidth + gap), y: 44.0, width: chipWidth, height: 30.0)
+                    button.frame = CGRect(x: params.leftInset + 16.0 + CGFloat(index % columns) * (chipWidth + gap), y: 44.0 + CGFloat(index / columns) * (chipHeight + gap), width: chipWidth, height: chipHeight)
                     self.configure(button: button, chip: chip, theme: item.theme)
                 }
                 for (id, button) in self.buttons {
@@ -783,7 +811,7 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
     }
 
     func asyncLayout() -> (_ item: NagramBottomBarPreviewItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, () -> Void) {
-        return { item, params, neighbors in
+        return { [self] item, params, neighbors in
             let height: CGFloat = 228.0
             let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: height), insets: itemListNeighborsGroupedInsets(neighbors, params))
             return (layout, { [weak self] in
@@ -867,6 +895,8 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
                 icon = .animation(name: "TabCalls", offset: .zero)
             case .chats:
                 icon = .animation(name: "TabChats", offset: .zero)
+            case .news:
+                icon = .bundleIcon(name: "Chat List/Tabs/IconNews")
             case .settings:
                 icon = .animation(name: "TabSettings", offset: .zero)
             case .search:
@@ -881,25 +911,26 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
             )
         }
 
-        let visibleBottomItems = previewSettings.visibleBottomItems
+        let visibleBottomItems = self.previewVisibleBottomItems()
         let visibleComponentItems = visibleBottomItems.map(makeComponentItem)
         let externalComponentItem: TabBarComponent.Item?
-        if let externalItem = previewSettings.externalItem, externalItem != .search, !previewSettings.hiddenItems.contains(externalItem) {
+        if let externalItem = previewSettings.externalItem, externalItem != .search, item.itemTitles[externalItem] != nil, !previewSettings.hiddenItems.contains(externalItem) {
             externalComponentItem = makeComponentItem(externalItem)
         } else {
             externalComponentItem = nil
         }
 
         let searchIsVisible = previewSettings.isVisible(.search)
+        let searchMode = previewSettings.effectiveSearchMode(hasVisibleBottomItems: !visibleBottomItems.isEmpty)
         let search = searchIsVisible ? TabBarComponent.Search(
             isActive: false,
-            showsButton: previewSettings.searchMode != .bar,
+            showsButton: searchMode != .bar,
             activate: {},
             deactivate: {}
         ) : nil
 
         let selectedId = self.componentIdsByItemId[.chats] ?? visibleBottomItems.compactMap { self.componentIdsByItemId[$0] }.first ?? previewSettings.externalItem.flatMap { self.componentIdsByItemId[$0] }
-        let layoutItemCount = max(visibleComponentItems.count, NagramBottomBarSettings.defaultBottomItems.count)
+        let layoutItemCount = max(visibleComponentItems.count, 4)
         // Lists on iPad and in split view inset their content; keep the bar inside those insets or it gets clipped.
         let previewSideInset: CGFloat = 12.0
         let previewLeft = params.leftInset + previewSideInset
@@ -951,7 +982,7 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
             }
             tabBarView.isHidden = false
 
-            let onlySearchButton = searchIsVisible && previewSettings.searchMode != .bar && visibleComponentItems.isEmpty && externalComponentItem == nil
+            let onlySearchButton = searchIsVisible && searchMode != .bar && visibleComponentItems.isEmpty && externalComponentItem == nil
             let fillsAvailableWidth = !onlySearchButton && (previewSettings.buttonWidthFillRatio >= 100 || externalComponentItem != nil || searchIsVisible)
             let tabBarX: CGFloat
             if onlySearchButton {
@@ -1011,25 +1042,40 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
         switch gesture.state {
         case .began:
             self.draggingItem = self.itemId(at: point)
-        case .ended, .cancelled:
+        case .ended:
             guard let draggingItem = self.draggingItem else {
                 return
             }
             self.draggingItem = nil
+            guard let item = self.item, item.itemTitles[draggingItem] != nil else {
+                return
+            }
             if self.externalFrame.insetBy(dx: -16.0, dy: -16.0).contains(point) {
-                self.item?.update { settings in
+                item.update { settings in
                     settings.moveToExternal(draggingItem)
                 }
             } else if self.bottomFrame.insetBy(dx: -16.0, dy: -16.0).contains(point) {
-                let visibleItems = self.previewVisibleBottomItems()
-                var targetIndex = self.targetBottomIndex(at: point, visibleItems: visibleItems)
-                if let sourceIndex = visibleItems.firstIndex(of: draggingItem), targetIndex > sourceIndex {
-                    targetIndex -= 1
-                }
-                self.item?.update { settings in
+                let previousOrder = self.previewVisibleBottomItems()
+                let visibleItems = previousOrder.filter { $0 != draggingItem }
+                let index = self.targetBottomIndex(at: point, visibleItems: visibleItems)
+                guard previousOrder.firstIndex(of: draggingItem) != index else { return }
+                let nextItem = index < visibleItems.count ? visibleItems[index] : nil
+                item.update { settings in
+                    let remaining = settings.bottomItems.filter { $0 != draggingItem }
+                    // Insert beside the visible drop target even if an unavailable News tab occupies another slot.
+                    let targetIndex: Int
+                    if let nextItem, let before = remaining.firstIndex(of: nextItem) {
+                        targetIndex = before
+                    } else if let lastItem = visibleItems.last, let after = remaining.firstIndex(of: lastItem) {
+                        targetIndex = after + 1
+                    } else {
+                        targetIndex = remaining.count
+                    }
                     settings.moveToBottom(draggingItem, at: targetIndex)
                 }
             }
+        case .cancelled, .failed:
+            self.draggingItem = nil
         default:
             break
         }
@@ -1055,7 +1101,7 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
         if let item = self.item, item.settings.isVisible(.search), self.externalFrame.insetBy(dx: -8.0, dy: -8.0).contains(point) {
             return .search
         }
-        if let match = self.itemFrames.first(where: { $0.value.insetBy(dx: -8.0, dy: -8.0).contains(point) }) {
+        if let item = self.item, let match = self.itemFrames.first(where: { item.settings.isVisible($0.key) && $0.value.insetBy(dx: -8.0, dy: -8.0).contains(point) }) {
             return match.key
         }
         return nil
@@ -1065,9 +1111,7 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
         guard let item = self.item else {
             return []
         }
-        var settings = item.settings
-        settings.isBottomBarVisible = true
-        return settings.visibleBottomItems
+        return nagramEditableBottomItems(item.settings, newsTabAvailable: item.itemTitles[.news] != nil)
     }
 
     private func targetBottomIndex(at point: CGPoint, visibleItems: [NagramBottomBarItemId]) -> Int {
