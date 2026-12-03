@@ -1,5 +1,6 @@
 import AccountContext
 import AppBundle
+import ChatMessageLocalTranscription
 import Foundation
 import LocalAudioTranscription
 import NagramSettings
@@ -37,6 +38,7 @@ public final class NagramTranscriptionService {
         let work = MetaDisposable()
         let lifecycle = DisposableSet()
         var source: AudioTranscriptionMessageAttribute.Source = .telegram
+        var usesNativeTranscription = false
         var finishing = false
         init(context: AccountContext, key: Key) { self.context = context; self.key = key }
         deinit { self.work.dispose(); self.lifecycle.dispose() }
@@ -102,6 +104,7 @@ public final class NagramTranscriptionService {
         let provider = NagramSettings.shared.sttProvider
         let external = provider == Self.openAICompatibleProvider
         let systemSpeech = provider == Self.systemSpeechProvider
+        job.usesNativeTranscription = !external && !systemSpeech && LocalMessageTranscription.isEnabled(context: context, peerId: messageId.peerId)
         let local = systemSpeech || (!external && context.sharedContext.immediateExperimentalUISettings.localTranscription)
         let appLanguageCode = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
         job.source = external ? .external : (local ? .local : .telegram)
@@ -114,6 +117,7 @@ public final class NagramTranscriptionService {
         }
 
         let signal: Signal<Void, NagramTranscriptionError> = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
+        |> deliverOnMainQueue
         |> castError(NagramTranscriptionError.self)
         |> mapToSignal { message -> Signal<Void, NagramTranscriptionError> in
             guard let message, message.id.namespace == Namespaces.Message.Cloud,
@@ -125,10 +129,28 @@ public final class NagramTranscriptionService {
             if !force, let attribute = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute, !attribute.isPending, !attribute.text.isEmpty {
                 return .single(())
             }
+            if job.usesNativeTranscription {
+                return LocalMessageTranscription.shared.transcribe(context: context, message: message)
+                |> castError(NagramTranscriptionError.self)
+                |> mapToSignal { outcome -> Signal<Void, NagramTranscriptionError> in
+                    switch outcome {
+                    case .local: return .single(())
+                    case .failed: return .fail(.configuration(context.sharedContext.currentPresentationData.with { $0.strings.Message_AudioTranscription_ErrorOnDevice }))
+                    case .cancelled: return .fail(.cancelled)
+                    }
+                }
+            }
+            func replaceOnDeviceTranscription() {
+                LocalMessageTranscription.shared.cancel(context: context, messageId: messageId)
+                if LocalMessageTranscription.isMadeOnDevice(message) {
+                    LocalMessageTranscription.forgetOnDevice(context: context, messageId: messageId)
+                }
+            }
             if systemSpeech, let duration = file.duration, duration > NagramSystemSpeechTranscriptionProvider.maximumDuration {
                 return .fail(.tooLong(Int(NagramSystemSpeechTranscriptionProvider.maximumDuration)))
             }
             if !external && !local {
+                replaceOnDeviceTranscription()
                 // Telegram remains authoritative for Premium, boost and trial eligibility.
                 return context.engine.messages.transcribeAudio(messageId: messageId)
                 |> castError(NagramTranscriptionError.self)
@@ -153,7 +175,9 @@ public final class NagramTranscriptionService {
                 preflight = .single(nil)
             }
             return preflight
+            |> deliverOnMainQueue
             |> mapToSignal { systemLocale -> Signal<Void, NagramTranscriptionError> in
+                replaceOnDeviceTranscription()
                 let begin = external
                     ? context.engine.messages.beginExternalAudioTranscription(messageId: messageId, requestId: job.requestId)
                     : context.engine.messages.beginLocalAudioTranscription(messageId: messageId, requestId: job.requestId)
@@ -202,13 +226,13 @@ public final class NagramTranscriptionService {
                 }
             }
         }
-        |> timeout(systemSpeech ? NagramSystemSpeechTranscriptionProvider.jobTimeout : 300, queue: Queue.mainQueue(), alternate: .fail(.timeout))
         |> deliverOnMainQueue
+        let timedSignal = job.usesNativeTranscription ? signal : (signal |> timeout(systemSpeech ? NagramSystemSpeechTranscriptionProvider.jobTimeout : 300, queue: Queue.mainQueue(), alternate: .fail(.timeout)))
 
         // Install the holder first: Signal.start may synchronously reenter fail() or finish().
         let work = MetaDisposable()
         job.work.set(work)
-        work.set(signal.start(next: { _ in
+        work.set(timedSignal.start(next: { _ in
             self.finish(job: job, state: .completed)
         }, error: { error in
             self.fail(job: job, error: error)
@@ -216,7 +240,7 @@ public final class NagramTranscriptionService {
             // An empty recognition result must not leave a job alive after its timeout was disposed.
             self.fail(job: job, error: .noSpeech)
         }))
-        if self.jobs[job.key] === job {
+        if !job.usesNativeTranscription, self.jobs[job.key] === job {
             job.lifecycle.add((context.sharedContext.applicationBindings.applicationInForeground
             |> filter { !$0 }
             |> take(1)
@@ -246,6 +270,9 @@ public final class NagramTranscriptionService {
     private func fail(job: Job, error: NagramTranscriptionError) {
         guard self.jobs[job.key] === job, !job.finishing else { return }
         job.finishing = true
+        if job.usesNativeTranscription {
+            LocalMessageTranscription.shared.cancel(context: job.context, messageId: job.key.messageId)
+        }
         job.work.set(nil)
         job.lifecycle.dispose()
         let stored: Signal<Never, NoError>

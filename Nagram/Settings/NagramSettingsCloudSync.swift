@@ -68,7 +68,7 @@ enum NagramSettingsSyncKeys {
         "nagram.hideAllChatsFolder",
         "nagram.localPinnedChatsEnabled",
         "nagram.hideFolderUnreadCount",
-        "nagram.showFoldersInShareSheet",
+        NagramShareFolderPreference.key,
         "nagram.chooseFolderAfterJoining",
         "nagram.chatToolsEnabled",
         "nagram.chatTools.order",
@@ -272,6 +272,7 @@ final class NagramSettingsCloudSync {
 
     func set(_ value: Any, forKey key: String, defaults: UserDefaults = NagramDemoMode.userDefaults) {
         defaults.set(value, forKey: key)
+        if key == NagramShareFolderPreference.key && defaults === UserDefaults.standard { NagramShareFolderPreference.mirrorAppPreference() }
         guard defaults === UserDefaults.standard, Self.isEnabled() else {
             return
         }
@@ -281,6 +282,7 @@ final class NagramSettingsCloudSync {
 
     func removeObject(forKey key: String, defaults: UserDefaults = NagramDemoMode.userDefaults) {
         defaults.removeObject(forKey: key)
+        if key == NagramShareFolderPreference.key && defaults === UserDefaults.standard { NagramShareFolderPreference.mirrorAppPreference() }
         guard defaults === UserDefaults.standard, Self.isEnabled() else {
             return
         }
@@ -406,6 +408,7 @@ final class NagramSettingsCloudSync {
     }
 
     private func postRelatedNotifications(forKey key: String, previousValue: Any?, newValue: Any?) {
+        if key == NagramShareFolderPreference.key { NagramShareFolderPreference.mirrorAppPreference() }
         if key == "nagram.regexFilters.rules" || key == "nagram.regexFilters.disabledPeerIds" || key == "nagram.regexFilters.enabledPeerIds" {
             NotificationCenter.default.post(name: .nagramRegexFiltersDidChange, object: nil)
         }

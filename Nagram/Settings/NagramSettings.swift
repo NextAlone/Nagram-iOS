@@ -602,7 +602,7 @@ public final class NagramSettings {
     @NagramDefault("nagram.localPinnedChatsEnabled", false)
     public var localPinnedChatsEnabled: Bool
     /// 分享面板显示聊天文件夹标签
-    @NagramDefault("nagram.showFoldersInShareSheet", true)
+    @NagramDefault(NagramShareFolderPreference.key, true)
     public var showFoldersInShareSheet: Bool
     @NagramDefault("nagram.chatToolsEnabled", false)
     public var chatToolsEnabled: Bool
@@ -833,7 +833,7 @@ public final class NagramSettings {
         })
     }
 
-    private var visibleGroupProfileSettingItems: Set<NagramGroupProfileSettingItem> {
+    public var visibleGroupProfileSettingItems: Set<NagramGroupProfileSettingItem> {
         return Set(self.groupProfileSettingItems.split(separator: ",").compactMap {
             NagramGroupProfileSettingItem(rawValue: String($0))
         })
@@ -881,7 +881,7 @@ public extension NagramSettings {
     static let defaultTranslationLLMPrompt = "Translate to @toLang:\n\n@text"
 
     /// 有效的快进步长；存储值不在可选列表中时按原生的 15 秒处理。
-    public var videoSeekIntervalValue: Int32 {
+    var videoSeekIntervalValue: Int32 {
         let value = self.videoSeekInterval
         return NagramSettings.videoSeekIntervalOptions.contains(value) ? value : 15
     }

@@ -26,7 +26,10 @@ swift_library(
         "//submodules/TelegramUI/Components/MultiAnimationRenderer",
         "//submodules/TelegramUI/Components/TextLoadingEffect",
         "//submodules/AvatarNode",
-        "//Nagram/Settings:NagramSettings",
+        "//Nagram/Settings:NagramSettings", # MARK: NAGRAM
+        "//submodules/ComponentFlow",
+        "//submodules/TelegramUI/Components/EmojiStatusComponent",
+        "//submodules/TelegramUI/Components/Chat/ChatMessageItemCommon",
     ],
     visibility = [
         "//visibility:public",

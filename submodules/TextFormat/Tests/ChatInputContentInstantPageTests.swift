@@ -641,7 +641,7 @@ final class ChatInputContentInstantPageTests: XCTestCase {
         ])
         XCTAssertFalse(nested.isEntityExpressible(), "nested blockQuote → not entity-expressible")
 
-        // MARK: NAGRAM — a flat collapsed quote is a collapsed `messageEntityBlockquote`, so it stays entity-expressible.
+        // Collapsed single-paragraph quote → entity-expressible (`.BlockQuote(isCollapsed: true)`).
         let collapsed = ChatInputContent(blocks: [
             .blockQuote(ChatInputBlockQuote(
                 content: ChatInputContent(blocks: [

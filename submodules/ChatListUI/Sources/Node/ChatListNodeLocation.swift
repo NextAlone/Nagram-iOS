@@ -29,6 +29,7 @@ public struct ChatListNodeViewUpdate {
     public let list: EngineChatList
     public let type: ViewUpdateType
     public let scrollPosition: ChatListNodeViewScrollPosition?
+    public fileprivate(set) var nagramHasRegexRules: Bool = true // MARK: NAGRAM
     
     public init(list: EngineChatList, type: ViewUpdateType, scrollPosition: ChatListNodeViewScrollPosition?) {
         self.list = list
@@ -111,8 +112,27 @@ private func chatListNodeViewUpdateWithCommunitySummaries(account: Account, upda
     }
 }
 
+// MARK: NAGRAM — both chat lists react to changes to preview privacy and regex rules.
+public func nagramChatListPreviewUpdates(account: Account) -> (Signal<ChatListNodeViewUpdate, NoError>) -> Signal<ChatListNodeViewUpdate, NoError> {
+    return { updates in
+        let rules = nagramRegexFiltersSignal() |> map { _ in
+            let rules = NagramSettings.shared.regexFilterRules.filter { $0.isEnabled }
+            return (active: !rules.isEmpty, canHide: rules.contains { $0.action == .hide || $0.authorPeerId != nil })
+        }
+        return combineLatest(queue: Queue(), updates, rules)
+        |> mapToSignal { update, rules -> Signal<ChatListNodeViewUpdate, NoError> in
+            if rules.canHide {
+                return nagramChatListNodeViewUpdateWithPreviousUnhiddenMessages(account: account, update: update)
+            }
+            var update = update
+            update.nagramHasRegexRules = rules.active
+            return .single(update)
+        }
+    }
+}
+
 // MARK: NAGRAM — 最新一组消息全部命中 hide 时，使用本地历史中最近的未隐藏消息作为列表预览。
-func nagramChatListNodeViewUpdateWithPreviousUnhiddenMessages(account: Account, update: ChatListNodeViewUpdate) -> Signal<ChatListNodeViewUpdate, NoError> {
+private func nagramChatListNodeViewUpdateWithPreviousUnhiddenMessages(account: Account, update: ChatListNodeViewUpdate) -> Signal<ChatListNodeViewUpdate, NoError> {
     struct Target {
         let itemIndex: Int
         let peerId: EnginePeer.Id
@@ -223,11 +243,16 @@ public func chatListFilterPredicate(filter: ChatListFilterData, accountPeerId: E
         includeAdditionalPeerGroupIds.append(Namespaces.PeerGroup.archive)
     }
     
-    var messageTagSummary: ChatListMessageTagSummaryResultCalculation?
+    // A chat with an unread mention counts as unread, and a muted one as unmuted (the counter index's mention key).
+    var messageCounterKind: MessageCounterKind?
     if filter.excludeRead || filter.excludeMuted {
-        messageTagSummary = ChatListMessageTagSummaryResultCalculation(addCount: ChatListMessageTagSummaryResultComponent(tag: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud), subtractCount: ChatListMessageTagActionsSummaryResultComponent(type: PendingMessageActionType.consumeUnseenPersonalMessage, namespace: Namespaces.Message.Cloud))
+        messageCounterKind = .mention
     }
-    return ChatListFilterPredicate(includePeerIds: includePeers, excludePeerIds: excludePeers, pinnedPeerIds: filter.includePeers.pinnedPeers, messageTagSummary: messageTagSummary, includeAdditionalPeerGroupIds: includeAdditionalPeerGroupIds, include: { peer, isMuted, isUnread, isContact, messageTagSummaryResult in
+    return ChatListFilterPredicate(includePeerIds: includePeers, excludePeerIds: excludePeers, pinnedPeerIds: filter.includePeers.pinnedPeers, messageCounterKind: messageCounterKind, includeAdditionalPeerGroupIds: includeAdditionalPeerGroupIds, include: { peer, isMuted, isUnread, isContact, messageTagSummaryResult in
+        // Saved Messages is a contact in a folder's chat types, as in TDLib (`DialogFilter::need_dialog`), whether or
+        // not the contact list holds the account itself: it enters and leaves that list with each user object the
+        // server sends for the account (`updateContacts`), so going by it made the folder's list change with it.
+        let isContact = isContact || peer.id == accountPeerId
         if filter.excludeRead {
             var effectiveUnread = isUnread
             if let messageTagSummaryResult = messageTagSummaryResult, messageTagSummaryResult {
@@ -263,7 +288,7 @@ public func chatListFilterPredicate(filter: ChatListFilterData, accountPeerId: E
                 return false
             }
         }
-        if !filter.categories.contains(.nonContacts) && (!isContact && peer.id != accountPeerId) {
+        if !filter.categories.contains(.nonContacts) && !isContact {
             if let user = peer as? TelegramUser {
                 if user.botInfo == nil {
                     return false
@@ -271,9 +296,6 @@ public func chatListFilterPredicate(filter: ChatListFilterData, accountPeerId: E
             } else if let _ = peer as? TelegramSecretChat {
                 return false
             }
-        }
-        if filter.categories.contains(.nonContacts) && peer.id == accountPeerId {
-            return false
         }
         if !filter.categories.contains(.bots) {
             if let user = peer as? TelegramUser {
@@ -396,30 +418,57 @@ private func nagramLocalPinnedPeerIds(accountPeerId: EnginePeer.Id) -> Signal<[E
     |> distinctUntilChanged
 }
 
-public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListNodeLocation, account: Account, shouldLoadCanMessagePeer: Bool) -> Signal<ChatListNodeViewUpdate, NoError> {
+/// The chat list's temporary "Show Unread" mode: the chats of `base` (every chat of the group when nil) that have
+/// something unread, a mention included. A folder's own `excludeRead` cannot express it: a folder's included and pinned
+/// chats bypass its rules (`ChatListFilterPredicate.includes`), so the mode moves them into the `include` closure,
+/// where the unread rule applies to them too. Pinned chats lose their pinned place while the mode is on.
+func chatListUnreadOnlyFilterPredicate(base: ChatListFilterPredicate?) -> ChatListFilterPredicate {
+    return ChatListFilterPredicate(includePeerIds: Set(), excludePeerIds: base?.excludePeerIds ?? Set(), pinnedPeerIds: [], messageCounterKind: .mention, includeAdditionalPeerGroupIds: base?.includeAdditionalPeerGroupIds ?? [], include: { peer, isMuted, isUnread, isContact, messageTagSummaryResult in
+        if !isUnread && messageTagSummaryResult != true {
+            return false
+        }
+        guard let base else {
+            return true
+        }
+        let includePeerId: PeerId
+        if let associatedPeerId = peer.associatedPeerId, peer.associatedPeerOverridesIdentity {
+            includePeerId = associatedPeerId
+        } else {
+            includePeerId = peer.id
+        }
+        if base.pinnedPeerIds.contains(peer.id) || base.includePeerIds.contains(includePeerId) {
+            return true
+        }
+        return base.include(peer, isMuted, isUnread, isContact, messageTagSummaryResult)
+    })
+}
+
+public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListNodeLocation, account: Account, shouldLoadCanMessagePeer: Bool, unreadOnly: Bool = false, navigationCount: Int = 80) -> Signal<ChatListNodeViewUpdate, NoError> {
     let accountPeerId = account.peerId
-    
+
     switch chatListLocation {
     case let .chatList(groupId):
-        let filterPredicate: Signal<ChatListFilterPredicate?, NoError>
+        var filterPredicate: Signal<ChatListFilterPredicate?, NoError>
         if let filter = location.filter, case let .filter(id, _, _, data) = filter {
             let nagramAccountPeerId = account.peerId.toInt64()
             filterPredicate = nagramRecentChatsFilterUpdates(accountPeerId: nagramAccountPeerId, filterId: id)
-            |> mapToSignal { _ -> Signal<ChatListFilterPredicate?, NoError> in
-                return nagramResolveRecentChatContainerPeerIds(account: account, filterId: id)
-                |> map { includeRecentPeerIds -> ChatListFilterPredicate? in
-                    return chatListFilterPredicate(filter: data, accountPeerId: account.peerId, includeRecentPeerIds: includeRecentPeerIds)
-                }
+            |> mapToSignal { _ in nagramResolveRecentChatContainerPeerIds(account: account, filterId: id) }
+            |> distinctUntilChanged // MARK: NAGRAM — visiting a chat must not restart unaffected folder windows.
+            |> map { includeRecentPeerIds -> ChatListFilterPredicate? in
+                return chatListFilterPredicate(filter: data, accountPeerId: account.peerId, includeRecentPeerIds: includeRecentPeerIds)
             }
         } else {
             filterPredicate = .single(nil)
         }
         // MARK: NAGRAM — 本地置顶只用于「全部聊天」（文件夹的置顶本身没有数量上限）。
         let localPinnedPeerIds: Signal<[EnginePeer.Id], NoError>
-        if location.filter == nil, case .root = groupId {
+        if !unreadOnly, location.filter == nil, case .root = groupId {
             localPinnedPeerIds = nagramLocalPinnedPeerIds(accountPeerId: accountPeerId)
         } else {
             localPinnedPeerIds = .single([])
+        }
+        if unreadOnly {
+            filterPredicate = filterPredicate |> map { chatListUnreadOnlyFilterPredicate(base: $0) } // MARK: NAGRAM
         }
         
         switch location {
@@ -443,7 +492,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             return combineLatest(filterPredicate, localPinnedPeerIds)
             |> mapToSignal { filterPredicate, localPinnedPeerIds -> Signal<ChatListNodeViewUpdate, NoError> in
                 var first = true
-                return account.viewTracker.aroundChatListView(groupId: groupId._asGroup(), filterPredicate: filterPredicate, index: index, count: 80, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, nagramLocalPinnedPeerIds: localPinnedPeerIds) // MARK: NAGRAM
+                return account.viewTracker.aroundChatListView(groupId: groupId._asGroup(), filterPredicate: filterPredicate, index: index, count: navigationCount, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, nagramLocalPinnedPeerIds: localPinnedPeerIds) // MARK: NAGRAM
                 |> map { view, updateType -> ChatListNodeViewUpdate in
                     let genericType: ViewUpdateType
                     if first {
@@ -468,7 +517,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             return combineLatest(filterPredicate, localPinnedPeerIds)
             |> mapToSignal { filterPredicate, localPinnedPeerIds -> Signal<ChatListNodeViewUpdate, NoError> in
                 var first = true
-                return account.viewTracker.aroundChatListView(groupId: groupId._asGroup(), filterPredicate: filterPredicate, index: index, count: 80, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, nagramLocalPinnedPeerIds: localPinnedPeerIds) // MARK: NAGRAM
+                return account.viewTracker.aroundChatListView(groupId: groupId._asGroup(), filterPredicate: filterPredicate, index: index, count: navigationCount, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, nagramLocalPinnedPeerIds: localPinnedPeerIds) // MARK: NAGRAM
                 |> map { view, updateType -> ChatListNodeViewUpdate in
                     let genericType: ViewUpdateType
                     let scrollPosition: ChatListNodeViewScrollPosition? = first ? chatScrollPosition : nil
@@ -488,31 +537,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
     case let .forum(peerId):
         let viewKey: PostboxViewKey = .messageHistoryThreadIndex(
             id: peerId,
-            summaryComponents: ChatListEntrySummaryComponents(
-                components: [
-                    ChatListEntryMessageTagSummaryKey(
-                        tag: .unseenPersonalMessage,
-                        actionType: PendingMessageActionType.consumeUnseenPersonalMessage
-                    ): ChatListEntrySummaryComponents.Component(
-                        tagSummary: ChatListEntryMessageTagSummaryComponent(namespace: Namespaces.Message.Cloud),
-                        actionsSummary: ChatListEntryPendingMessageActionsSummaryComponent(namespace: Namespaces.Message.Cloud)
-                    ),
-                    ChatListEntryMessageTagSummaryKey(
-                        tag: .unseenReaction,
-                        actionType: PendingMessageActionType.readReactionOrPollVote
-                    ): ChatListEntrySummaryComponents.Component(
-                        tagSummary: ChatListEntryMessageTagSummaryComponent(namespace: Namespaces.Message.Cloud),
-                        actionsSummary: ChatListEntryPendingMessageActionsSummaryComponent(namespace: Namespaces.Message.Cloud)
-                    ),
-                    ChatListEntryMessageTagSummaryKey(
-                        tag: .unseenPollVote,
-                        actionType: PendingMessageActionType.readReactionOrPollVote
-                    ): ChatListEntrySummaryComponents.Component(
-                        tagSummary: ChatListEntryMessageTagSummaryComponent(namespace: Namespaces.Message.Cloud),
-                        actionsSummary: ChatListEntryPendingMessageActionsSummaryComponent(namespace: Namespaces.Message.Cloud)
-                    )
-                ]
-            )
+            summaryComponents: ChatListEntrySummaryComponents(counterKinds: [.mention, .reaction, .pollVote])
         )
         
         let readStateKey: PostboxViewKey = .combinedReadState(peerId: peerId, handleThreads: false)
@@ -561,28 +586,10 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
                     }
                 }
                 
-                if let info = item.tagSummaryInfo[ChatListEntryMessageTagSummaryKey(
-                    tag: .unseenPersonalMessage,
-                    actionType: PendingMessageActionType.consumeUnseenPersonalMessage
-                )] {
-                    hasUnseenMentions = (info.tagSummaryCount ?? 0) > (info.actionsSummaryCount ?? 0)
-                }
-                
-                var hasUnseenReactions = false
-                if let info = item.tagSummaryInfo[ChatListEntryMessageTagSummaryKey(
-                    tag: .unseenReaction,
-                    actionType: PendingMessageActionType.readReactionOrPollVote
-                )] {
-                    hasUnseenReactions = (info.tagSummaryCount ?? 0) != 0
-                }
-                
-                var hasUnseenPollVotes = false
-                if let info = item.tagSummaryInfo[ChatListEntryMessageTagSummaryKey(
-                    tag: .unseenPollVote,
-                    actionType: PendingMessageActionType.readReactionOrPollVote
-                )] {
-                    hasUnseenPollVotes = (info.tagSummaryCount ?? 0) != 0
-                }
+                // The topic's counter keys (a local read has already left them).
+                hasUnseenMentions = (item.messageCounters[.mention]?.count ?? 0) > 0
+                let hasUnseenReactions = (item.messageCounters[.reaction]?.count ?? 0) > 0
+                let hasUnseenPollVotes = (item.messageCounters[.pollVote]?.count ?? 0) > 0
                 
                 let pinnedIndex: EngineChatList.Item.PinnedIndex
                 if let index = item.pinnedIndex {
@@ -740,6 +747,80 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
             }
             isFirst = false
             return ChatListNodeViewUpdate(list: list, type: type, scrollPosition: nil)
+        }
+    }
+}
+
+/// Marks every chat of `groupId` (and of the groups the folder also includes) read, within `filter` when given: the
+/// selection toolbar's Read All and a folder's Read All, on both chat list screens.
+public func chatListMarkAllChatsRead(context: AccountContext, groupId: EngineChatList.Group, filter: ChatListFilter?) -> Signal<Never, NoError> {
+    let filterPredicate: ChatListFilterPredicate?
+    if let filter, case let .filter(_, _, _, data) = filter {
+        filterPredicate = chatListFilterPredicate(filter: data, accountPeerId: context.account.peerId, includeRecentPeerIds: nagramChatListFilterRecentPeerIds(accountPeerId: context.account.peerId, filterId: filter.id)) // MARK: NAGRAM
+    } else {
+        filterPredicate = nil
+    }
+    var markItems: [(groupId: EngineChatList.Group, filterPredicate: ChatListFilterPredicate?)] = []
+    markItems.append((groupId, filterPredicate))
+    if let filterPredicate = filterPredicate {
+        for additionalGroupId in filterPredicate.includeAdditionalPeerGroupIds {
+            markItems.append((EngineChatList.Group(additionalGroupId), filterPredicate))
+        }
+    }
+    return context.engine.messages.markAllChatsAsReadInteractively(items: markItems)
+}
+
+/// Whether every chat of a folder is muted, and the chats (`ChatListControllerImpl.tabContextGesture`'s Mute All /
+/// Unmute All); nil for a folder that is gone.
+public func chatListFolderPeersMuteState(context: AccountContext, filterId: Int32?) -> Signal<(areMuted: Bool, peerIds: [EnginePeer.Id])?, NoError> {
+    return context.engine.peers.currentChatListFilters()
+    |> take(1)
+    |> mapToSignal { filters -> Signal<(areMuted: Bool, peerIds: [EnginePeer.Id])?, NoError> in
+        guard let filter = filters.first(where: { $0.id == filterId }) else {
+            return .single(nil)
+        }
+        guard case let .filter(_, _, _, data) = filter else {
+            return .single(nil)
+        }
+
+        let filterPredicate: ChatListFilterPredicate = chatListFilterPredicate(filter: data, accountPeerId: context.account.peerId, includeRecentPeerIds: nagramChatListFilterRecentPeerIds(accountPeerId: context.account.peerId, filterId: filter.id)) // MARK: NAGRAM
+        return context.engine.peers.getChatListPeers(filterPredicate: filterPredicate)
+        |> mapToSignal { peers -> Signal<(areMuted: Bool, peerIds: [EnginePeer.Id])?, NoError> in
+            let peerIds = peers.map(\.id)
+            return context.engine.data.get(
+                EngineDataMap(peerIds.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:))),
+                TelegramEngine.EngineData.Item.NotificationSettings.Global()
+            )
+            |> map { list, globalSettings -> (areMuted: Bool, peerIds: [EnginePeer.Id])? in
+                for peer in peers {
+                    switch list[peer.id]?.muteState {
+                    case .unmuted:
+                        return (false, peerIds)
+                    case .default:
+                        let globalValue: EngineGlobalNotificationSettings.CategorySettings
+                        switch peer {
+                        case .user, .secretChat:
+                            globalValue = globalSettings.privateChats
+                        case .legacyGroup:
+                            globalValue = globalSettings.groupChats
+                        case let .channel(channel):
+                            if case .broadcast = channel.info {
+                                globalValue = globalSettings.channels
+                            } else {
+                                globalValue = globalSettings.groupChats
+                            }
+                        case .community:
+                            globalValue = globalSettings.channels
+                        }
+                        if globalValue.enabled {
+                            return (false, peerIds)
+                        }
+                    default:
+                        break
+                    }
+                }
+                return (true, peerIds)
+            }
         }
     }
 }

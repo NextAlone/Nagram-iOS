@@ -23,6 +23,15 @@ public func nagramBoolSignal(_ key: String, defaultValue: Bool) -> Signal<Bool, 
     return (initial |> then(changes)) |> distinctUntilChanged
 }
 
+public func nagramShowFoldersInShareSheetSignal() -> Signal<Bool, NoError> {
+    guard NagramShareFolderPreference.isShareExtension else {
+        return nagramBoolSignal(NagramShareFolderPreference.key, defaultValue: true)
+    }
+    return Signal { subscriber in
+        return ActionDisposable(action: NagramShareFolderPreference.observeInShareExtension { subscriber.putNext($0) })
+    } |> distinctUntilChanged
+}
+
 public func nagramStringSignal(_ key: String, defaultValue: String) -> Signal<String, NoError> {
     let initial = Signal<String, NoError>.single(NagramDemoMode.userDefaults.string(forKey: key) ?? defaultValue)
     let changes = Signal<String, NoError> { subscriber in
@@ -101,6 +110,32 @@ public func nagramPeerRemarksSignal(accountPeerId: Int64) -> Signal<[Int64: Stri
 public func nagramPeerRemarkSignal(accountPeerId: Int64, peerId: Int64) -> Signal<String?, NoError> {
     return nagramPeerRemarkChanges(accountPeerId: accountPeerId) {
         NagramSettings.shared.peerRemark(accountPeerId: accountPeerId, peerId: peerId)
+    }
+}
+
+/// The profile reads its row settings on layout. Only redraw when a preference relevant to this peer changes.
+public func nagramProfileRowSettingsChanges(accountPeerId: Int64, peerId: Int64, threadId: Int64?) -> Signal<Void, NoError> {
+    func values() -> [Bool] {
+        let settings = NagramSettings.shared
+        return [settings.hidePhoneInSettings, settings.groupDescriptionExternalLinks, settings.showProfileId, settings.showDC, settings.showRegDate, settings.showCommonGroupMessages, settings.isRegexFilteringEnabled(peerId: peerId), settings.isAutoTranslateEnabled(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId)]
+    }
+    return Signal { subscriber in
+        var previous = values()
+        let changed: (Notification) -> Void = { _ in
+            Queue.mainQueue().async {
+                let current = values()
+                if previous != current {
+                    previous = current
+                    subscriber.putNext(())
+                }
+            }
+        }
+        let defaults = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: NagramDemoMode.userDefaults, queue: nil, using: changed)
+        let regex = NotificationCenter.default.addObserver(forName: Notification.Name("NagramRegexFiltersDidChange"), object: nil, queue: nil, using: changed)
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(defaults)
+            NotificationCenter.default.removeObserver(regex)
+        }
     }
 }
 

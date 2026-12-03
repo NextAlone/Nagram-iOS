@@ -95,10 +95,9 @@ extension ChatControllerImpl {
             }
             // `translateMessageIds` goes through the configured provider and completes without a translation when
             // it fails, so the result is read back from the message.
-            return (translateMessageIds(context: context, messageIds: [messageId], fromLang: nil, toLang: toLanguage)
-            |> mapToSignal { _ -> Signal<Bool, NoError> in
-                return .complete()
-            })
+            return Signal<Bool, NoError> { subscriber in
+                return translateMessageIds(context: context, messageIds: [messageId], fromLang: nil, toLang: toLanguage).start(completed: subscriber.putCompletion)
+            }
             |> then(hasTranslation())
         }
         |> deliverOnMainQueue).startStandalone(next: { [weak self] translated in

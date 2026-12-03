@@ -1,4 +1,6 @@
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_unit_test")
+load("@build_bazel_rules_apple//apple/testing/default_runner:ios_test_runner.bzl", "ios_test_runner")
 
 swift_library(
     name = "GalleryUI",
@@ -29,7 +31,6 @@ swift_library(
         "//submodules/WebsiteType:WebsiteType",
         "//submodules/ScreenCaptureDetection:ScreenCaptureDetection",
         "//submodules/OpenInExternalAppUI:OpenInExternalAppUI",
-        "//submodules/ShareController:ShareController",
         "//submodules/SwipeToDismissGesture:SwipeToDismissGesture",
         "//submodules/CheckNode:CheckNode",
         "//submodules/AppBundle:AppBundle",
@@ -86,6 +87,37 @@ swift_library(
         # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings",
         "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
+    ],
+    visibility = [
+        "//visibility:public",
+    ],
+)
+
+swift_library(
+    name = "GalleryUITestsLib",
+    testonly = True,
+    srcs = glob([
+        "Tests/**/*.swift",
+    ]),
+    deps = [
+        ":GalleryUI",
+    ],
+)
+
+# The runner MUST pin a real device/OS: the default runner picks an invalid
+# device and the test process exits 15.
+ios_test_runner(
+    name = "GalleryUITestRunner",
+    device_type = "iPhone 17",
+    os_version = "26.5",
+)
+
+ios_unit_test(
+    name = "GalleryUITests",
+    minimum_os_version = "15.0",
+    runner = ":GalleryUITestRunner",
+    deps = [
+        ":GalleryUITestsLib",
     ],
     visibility = [
         "//visibility:public",
