@@ -90,11 +90,11 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
         
         if case let .peer(peer) = params.chatLocation, case let .channel(channel) = peer, channel.flags.contains(.isForum), !viewForumAsMessages {
             for controller in params.navigationController.viewControllers.reversed() {
-                var chatListController: ChatListControllerImpl?
-                if let controller = controller as? ChatListControllerImpl {
+                var chatListController: ChatListController?
+                if let controller = controller as? ChatListController {
                     chatListController = controller
                 } else if let controller = controller as? TabBarController {
-                    chatListController = controller.currentController as? ChatListControllerImpl
+                    chatListController = controller.currentController as? ChatListController
                 }
                 
                 if let chatListController = chatListController {
@@ -125,7 +125,8 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
                 chatListLocation = .forum(peerId: peer.id)
             }
             
-            let controller = ChatListControllerImpl(context: params.context, location: chatListLocation, controlsHistoryPreload: false, enableDebugActions: false, sourceChatListFilter: params.chatListFilter) // MARK: NAGRAM — forum 子列表记住来源分组。
+            let controller = params.context.sharedContext.makeChatListController(context: params.context, location: chatListLocation, controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
+            controller.updateSourceChatListFilter(params.chatListFilter) // MARK: NAGRAM — forum 子列表记住来源分组。
             
             let activateMessageSearch = params.activateMessageSearch
             let chatListCompletion = params.chatListCompletion
@@ -145,12 +146,18 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
         
         // With the chat side list, Saved Messages opens its own chat and lists its sub-chats in the side list.
         let opensSavedMessagesAsChat = params.context.usesChatSideList && params.navigationController.traitCollection.horizontalSizeClass != .regular
-        if !params.forceOpenChat, !viewForumAsMessages, !opensSavedMessagesAsChat, params.subject == nil, case let .peer(peer) = params.chatLocation, peer.id == params.context.account.peerId {
-            if let controller = params.context.sharedContext.makePeerInfoController(context: params.context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
-                params.navigationController.pushViewController(controller, animated: params.animated, completion: {
+        if !params.forceOpenChat, !viewForumAsMessages, !opensSavedMessagesAsChat, params.subject == nil, case let .peer(peer) = params.chatLocation, peer.id == params.context.account.peerId, params.context.sharedContext.peerHasInfoController(peer) {
+            // Decided here, at once: the profile opens instead of the chat. The push follows its local data.
+            let context = params.context
+            let navigationController = params.navigationController
+            let animated = params.animated
+            Task { @MainActor [weak navigationController] in
+                context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { controller in
+                    navigationController?.pushViewController(controller, animated: animated, completion: {
+                    })
                 })
-                return
             }
+            return
         }
         
         var found = false
@@ -245,8 +252,17 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
                         controller.beginReportSelection(reason: reportReason)
                     }
                     
+                    // The switch swaps the history node in asynchronously: until then the thread being left is still
+                    // the one on screen, so `params.completion` (which may let it read, see `ApplicationChatReadHold`)
+                    // waits for it, as on the message subject path above.
+                    var completeAfterThreadSwitch = false
                     if switchToThread && !switchToThreadHandled {
-                        controller.updateChatLocationThread(threadId: params.chatLocation.threadId, animationDirection: nil)
+                        completeAfterThreadSwitch = popAndComplete
+                        controller.updateChatLocationThread(threadId: params.chatLocation.threadId, animationDirection: nil, completion: completeAfterThreadSwitch ? { [weak controller] in
+                            if let controller {
+                                params.completion(controller)
+                            }
+                        } : nil)
                     }
                     
                     if popAndComplete {
@@ -255,10 +271,14 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
                         } else {
                             let _ = params.navigationController.popToViewController(controller, animated: params.animated)
                         }
-                        params.completion(controller)
+                        if !completeAfterThreadSwitch {
+                            params.completion(controller)
+                        }
                     }
                     
                     controller.purposefulAction = params.purposefulAction
+                    // Entering the chat by any way but a recommendation ends the visit it had.
+                    controller.feedRecommendationVisit = params.feedRecommendationVisit
                     if let activateInput = params.activateInput {
                         if case let .replyThread(replyThread) = params.chatLocation, (replyThread.isForumPost || replyThread.isMonoforumPost) {
                         } else {
@@ -318,6 +338,7 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
             }
             
             controller.purposefulAction = params.purposefulAction
+            controller.feedRecommendationVisit = params.feedRecommendationVisit
             if let search = params.activateMessageSearch {
                 controller.activateSearch(domain: search.0, query: search.1)
             }
@@ -548,7 +569,7 @@ public func chatControllerForForumThreadImpl(context: AccountContext, peerId: En
 
 public func navigateToForumChannelImpl(context: AccountContext, peerId: EnginePeer.Id, navigationController: NavigationController) {
     NagramSettings.shared.addRecentChatId(peerId.toInt64(), accountPeerId: context.account.peerId.toInt64()) // MARK: NAGRAM — 记录进入 forum 话题列表
-    let controller = ChatListControllerImpl(context: context, location: .forum(peerId: peerId), controlsHistoryPreload: false, enableDebugActions: false)
+    let controller = context.sharedContext.makeChatListController(context: context, location: .forum(peerId: peerId), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
     controller.navigationPresentation = .master
     navigationController.pushViewController(controller)
 }

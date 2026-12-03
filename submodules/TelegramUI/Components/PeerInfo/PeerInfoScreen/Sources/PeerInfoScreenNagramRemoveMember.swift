@@ -43,7 +43,7 @@ extension PeerInfoScreenNode {
         }
         // 走成员列表自己的移除，列表立即去掉这一行
         for authorId in result.banPeers {
-            self.data?.members?.membersContext.removeMember(memberId: authorId)
+            self.data?.members?.membersContext.removeMember(memberId: authorId, failed: {})
         }
         for (authorId, rights) in result.updateBannedRights {
             let _ = engine.peers.updateChannelMemberBannedRights(peerId: chatPeerId, memberId: authorId, rights: rights).startStandalone()

@@ -13,6 +13,8 @@ import DeviceAccess
 import TelegramStringFormatting
 import PeerNameColorItem
 import WalletContext
+import NewsFeedSupport
+import PeerInfoData
 // MARK: NAGRAM
 import NagramSettings
 
@@ -240,8 +242,14 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
             interaction.openSettings(.recentCalls)
         }))
     }
-    if !nagramVisibleTabs.contains(.contacts) {
-        // Contacts live here rather than in the tab bar, which News took; so does its tab's "!" for contacts access.
+    // Premium from the settings data's own account peer, which rebuilds these rows: `context.isPremium` follows it later,
+    // so a purchase made here would leave Contacts' row out while the tab bar already swapped Contacts for News.
+    var isAccountPremium = context.isPremium
+    if case let .user(user) = data.peer {
+        isAccountPremium = user.isPremium
+    }
+    // MARK: NAGRAM — also shown whenever the Contacts tab is not in the bottom bar.
+    if !nagramVisibleTabs.contains(.contacts) || isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 }, isPremium: isAccountPremium) {
         let contactsWarning = data.globalSettings?.contactsWarning ?? false
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 21, label: contactsWarning ? .badge("!", presentationData.theme.list.itemDestructiveColor) : .none, text: presentationData.strings.Contacts_Title, icon: PresentationResourcesSettings.contacts, action: {
             interaction.openSettings(.contacts)

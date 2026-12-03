@@ -12,6 +12,7 @@ import SwiftSignalKit
 import TelegramCore
 import Display
 import GalleryUI
+import PeerInfoData
 import NagramSettings // MARK: NAGRAM
 
 final class PeerInfoEditingAvatarNode: ASDisplayNode {

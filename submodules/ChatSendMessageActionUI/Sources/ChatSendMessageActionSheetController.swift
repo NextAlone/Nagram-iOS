@@ -13,6 +13,20 @@ import WallpaperBackgroundNode
 
 public enum SendMessageActionSheetControllerParams {
     public final class SendMessage {
+        /// The chat's "Always use in this chat" AI rewrite: while it is on, the menu turns it off; otherwise it opens the
+        /// AI Editor (where it is turned on). The menu closes either way.
+        public final class AIRewrite {
+            public let isOn: Bool
+            public let open: () -> Void
+            public let turnOff: () -> Void
+
+            public init(isOn: Bool, open: @escaping () -> Void, turnOff: @escaping () -> Void) {
+                self.isOn = isOn
+                self.open = open
+                self.turnOff = turnOff
+            }
+        }
+
         public let isScheduledMessages: Bool
         public let mediaPreview: ChatSendMessageContextScreenMediaPreview?
         public let mediaCaptionIsAbove: (Bool, (Bool) -> Void)?
@@ -25,9 +39,10 @@ public enum SendMessageActionSheetControllerParams {
         public let hasTimers: Bool
         public let sendPaidMessageStars: StarsAmount?
         public let isMonoforum: Bool
+        public let aiRewrite: AIRewrite?
         // MARK: NAGRAM — 发送前翻译输入内容(NAG-75):非 nil 时菜单显示「翻译」项
         public let nagramTranslateInput: (() -> Void)?
-
+        
         public init(
             isScheduledMessages: Bool,
             mediaPreview: ChatSendMessageContextScreenMediaPreview?,
@@ -41,6 +56,7 @@ public enum SendMessageActionSheetControllerParams {
             hasTimers: Bool,
             sendPaidMessageStars: StarsAmount?,
             isMonoforum: Bool,
+            aiRewrite: AIRewrite? = nil,
             nagramTranslateInput: (() -> Void)? = nil // MARK: NAGRAM
         ) {
             self.isScheduledMessages = isScheduledMessages
@@ -55,6 +71,7 @@ public enum SendMessageActionSheetControllerParams {
             self.hasTimers = hasTimers
             self.sendPaidMessageStars = sendPaidMessageStars
             self.isMonoforum = isMonoforum
+            self.aiRewrite = aiRewrite
             self.nagramTranslateInput = nagramTranslateInput // MARK: NAGRAM
         }
     }

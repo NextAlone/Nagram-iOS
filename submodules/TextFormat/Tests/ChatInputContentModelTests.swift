@@ -382,9 +382,10 @@ final class ChatInputContentModelTests: XCTestCase {
         XCTAssertFalse(content.isEntityExpressible(options: [.quotesRequireRichContent]))
     }
 
-    /// With `.quotesRequireRichContent`, a non-collapsed flat single-paragraph `.blockQuote` is no longer
+    /// With `.quotesRequireRichContent`, a flat single-paragraph `.blockQuote` is no longer
     /// entity-expressible — so quote-bearing content routes onto the rich (InstantPage) path — while a plain /
-    /// code-only content stays entity-expressible. Without the option a flat collapsed `.blockQuote` is entity-expressible (Nagram).
+    /// code-only content stays entity-expressible. A flat collapsed `.blockQuote` is entity-expressible by
+    /// default (the entity carries the fold) and, like any quote, not with the option.
     func test_isEntityExpressible_quotesRequireRichContent() {
         func single(_ block: ChatInputBlock) -> ChatInputContent { ChatInputContent(blocks: [block]) }
 
@@ -398,7 +399,7 @@ final class ChatInputContentModelTests: XCTestCase {
 
         // Default options: a flat single-paragraph blockQuote stays entity-expressible.
         XCTAssertTrue(bq.isEntityExpressible())
-        // MARK: NAGRAM — collapsed or not (a collapsed quote is a collapsed `messageEntityBlockquote`).
+        // A flat collapsed blockQuote is entity-expressible too: `.BlockQuote(isCollapsed: true)` carries it.
         XCTAssertTrue(collapsed.isEntityExpressible())
 
         // With the option: a blockquote requires the rich path; non-quote content is unaffected.
