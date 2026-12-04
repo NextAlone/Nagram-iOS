@@ -14,6 +14,7 @@ import ButtonComponent
 import AccountContext
 import AuthenticationServices
 import PresentationDataUtils
+import NagramStrings // MARK: NAGRAM
 
 final class PasskeysScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -173,8 +174,21 @@ final class PasskeysScreenComponent: Component {
                     guard let self, let component = self.component else {
                         return
                     }
+                    // MARK: NAGRAM
                     guard self.canUsePlatformPasskeys else {
                         Logger.shared.log("Passkeys", "Skipping platform passkey registration for bundle without webcredentials entitlement")
+                        if let environment = self.environment, let controller = environment.controller() {
+                            let lang = environment.strings.baseLanguageCode
+                            let alertController = textAlertController(
+                                context: component.context,
+                                title: ngI18n("Nagram.Passkeys.UnsupportedTitle", lang),
+                                text: ngI18n("Nagram.Passkeys.UnsupportedText", lang),
+                                actions: [
+                                    TextAlertAction(type: .defaultAction, title: environment.strings.Common_OK, action: {})
+                                ]
+                            )
+                            controller.present(alertController, in: .window(.root))
+                        }
                         return
                     }
                     

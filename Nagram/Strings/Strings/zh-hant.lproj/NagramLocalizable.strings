@@ -729,3 +729,6 @@
 "Nagram.WebBrowser.InAppSafari" = "Safari（App 內）";
 "Nagram.IgnoreChatThemesAndWallpapers" = "忽略對話自訂主題和背景";
 "Nagram.IgnoreChatThemesAndWallpapers.Footer" = "所有對話都使用全域主題和背景，不顯示為單一對話設定的主題和背景。仍可為對話設定主題和背景：其他人照常看到，關閉此選項後你也會重新看到。";
+"Nagram.Passkeys.UnsupportedTitle" = "無法使用通行密鑰";
+"Nagram.Passkeys.UnsupportedText" = "受 Apple Associated Domains（telegram.org）簽名限制，第三方用戶端無法建立通行密鑰。請前往官方 Telegram 用戶端新增；已有的通行密鑰仍可在此查看或刪除。";
+"Nagram.Passkeys.LoginUnsupportedText" = "受 Apple Associated Domains（telegram.org）簽名限制，第三方用戶端無法使用通行密鑰登入，請使用手機號碼或 QR 碼登入。";

@@ -14,6 +14,7 @@ import PhoneNumberFormat
 import DebugSettingsUI
 import MessageUI
 import AuthenticationServices
+import NagramStrings // MARK: NAGRAM
 
 public final class AuthorizationSequencePhoneEntryController: ViewController, MFMailComposeViewControllerDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private var controllerNode: AuthorizationSequencePhoneEntryControllerNode {
@@ -257,10 +258,37 @@ public final class AuthorizationSequencePhoneEntryController: ViewController, MF
         self.loadAndPresentPasskey(force: false)
     }
     
+    // MARK: NAGRAM
+    private var canUsePlatformPasskeys: Bool {
+        guard let bundleIdentifier = Bundle.main.bundleIdentifier else {
+            return false
+        }
+        return bundleIdentifier == "ph.telegra.Telegraph" || bundleIdentifier == "org.telegram.Telegram-iOS"
+    }
+
     private func loadAndPresentPasskey(force: Bool) {
         if #available(iOS 16.0, *) {
             Task { @MainActor [weak self] in
                 guard let self, let account = self.account else {
+                    return
+                }
+                // MARK: NAGRAM
+                guard self.canUsePlatformPasskeys else {
+                    Logger.shared.log("Passkeys", "Skipping platform passkey login for bundle without webcredentials entitlement")
+                    if force {
+                        let lang = self.presentationData.strings.baseLanguageCode
+                        self.present(
+                            textAlertController(
+                                sharedContext: self.sharedContext,
+                                title: ngI18n("Nagram.Passkeys.UnsupportedTitle", lang),
+                                text: ngI18n("Nagram.Passkeys.LoginUnsupportedText", lang),
+                                actions: [
+                                    TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {})
+                                ]
+                            ),
+                            in: .window(.root)
+                        )
+                    }
                     return
                 }
                 

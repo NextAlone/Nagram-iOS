@@ -729,3 +729,6 @@
 "Nagram.WebBrowser.InAppSafari" = "Safari（应用内）";
 "Nagram.IgnoreChatThemesAndWallpapers" = "忽略对话自定义主题和壁纸";
 "Nagram.IgnoreChatThemesAndWallpapers.Footer" = "所有对话都使用全局主题和壁纸，不显示为单个对话设置的主题和壁纸。仍可为对话设置主题和壁纸：其他人照常看到，关闭此选项后你也会重新看到。";
+"Nagram.Passkeys.UnsupportedTitle" = "无法使用通行密钥";
+"Nagram.Passkeys.UnsupportedText" = "受 Apple Associated Domains（telegram.org）签名限制，第三方客户端无法创建通行密钥。请前往官方 Telegram 客户端添加；已有的通行密钥仍可在此查看或删除。";
+"Nagram.Passkeys.LoginUnsupportedText" = "受 Apple Associated Domains（telegram.org）签名限制，第三方客户端无法使用通行密钥登录，请使用手机号或二维码登录。";

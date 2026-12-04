@@ -29,6 +29,7 @@ swift_library(
         "//submodules/TelegramUI/Components/ListSectionComponent",
         "//submodules/TelegramUI/Components/ListActionItemComponent",
         "//submodules/TelegramUI/Components/EmojiStatusComponent",
+        "//Nagram/Strings:NagramStrings", # MARK: NAGRAM
     ],
     visibility = [
         "//visibility:public",
