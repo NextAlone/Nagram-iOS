@@ -55,8 +55,12 @@ public final class PresentationContext {
                     switch controller.statusBar.statusBarStyle {
                     case .White:
                         style = .lightContent
+                        // MARK: NAGRAM
+                        isHidden = controller.statusBar.alpha.isZero
                     case .Black:
                         style = .darkContent
+                        // MARK: NAGRAM
+                        isHidden = controller.statusBar.alpha.isZero
                     case .Ignore, .Hide:
                         style = .darkContent
                         isHidden = true

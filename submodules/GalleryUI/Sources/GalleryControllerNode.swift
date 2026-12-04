@@ -496,7 +496,8 @@ open class GalleryControllerNode: ASDisplayNode, ASScrollViewDelegate, ASGesture
         
         let backgroundColor = self.backgroundNode.backgroundColor ?? .black
         
-        self.statusBar?.alpha = 0.0
+        // MARK: NAGRAM
+        self.statusBar?.updateAlpha(0.0, transition: .immediate)
         self.navigationBar?.alpha = 0.0
         self.headerEdgeEffectView.alpha = 0.0
         self.titleView?.alpha = 0.0
@@ -506,7 +507,8 @@ open class GalleryControllerNode: ASDisplayNode, ASScrollViewDelegate, ASGesture
         
         UIView.animate(withDuration: 0.15, delay: 0.0, options: [.curveLinear], animations: {
             if !self.areControlsHidden {
-                self.statusBar?.alpha = 1.0
+                // MARK: NAGRAM
+                self.statusBar?.updateAlpha(1.0, transition: .animated(duration: 0.15, curve: .linear))
                 self.navigationBar?.alpha = 1.0
                 self.updateThumbnailContainerNodeAlpha(.immediate)
             }
