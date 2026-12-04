@@ -306,7 +306,8 @@ private final class FetchImpl {
         let maxPartSize: Int64
         let partAlignment: Int64
         let partDivision: Int64
-        let maxPendingParts: Int
+        // MARK: NAGRAM — allow shrinking concurrency on flood wait.
+        var maxPendingParts: Int
         
         var pendingParts: [PendingPart] = []
         var completedRanges = RangeSet<Int64>()
@@ -431,11 +432,12 @@ private final class FetchImpl {
         private var requiredRangesDisposable: Disposable?
         private var requiredRanges: [RequiredRange] = []
         
-        private let defaultPartSize: Int64
+        // MARK: NAGRAM — allow backing off part size and concurrency on flood wait.
+        private var defaultPartSize: Int64
         private let cdnPartSize: Int64
         private let fastDownloads: Bool
-        private let masterPendingParts: Int
-        private let cdnPendingParts: Int
+        private var masterPendingParts: Int
+        private var cdnPendingParts: Int
         private var cdnDisabled: Bool = false
         private var cdnHashFailures: Int = 0
         private var cdnVerificationFailures: Int = 0
@@ -1391,6 +1393,18 @@ private final class FetchImpl {
                 if error.hasPrefix("FLOOD_PREMIUM_WAIT") {
                     self.network.addNetworkSpeedLimitedEvent(event: .download(subject))
                 }
+            }
+            // MARK: NAGRAM — back off part size and concurrency on flood wait to avoid starving the shared DC pool.
+            if !self.fastDownloads && (error.hasPrefix("FLOOD_WAIT") || error.hasPrefix("FLOOD_PREMIUM_WAIT")) {
+                let reducedPartSize: Int64 = 128 * 1024
+                self.defaultPartSize = min(self.defaultPartSize, reducedPartSize)
+                self.masterPendingParts = max(2, min(4, self.masterPendingParts / 2))
+                self.cdnPendingParts = max(2, min(4, self.cdnPendingParts / 2))
+                if case let .fetching(state) = self.state {
+                    state.partSize = max(state.minPartSize, min(state.partSize, reducedPartSize))
+                    state.maxPendingParts = max(2, min(4, state.maxPendingParts / 2))
+                }
+                Logger.shared.log("FetchV2", "\(self.loggingIdentifier): flood wait (\(error)), backing off partSize=\(self.defaultPartSize) maxPendingParts=\(self.masterPendingParts)")
             }
         }
     }
