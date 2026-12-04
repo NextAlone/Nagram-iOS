@@ -246,6 +246,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     var mainWindow: Window1!
     // MARK: NAGRAM — account services and presentation state outlive scene connections.
     private var windowRootController: UIViewController!
+    private var pendingLaunchNativeControllers: [UIViewController] = []
     private var statusBarHost: ApplicationStatusBarHost?
     private var dataImportSplash: LegacyDataImportSplash?
     private var memoryUsageOverlayView: UILabel?
@@ -354,6 +355,14 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var recaptchaClientsBySiteKey: [String: Promise<RecaptchaClient>] = [:]
 
     // MARK: NAGRAM — a single scene owns the native window, while account services stay alive.
+    private func presentLaunchAlert(_ controller: UIViewController) {
+        if self.window != nil {
+            self.mainWindow?.presentNative(controller)
+        } else {
+            self.pendingLaunchNativeControllers.append(controller)
+        }
+    }
+
     func connectScene(_ scene: UIWindowScene) -> UIWindow {
         precondition(self.window == nil, "Nagram supports one application scene")
         let window = Display.nativeWindow(scene: scene, rootController: self.windowRootController)
@@ -362,6 +371,26 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.nativeWindow = window
         window.makeKeyAndVisible()
         self.mainWindow?.updateDeviceMetrics()
+        if self.mainWindow?.viewController == nil {
+            switch scene.traitCollection.userInterfaceStyle {
+            case .light, .unspecified:
+                self.mainWindow?.hostView.containerView.backgroundColor = UIColor.white
+            default:
+                self.mainWindow?.hostView.containerView.backgroundColor = UIColor.black
+            }
+        }
+        if !self.pendingLaunchNativeControllers.isEmpty {
+            let pendingControllers = self.pendingLaunchNativeControllers
+            self.pendingLaunchNativeControllers.removeAll()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else {
+                    return
+                }
+                for controller in pendingControllers {
+                    self.mainWindow?.presentNative(controller)
+                }
+            }
+        }
         return window
     }
 
@@ -733,7 +762,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         )
         
         guard let appGroupUrl = maybeAppGroupUrl else {
-            self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
+            // MARK: NAGRAM — defer launch alert until the scene window connects.
+            self.presentLaunchAlert(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
             return true
         }
         
@@ -813,7 +843,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             alertController.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
                 preconditionFailure()
             }))
-            self.mainWindow?.presentNative(alertController)
+            // MARK: NAGRAM — defer launch alert until the scene window connects.
+            self.presentLaunchAlert(alertController)
             
             return true
         }
