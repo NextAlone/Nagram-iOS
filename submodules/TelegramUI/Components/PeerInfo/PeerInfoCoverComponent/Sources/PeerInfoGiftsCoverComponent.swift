@@ -129,6 +129,22 @@ public final class PeerInfoGiftsCoverComponent: Component {
         
         private var iconLayers: [AnyHashable: GiftIconLayer] = [:]
         private var iconPositions: [PositionGenerator.Position] = []
+        // MARK: NAGRAM
+        private struct PositionLayoutGeometry: Equatable {
+            var width: CGFloat
+            var defaultHeight: CGFloat
+            var statusBarHeight: CGFloat
+            var restingAvatarCenter: CGPoint?
+            var avatarSize: CGSize
+            var topLeftButtonsSize: CGSize
+            var topRightButtonsSize: CGSize
+            var titleWidth: CGFloat
+            var titleCenterX: CGFloat?
+            var sideInsets: PeerInfoSideInsets
+            var bottomHeight: CGFloat
+            var hasBackground: Bool
+        }
+        private var appliedPositionGeometry: PositionLayoutGeometry?
         private let seed = UInt(Date().timeIntervalSince1970)
         
         private let trackingLayer = HierarchyTrackingLayer()
@@ -283,11 +299,9 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 self.isUpdating = false
             }
             
-            let previousComponent = self.component
             self.component = component
             self.state = state
             
-            let previousCurrentSize = self.currentSize
             self.currentSize = availableSize
                     
             let iconSize = CGSize(width: 32.0, height: 32.0)
@@ -300,8 +314,46 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 }
             }
             
-            if !giftIds.isEmpty && (self.iconPositions.isEmpty || previousCurrentSize?.width != availableSize.width || (previousComponent != nil && (previousComponent?.sideInsets.stripLeft != component.sideInsets.stripLeft || previousComponent?.sideInsets.stripRight != component.sideInsets.stripRight)) || (previousComponent != nil && previousComponent?.hasBackground != component.hasBackground) || self.appliedGiftIds != giftIds) {
-                var avatarCenter = component.avatarCenter
+            // MARK: NAGRAM — invalidate cached gift icon positions when resting cover geometry settles or changes.
+            let isAtRest = component.avatarTransitionFraction <= 0.001 && component.avatarCenter.y >= 0.0
+            let sameWidthAsApplied = self.appliedPositionGeometry?.width == availableSize.width
+            let restingAvatarCenter: CGPoint?
+            let restingAvatarSize: CGSize
+            let restingTitleWidth: CGFloat
+            let restingTitleCenterX: CGFloat?
+            if isAtRest {
+                restingAvatarCenter = component.avatarCenter
+                restingAvatarSize = component.avatarSize
+                restingTitleWidth = component.titleWidth
+                restingTitleCenterX = component.titleCenterX
+            } else if sameWidthAsApplied, let applied = self.appliedPositionGeometry {
+                restingAvatarCenter = applied.restingAvatarCenter
+                restingAvatarSize = applied.avatarSize
+                restingTitleWidth = applied.titleWidth
+                restingTitleCenterX = applied.titleCenterX
+            } else {
+                restingAvatarCenter = nil
+                restingAvatarSize = component.avatarSize
+                restingTitleWidth = component.titleWidth
+                restingTitleCenterX = component.titleCenterX
+            }
+            let positionGeometry = PositionLayoutGeometry(
+                width: availableSize.width,
+                defaultHeight: component.defaultHeight,
+                statusBarHeight: component.statusBarHeight,
+                restingAvatarCenter: restingAvatarCenter,
+                avatarSize: restingAvatarSize,
+                topLeftButtonsSize: component.topLeftButtonsSize,
+                topRightButtonsSize: component.topRightButtonsSize,
+                titleWidth: restingTitleWidth,
+                titleCenterX: restingTitleCenterX,
+                sideInsets: component.sideInsets,
+                bottomHeight: component.bottomHeight,
+                hasBackground: component.hasBackground
+            )
+
+            if !giftIds.isEmpty && (self.iconPositions.isEmpty || self.appliedPositionGeometry != positionGeometry || self.appliedGiftIds != giftIds) {
+                var avatarCenter = restingAvatarCenter ?? component.avatarCenter
                 if avatarCenter.y < 0.0 {
                     avatarCenter.y = component.statusBarHeight + 75.0
                 }
@@ -311,14 +363,14 @@ public final class PeerInfoGiftsCoverComponent: Component {
                     excludeRects.append(CGRect(origin: .zero, size: CGSize(width: availableSize.width, height: component.statusBarHeight + 4.0)))
                 }
                 excludeRects.append(contentsOf: peerInfoGiftsCoverSideExclusionRects(width: availableSize.width, height: component.defaultHeight, statusBarHeight: component.statusBarHeight, topLeftButtonsSize: component.topLeftButtonsSize, topRightButtonsSize: component.topRightButtonsSize, sideInsets: component.sideInsets))
-                excludeRects.append(CGRect(origin: CGPoint(x: component.titleCenterX.map { floor($0 - component.titleWidth / 2.0) } ?? floor((availableSize.width - component.titleWidth) / 2.0), y: avatarCenter.y + component.avatarSize.height / 2.0 + 6.0), size: CGSize(width: component.titleWidth, height: 100.0)))
+                excludeRects.append(CGRect(origin: CGPoint(x: positionGeometry.titleCenterX.map { floor($0 - positionGeometry.titleWidth / 2.0) } ?? floor((availableSize.width - positionGeometry.titleWidth) / 2.0), y: avatarCenter.y + positionGeometry.avatarSize.height / 2.0 + 6.0), size: CGSize(width: positionGeometry.titleWidth, height: 100.0)))
                 if component.bottomHeight > 0.0 {
                     excludeRects.append(CGRect(origin: CGPoint(x: 0.0, y: component.defaultHeight - component.bottomHeight), size: CGSize(width: availableSize.width, height: component.bottomHeight)))
                 }
                                                 
                 let positionGenerator = PositionGenerator(
                     containerSize: CGSize(width: availableSize.width, height: component.defaultHeight),
-                    centerFrame: component.avatarSize.centered(around: avatarCenter),
+                    centerFrame: positionGeometry.avatarSize.centered(around: avatarCenter),
                     exclusionZones: excludeRects,
                     minimumDistance: 42.0,
                     edgePadding: 5.0,
@@ -326,6 +378,7 @@ public final class PeerInfoGiftsCoverComponent: Component {
                 )
                 
                 self.iconPositions = positionGenerator.generatePositions(count: 12, itemSize: iconSize)
+                self.appliedPositionGeometry = positionGeometry
             }
             self.appliedGiftIds = giftIds
             
