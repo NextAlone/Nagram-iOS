@@ -1025,6 +1025,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     // MARK: NAGRAM — TranslationMessageAttribute has no provider marker, so refresh visible items once when provider/target changes.
     private var nagramTranslationCacheKey: String?
     private var nagramTranslationForceRefresh = false
+    private let nagramIgnoredTranslationLanguages = Atomic<Set<String>>(value: Set())
     
     private var allowDustEffect: Bool = true
     private var dustEffectLayer: DustEffectLayer?
@@ -2128,16 +2129,23 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             self.justSentTextMessagePromise.get()
         )
         
-        let translationState: Signal<(ChatTranslationState?, Bool), NoError>
+        let translationState: Signal<(ChatTranslationState?, Bool, Set<String>), NoError>
         if let peerId = chatLocation.peerId, peerId.namespace != Namespaces.Peer.SecretChat && peerId != context.account.peerId && subject != .scheduledMessages {
-            // MARK: NAGRAM — a channel post's comments follow the channel's auto translate switch.
+            // MARK: NAGRAM — a channel post's comments follow the channel's auto translate switch, and per-message filtering respects ignored languages.
             let nagramAutoTranslateInheritedPeerId = self.chatLocation.nagramAutoTranslateInheritedPeerId
+            let ignoredLanguages: Signal<Set<String>, NoError> = context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.translationSettings])
+            |> map { sharedData -> Set<String> in
+                let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.translationSettings]?.get(TranslationSettings.self) ?? TranslationSettings.defaultSettings
+                return Set(effectiveIgnoredTranslationLanguages(context: context, ignoredLanguages: settings.ignoredLanguages).map { normalizeTranslationLanguage($0).lowercased() })
+            }
+            |> distinctUntilChanged
             translationState = combineLatest(
                 chatTranslationState(context: context, peerId: peerId, threadId: self.chatLocation.threadId, nagramAutoTranslateInheritedPeerId: nagramAutoTranslateInheritedPeerId),
-                nagramAutoTranslateSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64(), threadId: self.chatLocation.threadId, inheritedPeerId: nagramAutoTranslateInheritedPeerId?.toInt64())
+                nagramAutoTranslateSignal(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64(), threadId: self.chatLocation.threadId, inheritedPeerId: nagramAutoTranslateInheritedPeerId?.toInt64()),
+                ignoredLanguages
             )
         } else {
-            translationState = .single((nil, false))
+            translationState = .single((nil, false, Set()))
         }
         
         let promises = combineLatest(
@@ -2272,7 +2280,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         ) |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_firstChatHistoryTransition")).startStrict(next: { [weak self] update, chatPresentationData, selectedMessages, updatingMedia, networkType, preferredStoryHighQuality, animatedEmojiAndGiftStickers, additionalAnimatedEmojiStickers, customChannelDiscussionReadState, customThreadOutgoingReadState, availableReactions, availableMessageEffects, savedMessageTags, defaultReaction, accountPeer, accountCountry, suggestAudioTranscription, promises, topicAuthorId, translationStateAndNagramAutoTranslate, maxReadStoryId, recommendedChannels, audioTranscriptionTrial, chatThemes, deviceContactsNumbers, contentSettings in
             let (animatedEmojiStickers, premiumGiftStickers, tonGiftStickers) = animatedEmojiAndGiftStickers
             let (historyAppearsCleared, pendingUnpinnedAllMessages, pendingRemovedMessages, currentlyPlayingMessageIdAndType, scrollToMessageId, chatHasBots, allAdMessages) = promises
-            let (translationState, hasNagramAutoTranslate) = translationStateAndNagramAutoTranslate // MARK: NAGRAM
+            let (translationState, hasNagramAutoTranslate, nagramIgnoredTranslationLanguages) = translationStateAndNagramAutoTranslate // MARK: NAGRAM
             
             if measure_isFirstTime {
                 measure_isFirstTime = false
@@ -2674,6 +2682,8 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 
                 var scrollAnimationCurve: ListViewAnimationCurve? = nil
                 if let strongSelf = self, case .default = source {
+                    // MARK: NAGRAM
+                    let _ = strongSelf.nagramIgnoredTranslationLanguages.swap(nagramIgnoredTranslationLanguages)
                     if let translateToLanguage {
                         strongSelf.translationLang = (fromLang: translateToLanguage.fromLang, toLang: translateToLanguage.toLang)
                     } else {
@@ -3460,6 +3470,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     return
                 }
                 
+                let nagramIgnoredLanguages = self.nagramIgnoredTranslationLanguages.with { $0 } // MARK: NAGRAM
                 if wideIndexRange.0 <= wideIndexRange.1 {
                     for i in (wideIndexRange.0 ... wideIndexRange.1) {
                         switch historyView.filteredEntries[i] {
@@ -3473,7 +3484,12 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                             if shouldReuseExistingTranslations, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == translateToLanguage { // MARK: NAGRAM
                                 continue
                             }
-                            if !message.text.isEmpty || message.richText != nil {
+                            if !message.text.isEmpty {
+                                // MARK: NAGRAM — skip messages whose dominant language is already the target or ignored language.
+                                if !nagramShouldSkipAutoTranslatingText(stableId: message.stableId, text: message.text, toLang: translateToLanguage, ignoredLanguages: nagramIgnoredLanguages) {
+                                    messageIdsToTranslate.append(message.id)
+                                }
+                            } else if message.richText != nil {
                                 messageIdsToTranslate.append(message.id)
                             } else if let _ = message.media.first(where: { $0 is TelegramMediaPoll }) {
                                 messageIdsToTranslate.append(message.id)
@@ -3491,7 +3507,12 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                                 if shouldReuseExistingTranslations, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == translateToLanguage { // MARK: NAGRAM
                                     continue
                                 }
-                                if !message.text.isEmpty || message.richText != nil {
+                                if !message.text.isEmpty {
+                                    // MARK: NAGRAM — skip messages whose dominant language is already the target or ignored language.
+                                    if !nagramShouldSkipAutoTranslatingText(stableId: message.stableId, text: message.text, toLang: translateToLanguage, ignoredLanguages: nagramIgnoredLanguages) {
+                                        messageIdsToTranslate.append(message.id)
+                                    }
+                                } else if message.richText != nil {
                                     messageIdsToTranslate.append(message.id)
                                 }
                             }

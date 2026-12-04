@@ -143,12 +143,13 @@ public extension ChatTranslationState {
 /// detected to be in (a topic already in the language the forum is translated into), the location has nothing to
 /// translate into it: it is shown untranslated, offering the base language, so its bar still lets the user translate it
 /// or pick another language.
-public func effectiveChatTranslationState(_ locationState: ChatTranslationState, peerChoice: ChatTranslationPeerChoice?) -> ChatTranslationState {
+// MARK: NAGRAM — allowSameLanguage keeps mixed-language chats with explicit Nagram auto-translate enabled.
+public func effectiveChatTranslationState(_ locationState: ChatTranslationState, peerChoice: ChatTranslationPeerChoice?, allowSameLanguage: Bool = false) -> ChatTranslationState {
     guard let peerChoice else {
         return locationState
     }
     let toLang = normalizeTranslationLanguage(peerChoice.toLang ?? locationState.baseLang)
-    if toLang == normalizeTranslationLanguage(locationState.fromLang) {
+    if !allowSameLanguage && toLang == normalizeTranslationLanguage(locationState.fromLang) {
         return locationState.withToLang(nil).withIsEnabled(false)
     }
     return locationState.withPeerChoice(peerChoice)
@@ -236,7 +237,9 @@ public func updateChatTranslationStateInteractively(engine: TelegramEngine, peer
         if let current = entry?.get(ChatTranslationState.self) {
             let sharesPeerChoice = chatTranslationSharesPeerChoice(peer: peer)
             let peerChoice = sharesPeerChoice ? peerChoiceEntry?.get(ChatTranslationPeerChoice.self) : nil
-            let updated = f(effectiveChatTranslationState(current, peerChoice: peerChoice))
+            // MARK: NAGRAM
+            let allowSameLanguage = NagramSettings.shared.isAutoTranslateEnabled(accountPeerId: engine.account.peerId.toInt64(), peerId: peerId.toInt64(), threadId: threadId)
+            let updated = f(effectiveChatTranslationState(current, peerChoice: peerChoice, allowSameLanguage: allowSameLanguage))
             // MARK: NAGRAM — record the choice before the cache update is observed.
             let showOriginalKey = NagramShowOriginalKey(accountPeerId: engine.account.peerId, peerId: peerId, threadId: threadId)
             let _ = nagramShowOriginalKeys.modify { keys in
@@ -269,78 +272,108 @@ public func updateChatTranslationStateInteractively(engine: TelegramEngine, peer
 @available(iOS 12.0, *)
 private let languageRecognizer = NLLanguageRecognizer()
 
+// MARK: NAGRAM — skip auto-translating messages whose dominant language is already the target or an ignored language.
+public func nagramShouldSkipAutoTranslatingText(stableId: UInt32, text: String, toLang: String, ignoredLanguages: Set<String> = []) -> Bool {
+    guard !text.isEmpty else {
+        return false
+    }
+    guard let language = NagramMessageLanguage.dominantLanguage(key: "\(stableId)-\(text.hashValue)", text: text) else {
+        return false
+    }
+    let normalizedTarget = NagramMessageLanguage.normalizedTranslationLanguage(toLang)
+    return language == normalizedTarget || ignoredLanguages.contains(language)
+}
+
 public func translateMessageIds(context: AccountContext, messageIds: [EngineMessage.Id], fromLang: String?, toLang: String, forceRefresh: Bool = false) -> Signal<Never, NoError> {
     // MARK: NAGRAM — route through configured provider; target language remains Telegram's native choice.
     let translationService = NagramTranslateService(context: context)
     let effectiveToLang = toLang
-    return context.account.postbox.transaction { transaction -> Signal<Never, NoError> in
-        var messageIdsToTranslate: [EngineMessage.Id] = []
-        var messageIdsSet = Set<EngineMessage.Id>()
-        for messageId in messageIds {
-            if let message = transaction.getMessage(messageId) {
-                if let replyAttribute = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, let replyMessage = message.associatedMessages[replyAttribute.messageId] {
-                    if !replyMessage.text.isEmpty {
-                        if !forceRefresh, let translation = replyMessage.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == effectiveToLang {
-                        } else {
-                            if !messageIdsSet.contains(replyMessage.id) {
-                                messageIdsToTranslate.append(replyMessage.id)
-                                messageIdsSet.insert(replyMessage.id)
+    let effectiveFromLang: String?
+    if let fromLang, !fromLang.isEmpty, NagramMessageLanguage.normalizedTranslationLanguage(fromLang) != NagramMessageLanguage.normalizedTranslationLanguage(effectiveToLang) {
+        effectiveFromLang = fromLang
+    } else {
+        effectiveFromLang = nil
+    }
+    return context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.translationSettings])
+    |> take(1)
+    |> mapToSignal { sharedData -> Signal<Never, NoError> in
+        let translationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.translationSettings]?.get(TranslationSettings.self) ?? TranslationSettings.defaultSettings
+        let ignoredLanguages = Set(effectiveIgnoredTranslationLanguages(context: context, ignoredLanguages: translationSettings.ignoredLanguages).map(NagramMessageLanguage.normalizedTranslationLanguage))
+        return context.account.postbox.transaction { transaction -> Signal<Never, NoError> in
+            var messageIdsToTranslate: [EngineMessage.Id] = []
+            var messageIdsSet = Set<EngineMessage.Id>()
+            for messageId in messageIds {
+                if let message = transaction.getMessage(messageId) {
+                    if let replyAttribute = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, let replyMessage = message.associatedMessages[replyAttribute.messageId] {
+                        if !replyMessage.text.isEmpty, !nagramShouldSkipAutoTranslatingText(stableId: replyMessage.stableId, text: replyMessage.text, toLang: effectiveToLang, ignoredLanguages: ignoredLanguages) {
+                            if !forceRefresh, let translation = replyMessage.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == effectiveToLang {
+                            } else {
+                                if !messageIdsSet.contains(replyMessage.id) {
+                                    messageIdsToTranslate.append(replyMessage.id)
+                                    messageIdsSet.insert(replyMessage.id)
+                                }
                             }
                         }
                     }
-                }
-                guard message.author?.id != context.account.peerId else {
-                    continue
-                }
-                if !forceRefresh, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == effectiveToLang {
-                    continue
-                }
-                
-                if !message.text.isEmpty {
+                    guard message.author?.id != context.account.peerId else {
+                        continue
+                    }
+                    if !forceRefresh, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == effectiveToLang {
+                        continue
+                    }
+                    
+                    if !message.text.isEmpty {
+                        if !nagramShouldSkipAutoTranslatingText(stableId: message.stableId, text: message.text, toLang: effectiveToLang, ignoredLanguages: ignoredLanguages) {
+                            if !messageIdsSet.contains(messageId) {
+                                messageIdsToTranslate.append(messageId)
+                                messageIdsSet.insert(messageId)
+                            }
+                        }
+                    } else if let _ = message.richText {
+                        if !messageIdsSet.contains(messageId) {
+                            messageIdsToTranslate.append(messageId)
+                            messageIdsSet.insert(messageId)
+                        }
+                    } else if let _ = message.media.first(where: { $0 is TelegramMediaPoll }) {
+                        if !messageIdsSet.contains(messageId) {
+                            messageIdsToTranslate.append(messageId)
+                            messageIdsSet.insert(messageId)
+                        }
+                    } else if let audioTranscription = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute, !audioTranscription.text.isEmpty && !audioTranscription.isPending {
+                        if !messageIdsSet.contains(messageId) {
+                            messageIdsToTranslate.append(messageId)
+                            messageIdsSet.insert(messageId)
+                        }
+                    }
+                } else {
                     if !messageIdsSet.contains(messageId) {
                         messageIdsToTranslate.append(messageId)
                         messageIdsSet.insert(messageId)
                     }
-                } else if let _ = message.richText {
-                    if !messageIdsSet.contains(messageId) {
-                        messageIdsToTranslate.append(messageId)
-                        messageIdsSet.insert(messageId)
-                    }
-                } else if let _ = message.media.first(where: { $0 is TelegramMediaPoll }) {
-                    if !messageIdsSet.contains(messageId) {
-                        messageIdsToTranslate.append(messageId)
-                        messageIdsSet.insert(messageId)
-                    }
-                } else if let audioTranscription = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute, !audioTranscription.text.isEmpty && !audioTranscription.isPending {
-                    if !messageIdsSet.contains(messageId) {
-                        messageIdsToTranslate.append(messageId)
-                        messageIdsSet.insert(messageId)
-                    }
-                }
-            } else {
-                if !messageIdsSet.contains(messageId) {
-                    messageIdsToTranslate.append(messageId)
-                    messageIdsSet.insert(messageId)
                 }
             }
-        }
-        
-        let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
-        var enableLocalIfPossible = false
-        switch translationConfiguration.auto {
-        case .system:
-            if #available(iOS 18.0, *) {
-                enableLocalIfPossible = true
+            
+            guard !messageIdsToTranslate.isEmpty else {
+                return .complete()
             }
-        default:
-            break
-        }
-        // MARK: NAGRAM — route chat translation through the Nagram provider facade while preserving TelegramUI's NoError entry contract.
-        return translationService.translateMessages(messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: effectiveToLang, enableLocalIfPossible: enableLocalIfPossible)
-        |> `catch` { _ -> Signal<Never, NoError> in
-            return .complete()
-        }
-    } |> switchToLatest
+            
+            let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
+            var enableLocalIfPossible = false
+            switch translationConfiguration.auto {
+            case .system:
+                if #available(iOS 18.0, *) {
+                    enableLocalIfPossible = true
+                }
+            default:
+                break
+            }
+            // MARK: NAGRAM — route chat translation through the Nagram provider facade while preserving TelegramUI's NoError entry contract.
+            return translationService.translateMessages(messageIds: messageIdsToTranslate, fromLang: effectiveFromLang, toLang: effectiveToLang, enableLocalIfPossible: enableLocalIfPossible)
+            |> `catch` { _ -> Signal<Never, NoError> in
+                return .complete()
+            }
+        } |> switchToLatest
+    }
 }
 
 // MARK: NAGRAM — the comments thread of a channel post follows the channel's per-chat auto translate switch (#I0032).
@@ -360,8 +393,8 @@ public func chatTranslationState(context: AccountContext, peerId: EnginePeer.Id,
     }
     
     return chatTranslationLocationState(context: context, peerId: peerId, threadId: threadId, nagramAutoTranslateInheritedPeerId: nagramAutoTranslateInheritedPeerId)
-    |> mapToSignal { state -> Signal<ChatTranslationState?, NoError> in
-        guard let state else {
+    |> mapToSignal { locationResult -> Signal<ChatTranslationState?, NoError> in
+        guard let (state, nagramAutoTranslateEnabled) = locationResult else {
             return .single(nil)
         }
         return combineLatest(sharesPeerChoice, cachedChatTranslationPeerChoice(engine: context.engine, peerId: peerId))
@@ -373,13 +406,18 @@ public func chatTranslationState(context: AccountContext, peerId: EnginePeer.Id,
                 // Every subscriber of the chat (its bar, its history) may write the same choice; the writes are idempotent.
                 let _ = updateChatTranslationPeerChoice(engine: context.engine, peerId: peerId, choice: migratedChoice).start()
             }
-            return effectiveChatTranslationState(state, peerChoice: peerChoice)
+            // MARK: NAGRAM — allow explicit auto-translate to stay active even when the chat's dominant language equals the target language.
+            let effective = effectiveChatTranslationState(state, peerChoice: peerChoice, allowSameLanguage: nagramAutoTranslateEnabled)
+            if nagramAutoTranslateEnabled && state.isEnabled && !effective.isEnabled {
+                return effective.withIsEnabled(true)
+            }
+            return effective
         }
     }
     |> distinctUntilChanged
 }
 
-private func chatTranslationLocationState(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, nagramAutoTranslateInheritedPeerId: EnginePeer.Id?) -> Signal<ChatTranslationState?, NoError> {
+private func chatTranslationLocationState(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, nagramAutoTranslateInheritedPeerId: EnginePeer.Id?) -> Signal<(ChatTranslationState, Bool)?, NoError> {
     if peerId.id == EnginePeer.Id.Id._internalFromInt64Value(777000) {
         return .single(nil)
     }
@@ -439,8 +477,9 @@ private func chatTranslationLocationState(context: AccountContext, peerId: Engin
                         effectiveCached = cached.withIsEnabled(true)
                         let _ = updateChatTranslationState(engine: context.engine, peerId: peerId, threadId: threadId, state: effectiveCached).start()
                     }
-                    if !dontTranslateLanguages.contains(effectiveCached.fromLang) {
-                        return .single(effectiveCached)
+                    // MARK: NAGRAM — explicit auto-translate works in mixed-language chats even if the chat's dominant language is ignored.
+                    if nagramAutoTranslateEnabled || !dontTranslateLanguages.contains(effectiveCached.fromLang) {
+                        return .single((effectiveCached, nagramAutoTranslateEnabled))
                     } else {
                         return .single(nil)
                     }
@@ -452,7 +491,7 @@ private func chatTranslationLocationState(context: AccountContext, peerId: Engin
                             return messageHistoryView.0.entries.count > 1
                         }
                         |> take(1)
-                        |> map { messageHistoryView, _, _ -> ChatTranslationState? in
+                        |> map { messageHistoryView, _, _ -> (ChatTranslationState, Bool)? in
                             let messages = messageHistoryView.entries.map(\.message)
                             
                             if loggingEnabled {
@@ -552,8 +591,9 @@ private func chatTranslationLocationState(context: AccountContext, peerId: Engin
                                 isEnabled: isEnabled
                             )
                             let _ = updateChatTranslationState(engine: context.engine, peerId: peerId, threadId: threadId, state: state).start()
-                            if !dontTranslateLanguages.contains(fromLang) {
-                                return state
+                            // MARK: NAGRAM — explicit auto-translate works in mixed-language chats even if the chat's dominant language is ignored.
+                            if nagramAutoTranslateEnabled || !dontTranslateLanguages.contains(fromLang) {
+                                return (state, nagramAutoTranslateEnabled)
                             } else {
                                 return nil
                             }
