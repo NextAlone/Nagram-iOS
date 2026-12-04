@@ -14,6 +14,8 @@ import CameraLegacy
 import MediaAssetsContext
 import ChatMediaSend
 import AppBundle
+// MARK: NAGRAM
+import NagramSettings
 
 private final class MediaPickerAttachmentCarouselCell: UICollectionViewCell {
     let itemNode = MediaPickerGridItemNode()
@@ -58,6 +60,9 @@ public final class MediaPickerAttachmentCarouselView: UIView, UICollectionViewDa
     private var cameraState: PassportCarouselCameraState = .placeholder
     private var isCameraHandedOff = false
     private var isCameraStopped = false
+    // MARK: NAGRAM
+    private let selfPortrait: Bool
+    private let cameraHasLivePreview: Bool
 
     private var fetchResult: PHFetchResult<PHAsset>?
     private var assetIndices: [Int] = []
@@ -74,6 +79,9 @@ public final class MediaPickerAttachmentCarouselView: UIView, UICollectionViewDa
     public init(context: AccountContext, policy: PassportCarouselPolicy, selfPortrait: Bool) {
         self.context = context
         self.policy = policy
+        // MARK: NAGRAM
+        self.selfPortrait = selfPortrait
+        self.cameraHasLivePreview = !NagramSettings.shared.disableGalleryCameraPreview
         self.theme = context.sharedContext.currentPresentationData.with { $0 }.theme
         self.selectionContext = TGMediaSelectionContext(groupingAllowed: false, selectionLimit: Int32(policy.allowsSelection ? policy.selectionLimit : 1))!
         self.editingContext = TGMediaEditingContext()
@@ -202,6 +210,13 @@ public final class MediaPickerAttachmentCarouselView: UIView, UICollectionViewDa
         self.cameraContainerView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.cameraTapped)))
 
         self.cameraState = passportCarouselCameraState(authorization: AVCaptureDevice.authorizationStatus(for: .video))
+        // MARK: NAGRAM — skip starting live preview when gallery camera preview is disabled.
+        if !self.cameraHasLivePreview {
+            if self.cameraState == .placeholder {
+                self.showCameraPlaceholder()
+            }
+            return
+        }
         switch self.cameraState {
         case .live:
             self.startCamera(previewView: previewView, selfPortrait: selfPortrait)
@@ -267,7 +282,34 @@ public final class MediaPickerAttachmentCarouselView: UIView, UICollectionViewDa
             self.cameraAccessDenied?()
             return
         }
-        guard !self.isCameraHandedOff, !self.isCameraStopped, let camera = self.camera, let previewView = self.cameraPreviewView, let openCamera = self.openCamera else {
+        // MARK: NAGRAM — lazily request access and instantiate camera on tap when preview is disabled.
+        if !self.cameraHasLivePreview && self.cameraState == .requestAccess {
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                Queue.mainQueue().async {
+                    guard let self else {
+                        return
+                    }
+                    self.cameraState = granted ? .live : .placeholder
+                    if granted {
+                        if !self.isCameraStopped {
+                            self.cameraTapped()
+                        }
+                    } else {
+                        self.showCameraPlaceholder()
+                        self.cameraAccessDenied?()
+                    }
+                }
+            }
+            return
+        }
+        guard !self.isCameraHandedOff, !self.isCameraStopped, let previewView = self.cameraPreviewView, let openCamera = self.openCamera else {
+            return
+        }
+        if self.camera == nil && !self.cameraHasLivePreview {
+            previewView.isEnabled = true
+            self.startCamera(previewView: previewView, selfPortrait: self.selfPortrait)
+        }
+        guard let camera = self.camera else {
             return
         }
         self.isCameraHandedOff = true
@@ -286,12 +328,23 @@ public final class MediaPickerAttachmentCarouselView: UIView, UICollectionViewDa
                     camera.stopCapture(invalidate: true)
                     return
                 }
+                if !self.cameraHasLivePreview {
+                    // MARK: NAGRAM — tear down lazily created camera when returning to carousel.
+                    previewView?.resetPlaceholder(front: self.selfPortrait)
+                    previewView?.isEnabled = false
+                    camera.stopCapture(invalidate: true)
+                    if self.camera === camera {
+                        self.camera = nil
+                    }
+                }
                 if let previewView {
                     self.cameraContainerView.addSubview(previewView)
                     previewView.frame = self.cameraContainerView.bounds
                     previewView.layer.removeAllAnimations()
                 }
-                let _ = camera.setCaptureMode(.photo).startStandalone()
+                if self.cameraHasLivePreview {
+                    let _ = camera.setCaptureMode(.photo).startStandalone()
+                }
             }
         ))
     }
