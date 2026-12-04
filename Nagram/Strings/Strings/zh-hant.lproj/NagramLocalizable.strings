@@ -490,6 +490,9 @@
 "Nagram.BottomBarLayout.ComposeButton" = "新增對話按鈕";
 "Nagram.BottomBarLayout.SettingsButton" = "設定按鈕";
 "Nagram.BottomBarLayout.SettingsButton.Footer" = "底欄沒有設定入口時，首頁頂部會顯示設定按鈕。隱藏後可長按首頁標題進入設定。";
+"Nagram.BottomBarLayout.ProxyButton" = "代理按鈕";
+"Nagram.BottomBarLayout.HideSettingsButton.Title" = "隱藏設定按鈕？";
+"Nagram.BottomBarLayout.HideSettingsButton.Text" = "目前底欄沒有設定入口。隱藏頂部設定按鈕後，仍可透過長按首頁標題或打開 https://t.me/nasettings/ 進入設定。";
 "Nagram.SettingsPageItems" = "設定頁佈局";
 "Nagram.SettingsPageItems.Reset" = "重置設定頁佈局";
 "Nagram.SettingsPageItems.Footer" = "關閉的項目不會出現在設定頁，Nagram 入口始終顯示。部分項目只在符合條件時出現。";

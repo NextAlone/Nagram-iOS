@@ -64,6 +64,7 @@ enum NagramSettingsSyncKeys {
         "nagram.hideChatListComposeButton",
         "nagram.hideChatListEditButton",
         "nagram.hideChatListSettingsButton",
+        "nagram.hideChatListProxyButton",
         "nagram.chatListTitle",
         "nagram.hideAllChatsFolder",
         "nagram.localPinnedChatsEnabled",

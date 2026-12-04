@@ -490,6 +490,9 @@
 "Nagram.BottomBarLayout.ComposeButton" = "新建对话按钮";
 "Nagram.BottomBarLayout.SettingsButton" = "设置按钮";
 "Nagram.BottomBarLayout.SettingsButton.Footer" = "底栏没有设置入口时，首页顶部会显示设置按钮。隐藏后可长按首页标题进入设置。";
+"Nagram.BottomBarLayout.ProxyButton" = "代理按钮";
+"Nagram.BottomBarLayout.HideSettingsButton.Title" = "隐藏设置按钮？";
+"Nagram.BottomBarLayout.HideSettingsButton.Text" = "当前底栏没有设置入口。隐藏顶部设置按钮后，仍可通过长按首页标题或打开 https://t.me/nasettings/ 进入设置。";
 "Nagram.SettingsPageItems" = "设置页布局";
 "Nagram.SettingsPageItems.Reset" = "重置设置页布局";
 "Nagram.SettingsPageItems.Footer" = "关闭的项目不会出现在设置页，Nagram 入口始终显示。部分项目只在满足条件时出现。";

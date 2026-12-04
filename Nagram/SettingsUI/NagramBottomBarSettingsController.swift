@@ -38,6 +38,7 @@ private enum NagramBottomBarSwitchOption: Int32 {
     case labels
     case editButton
     case composeButton
+    case proxyButton
     case settingsButton
 }
 
@@ -169,6 +170,8 @@ private enum NagramBottomBarEntry: ItemListNodeEntry {
                 return NagramSettingsFocusTag("EditButton")
             case .composeButton:
                 return NagramSettingsFocusTag("ComposeButton")
+            case .proxyButton:
+                return NagramSettingsFocusTag("ProxyButton")
             case .settingsButton:
                 return NagramSettingsFocusTag("SettingsButton")
             }
@@ -217,7 +220,7 @@ private enum NagramBottomBarEntry: ItemListNodeEntry {
                     arguments.update { $0.topSearchVisible = value }
                 case .labels:
                     arguments.update { $0.showLabels = value }
-                case .editButton, .composeButton, .settingsButton:
+                case .editButton, .composeButton, .proxyButton, .settingsButton:
                     arguments.setHeaderButtonVisible(option, value)
                 }
             }, tag: self.tag)
@@ -376,6 +379,7 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
         saveSettings(NagramBottomBarSettings())
         NagramSettings.shared.hideChatListEditButton = false
         NagramSettings.shared.hideChatListComposeButton = false
+        NagramSettings.shared.hideChatListProxyButton = false
         NagramSettings.shared.hideChatListSettingsButton = false
         NagramSettings.shared.chatListTitle = ""
         bump()
@@ -385,7 +389,29 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
             NagramSettings.shared.hideChatListEditButton = !visible
         case .composeButton:
             NagramSettings.shared.hideChatListComposeButton = !visible
+        case .proxyButton:
+            NagramSettings.shared.hideChatListProxyButton = !visible
         case .settingsButton:
+            let settings = currentSettings()
+            if !visible && (!settings.isBottomBarVisible || !settings.isVisible(.settings)) {
+                bump()
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                let lang = presentationData.strings.baseLanguageCode
+                let alert = textAlertController(
+                    context: context,
+                    title: ngI18n("Nagram.BottomBarLayout.HideSettingsButton.Title", lang),
+                    text: ngI18n("Nagram.BottomBarLayout.HideSettingsButton.Text", lang),
+                    actions: [
+                        TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
+                        TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {
+                            NagramSettings.shared.hideChatListSettingsButton = true
+                            bump()
+                        })
+                    ]
+                )
+                presentControllerImpl?(alert, nil)
+                return
+            }
             NagramSettings.shared.hideChatListSettingsButton = !visible
         case .topSearch, .labels:
             return
@@ -466,10 +492,11 @@ public func nagramBottomBarSettingsController(context: AccountContext, focusOnRo
             .toggle(stableId: 3, section: 1, title: ngI18n("Nagram.BottomBarLayout.TopSearch", lang), value: settings.topSearchVisible, option: .topSearch),
             .toggle(stableId: 4, section: 1, title: ngI18n("Nagram.BottomBarLayout.EditButton", lang), value: !NagramSettings.shared.hideChatListEditButton, option: .editButton),
             .toggle(stableId: 5, section: 1, title: ngI18n("Nagram.BottomBarLayout.ComposeButton", lang), value: !NagramSettings.shared.hideChatListComposeButton, option: .composeButton),
+            .toggle(stableId: 6, section: 1, title: ngI18n("Nagram.BottomBarLayout.ProxyButton", lang), value: !NagramSettings.shared.hideChatListProxyButton, option: .proxyButton),
         ]
         if showsSettingsButtonOption {
-            entries.append(.toggle(stableId: 6, section: 1, title: ngI18n("Nagram.BottomBarLayout.SettingsButton", lang), value: !NagramSettings.shared.hideChatListSettingsButton, option: .settingsButton))
-            entries.append(.footer(stableId: 7, section: 1, text: ngI18n("Nagram.BottomBarLayout.SettingsButton.Footer", lang)))
+            entries.append(.toggle(stableId: 7, section: 1, title: ngI18n("Nagram.BottomBarLayout.SettingsButton", lang), value: !NagramSettings.shared.hideChatListSettingsButton, option: .settingsButton))
+            entries.append(.footer(stableId: 8, section: 1, text: ngI18n("Nagram.BottomBarLayout.SettingsButton.Footer", lang)))
         }
         entries.append(contentsOf: [
             .header(stableId: 10, section: 2, text: ngI18n("Nagram.BottomBarLayout.BottomBar", lang)),

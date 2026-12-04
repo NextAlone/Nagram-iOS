@@ -716,7 +716,7 @@ private func nagramSubpageSearchRows(parentTitleKey: String) -> NagramSubpageSea
             return nagramSensitiveMediaScopeController(context: context, focusOnRow: key)
         })
     case "Nagram.BottomBarLayout":
-        return NagramSubpageSearchRows(rows: ["ChatListTitle", "TopSearch", "EditButton", "ComposeButton", "SettingsButton", "Visibility", "SearchStyle", "ShowLabels", "ButtonWidth", "Alignment"].map { (key: $0, titleKey: "Nagram.BottomBarLayout.\($0)") }, makeController: { context, key in
+        return NagramSubpageSearchRows(rows: ["ChatListTitle", "TopSearch", "EditButton", "ComposeButton", "ProxyButton", "SettingsButton", "Visibility", "SearchStyle", "ShowLabels", "ButtonWidth", "Alignment"].map { (key: $0, titleKey: "Nagram.BottomBarLayout.\($0)") }, makeController: { context, key in
             return nagramBottomBarSettingsController(context: context, focusOnRow: key)
         })
     case "Nagram.MessageMenu":

@@ -490,6 +490,9 @@
 "Nagram.BottomBarLayout.ComposeButton" = "新規メッセージボタン";
 "Nagram.BottomBarLayout.SettingsButton" = "設定ボタン";
 "Nagram.BottomBarLayout.SettingsButton.Footer" = "下部バーに設定がない場合、ホーム上部に設定ボタンが表示されます。非表示にした場合は、ホームのタイトルを長押しすると設定を開けます。";
+"Nagram.BottomBarLayout.ProxyButton" = "プロキシボタン";
+"Nagram.BottomBarLayout.HideSettingsButton.Title" = "設定ボタンを非表示にしますか？";
+"Nagram.BottomBarLayout.HideSettingsButton.Text" = "現在、下部バーに設定の入口がありません。このボタンを非表示にしても、ホームのタイトルを長押しするか https://t.me/nasettings/ を開くことで設定に入れます。";
 "Nagram.SettingsPageItems" = "設定画面のレイアウト";
 "Nagram.SettingsPageItems.Reset" = "設定画面のレイアウトをリセット";
 "Nagram.SettingsPageItems.Footer" = "オフにした項目は設定画面に表示されません。Nagram の項目は常に表示されます。一部の項目は条件を満たす場合のみ表示されます。";

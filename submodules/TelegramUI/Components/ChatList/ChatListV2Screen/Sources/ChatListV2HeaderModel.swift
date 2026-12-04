@@ -194,7 +194,8 @@ final class ChatListV2HeaderModel {
                         combineLatest(
                             nagramBoolSignal("nagram.hideChatListComposeButton", defaultValue: false),
                             nagramBoolSignal("nagram.hideChatListEditButton", defaultValue: false),
-                            nagramBoolSignal("nagram.hideChatListSettingsButton", defaultValue: false)
+                            nagramBoolSignal("nagram.hideChatListSettingsButton", defaultValue: false),
+                            nagramBoolSignal("nagram.hideChatListProxyButton", defaultValue: false)
                         ),
                         nagramStringSignal("nagram.chatListTitle", defaultValue: "")
                     )
@@ -849,33 +850,38 @@ final class ChatListV2HeaderModel {
             }
             
             if titleContent.hasProxy {
-                let proxyStatus: ChatTitleProxyStatus
-                if titleContent.connectsViaProxy {
-                    proxyStatus = titleContent.activity ? .connecting : .connected
+                // MARK: NAGRAM
+                if !NagramSettings.shared.hideChatListProxyButton {
+                    let proxyStatus: ChatTitleProxyStatus
+                    if titleContent.connectsViaProxy {
+                        proxyStatus = titleContent.activity ? .connecting : .connected
+                    } else {
+                        proxyStatus = .available
+                    }
+                    
+                    // The shield's state for VoiceOver, in the proxy list's own status words.
+                    let proxyAccessibilityValue: String
+                    switch proxyStatus {
+                    case .connecting:
+                        proxyAccessibilityValue = presentationData.strings.SocksProxySetup_ProxyStatusConnecting
+                    case .connected:
+                        proxyAccessibilityValue = presentationData.strings.SocksProxySetup_ProxyStatusConnected
+                    case .available:
+                        proxyAccessibilityValue = presentationData.strings.SocksProxySetup_TypeNone
+                    }
+                    self.proxyButton = NavigationBarComponent.Button(id: "proxy",
+                        content: .custom(AnyComponent(ChatListProxyButtonComponent(theme: presentationData.theme, status: proxyStatus))),
+                        action: { [weak self] _ in
+                            guard let self, let screen = self.screen else {
+                                return
+                            }
+                            (screen.navigationController as? NavigationController)?.pushViewController(self.context.sharedContext.makeProxySettingsController(context: self.context))
+                        },
+                        accessibilityValue: proxyAccessibilityValue
+                    )
                 } else {
-                    proxyStatus = .available
+                    self.proxyButton = nil
                 }
-                
-                // The shield's state for VoiceOver, in the proxy list's own status words.
-                let proxyAccessibilityValue: String
-                switch proxyStatus {
-                case .connecting:
-                    proxyAccessibilityValue = presentationData.strings.SocksProxySetup_ProxyStatusConnecting
-                case .connected:
-                    proxyAccessibilityValue = presentationData.strings.SocksProxySetup_ProxyStatusConnected
-                case .available:
-                    proxyAccessibilityValue = presentationData.strings.SocksProxySetup_TypeNone
-                }
-                self.proxyButton = NavigationBarComponent.Button(id: "proxy",
-                    content: .custom(AnyComponent(ChatListProxyButtonComponent(theme: presentationData.theme, status: proxyStatus))),
-                    action: { [weak self] _ in
-                        guard let self, let screen = self.screen else {
-                            return
-                        }
-                        (screen.navigationController as? NavigationController)?.pushViewController(self.context.sharedContext.makeProxySettingsController(context: self.context))
-                    },
-                    accessibilityValue: proxyAccessibilityValue
-                )
                 
                 titleContent.hasProxy = false
                 titleContent.connectsViaProxy = false
@@ -888,7 +894,8 @@ final class ChatListV2HeaderModel {
                 self.updateNetworkStatusAnnouncement(status: titleContent.activity ? titleContent.text : nil)
             }
             
-            if case .chatList(.root) = self.location, checkProxy {
+            // MARK: NAGRAM
+            if case .chatList(.root) = self.location, checkProxy, !NagramSettings.shared.hideChatListProxyButton {
                 if self.proxyUnavailableTooltipController == nil, !self.didShowProxyUnavailableTooltipController, let screen = self.screen, screen.isNodeLoaded, screen.displayNode.view.window != nil, screen.navigationController?.topViewController == nil {
                     self.didShowProxyUnavailableTooltipController = true
                     let tooltipController = TooltipController(content: .text(presentationData.strings.Proxy_TooltipUnavailable), baseFontSize: presentationData.listsFontSize.baseDisplaySize, timeout: 60.0, dismissByTapOutside: true)

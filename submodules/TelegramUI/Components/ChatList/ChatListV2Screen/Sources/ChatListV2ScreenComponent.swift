@@ -558,7 +558,11 @@ final class ChatListV2ScreenComponent: Component {
             if let headerView = headerHost.view.view, headerView.superview == nil {
                 self.addSubview(headerView)
             }
-            (environment.controller() as? ChatListV2Screen)?.setupStoryActions()
+            if let screen = environment.controller() as? ChatListV2Screen {
+                screen.setupStoryActions()
+                // MARK: NAGRAM
+                screen.nagramInstallTitleSettingsGesture(in: screen.chatListHeaderView())
+            }
             if let bake = headerHost.bake, bake.isBaked {
                 if headerHost.updateChangedPass {
                     // The header's pass changed (a layout, its stories, its content): the running recording records it

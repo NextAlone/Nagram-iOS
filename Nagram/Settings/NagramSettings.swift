@@ -590,6 +590,9 @@ public final class NagramSettings {
     /// 底栏没有设置入口时，隐藏首页顶部补上的设置按钮（默认关）
     @NagramDefault("nagram.hideChatListSettingsButton", false)
     public var hideChatListSettingsButton: Bool
+    /// 隐藏首页顶部的代理按钮（默认关 = 原生）
+    @NagramDefault("nagram.hideChatListProxyButton", false)
+    public var hideChatListProxyButton: Bool
     /// 自定义首页标题；留空 = 原生「聊天」。
     @NagramDefault("nagram.chatListTitle", "")
     public var chatListTitle: String

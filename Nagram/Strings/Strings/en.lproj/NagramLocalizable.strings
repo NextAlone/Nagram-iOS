@@ -490,6 +490,9 @@
 "Nagram.BottomBarLayout.ComposeButton" = "Compose Button";
 "Nagram.BottomBarLayout.SettingsButton" = "Settings Button";
 "Nagram.BottomBarLayout.SettingsButton.Footer" = "When the bottom bar has no Settings entry, a Settings button appears at the top of Home. If you hide it, long-press the Home title to open Settings.";
+"Nagram.BottomBarLayout.ProxyButton" = "Proxy Button";
+"Nagram.BottomBarLayout.HideSettingsButton.Title" = "Hide Settings Button?";
+"Nagram.BottomBarLayout.HideSettingsButton.Text" = "The bottom bar currently has no Settings entry. After hiding this button, you can still open Settings by long-pressing the Home title or opening https://t.me/nasettings/.";
 "Nagram.SettingsPageItems" = "Settings Layout";
 "Nagram.SettingsPageItems.Reset" = "Reset Settings Layout";
 "Nagram.SettingsPageItems.Footer" = "Items turned off are removed from Settings. The Nagram entry is always shown. Some items appear only when they apply.";
