@@ -354,8 +354,9 @@ private enum MediaReferenceRevalidationKey: Hashable {
     case savedMusic(peer: PeerReference, fileId: Int64)
 }
 
+// MARK: NAGRAM
 private final class MediaReferenceRevalidationItemContext {
-    let subscribers = Bag<(Any) -> Void>()
+    let subscribers = Bag<((Any) -> Void, (RevalidateMediaReferenceError) -> Void)>()
     let disposable: Disposable
     
     init(disposable: Disposable) {
@@ -370,8 +371,8 @@ private final class MediaReferenceRevalidationItemContext {
         return self.subscribers.isEmpty
     }
     
-    func addSubscriber(_ f: @escaping (Any) -> Void) -> Int {
-        return self.subscribers.add(f)
+    func addSubscriber(_ f: @escaping (Any) -> Void, error: @escaping (RevalidateMediaReferenceError) -> Void) -> Int {
+        return self.subscribers.add((f, error))
     }
     
     func removeSubscriber(_ index: Int) {
@@ -384,16 +385,38 @@ private struct MediaReferenceRevalidationKeyAndPlacement: Hashable {
     let background: Bool
 }
 
+// MARK: NAGRAM
+private struct PeerAvatarRevalidationCooldownKey: Hashable {
+    let peerId: PeerId
+    let photoId: Int64
+}
+
 private final class MediaReferenceRevalidationContextImpl {
     let queue: Queue
     
     var itemContexts: [MediaReferenceRevalidationKeyAndPlacement: MediaReferenceRevalidationItemContext] = [:]
+    // MARK: NAGRAM
+    private var peerAvatarCooldownUntil: [PeerAvatarRevalidationCooldownKey: Double] = [:]
     
     init(queue: Queue) {
         self.queue = queue
     }
     
-    func genericItem(key: MediaReferenceRevalidationKey, background: Bool, request: @escaping (@escaping (Any) -> Void, @escaping (RevalidateMediaReferenceError) -> Void) -> Disposable, _ f: @escaping (Any) -> Void) -> Disposable {
+    // MARK: NAGRAM
+    func beginPeerAvatarRevalidation(peerId: PeerId, photoId: Int64) -> Bool {
+        let now = CFAbsoluteTimeGetCurrent()
+        let key = PeerAvatarRevalidationCooldownKey(peerId: peerId, photoId: photoId)
+        if let until = self.peerAvatarCooldownUntil[key], until > now {
+            return false
+        }
+        if self.peerAvatarCooldownUntil.count >= 256 {
+            self.peerAvatarCooldownUntil = self.peerAvatarCooldownUntil.filter { $0.value > now }
+        }
+        self.peerAvatarCooldownUntil[key] = now + 60.0
+        return true
+    }
+    
+    func genericItem(key: MediaReferenceRevalidationKey, background: Bool, request: @escaping (@escaping (Any) -> Void, @escaping (RevalidateMediaReferenceError) -> Void) -> Disposable, _ f: @escaping (Any) -> Void, error: @escaping (RevalidateMediaReferenceError) -> Void) -> Disposable {
         let queue = self.queue
         
         let itemKey = MediaReferenceRevalidationKeyAndPlacement(key: key, background: background)
@@ -412,16 +435,28 @@ private final class MediaReferenceRevalidationContextImpl {
                     }
                     if let current = strongSelf.itemContexts[itemKey], current === context {
                         strongSelf.itemContexts.removeValue(forKey: itemKey)
-                        for subscriber in current.subscribers.copyItems() {
+                        for (subscriber, _) in current.subscribers.copyItems() {
                             subscriber(result)
                         }
                     }
                 }
-            }, { _ in
+            }, { [weak self] err in
+                // MARK: NAGRAM
+                queue.async {
+                    guard let strongSelf = self else {
+                        return
+                    }
+                    if let current = strongSelf.itemContexts[itemKey], current === context {
+                        strongSelf.itemContexts.removeValue(forKey: itemKey)
+                        for (_, errorSubscriber) in current.subscribers.copyItems() {
+                            errorSubscriber(err)
+                        }
+                    }
+                }
             }))
         }
         
-        let index = context.addSubscriber(f)
+        let index = context.addSubscriber(f, error: error)
         
         return ActionDisposable { [weak self, weak context] in
             queue.async {
@@ -452,6 +487,17 @@ final class MediaReferenceRevalidationContext {
         })
     }
     
+    // MARK: NAGRAM
+    func beginPeerAvatarRevalidation(peerId: PeerId, photoId: Int64) -> Signal<Bool, NoError> {
+        return Signal { subscriber in
+            self.impl.with { impl in
+                subscriber.putNext(impl.beginPeerAvatarRevalidation(peerId: peerId, photoId: photoId))
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
+    }
+    
     private func genericItem(key: MediaReferenceRevalidationKey, background: Bool, request: @escaping (@escaping (Any) -> Void, @escaping (RevalidateMediaReferenceError) -> Void) -> Disposable) -> Signal<Any, RevalidateMediaReferenceError> {
         return Signal { subscriber in
             let disposable = MetaDisposable()
@@ -459,6 +505,8 @@ final class MediaReferenceRevalidationContext {
                 disposable.set(impl.genericItem(key: key, background: background, request: request, { result in
                     subscriber.putNext(result)
                     subscriber.putCompletion()
+                }, error: { err in
+                    subscriber.putError(err)
                 }))
             }
             return disposable
@@ -1116,19 +1164,34 @@ func revalidateMediaResourceReference(accountPeerId: PeerId, postbox: Postbox, n
                     }
                 }
         case let .avatar(peer, _):
-            return revalidationContext.peer(accountPeerId: accountPeerId, postbox: postbox, network: network, background: info.preferBackgroundReferenceRevalidation, peer: peer)
-            |> mapToSignal { updatedPeer -> Signal<RevalidatedMediaResource, RevalidateMediaReferenceError> in
-                for representation in updatedPeer.profileImageRepresentations {
-                    if let updatedResource = representation.resource as? CloudPeerPhotoSizeMediaResource, let previousResource = resource as? CloudPeerPhotoSizeMediaResource {
-                        if updatedResource.sizeSpec == previousResource.sizeSpec {
-                            return .single(RevalidatedMediaResource(updatedResource: representation.resource, updatedReference: nil))
+            // MARK: NAGRAM
+            let allowRefresh: Signal<Bool, NoError>
+            if let previousResource = resource as? CloudPeerPhotoSizeMediaResource, let previousPhotoId = previousResource.photoId {
+                allowRefresh = revalidationContext.beginPeerAvatarRevalidation(peerId: peer.id, photoId: previousPhotoId)
+            } else {
+                allowRefresh = .single(true)
+            }
+            return allowRefresh
+            |> castError(RevalidateMediaReferenceError.self)
+            |> mapToSignal { allowed -> Signal<RevalidatedMediaResource, RevalidateMediaReferenceError> in
+                guard allowed else {
+                    return .fail(.generic)
+                }
+                return revalidationContext.peer(accountPeerId: accountPeerId, postbox: postbox, network: network, background: info.preferBackgroundReferenceRevalidation, peer: peer)
+                |> mapToSignal { updatedPeer -> Signal<RevalidatedMediaResource, RevalidateMediaReferenceError> in
+                    let updatedPeerReference = PeerReference(updatedPeer)
+                    for representation in updatedPeer.profileImageRepresentations {
+                        if let updatedResource = representation.resource as? CloudPeerPhotoSizeMediaResource, let previousResource = resource as? CloudPeerPhotoSizeMediaResource {
+                            if updatedResource.sizeSpec == previousResource.sizeSpec {
+                                return .single(RevalidatedMediaResource(updatedResource: representation.resource, updatedReference: updatedPeerReference.map { .avatar(peer: $0, resource: representation.resource) }))
+                            }
+                        }
+                        if representation.resource.id == resource.id {
+                            return .single(RevalidatedMediaResource(updatedResource: representation.resource, updatedReference: updatedPeerReference.map { .avatar(peer: $0, resource: representation.resource) }))
                         }
                     }
-                    if representation.resource.id == resource.id {
-                        return .single(RevalidatedMediaResource(updatedResource: representation.resource, updatedReference: nil))
-                    }
+                    return .fail(.generic)
                 }
-                return .fail(.generic)
             }
         case let .avatarList(peer, _):
             return revalidationContext.peerAvatars(accountPeerId: accountPeerId, postbox: postbox, network: network, background: info.preferBackgroundReferenceRevalidation, peer: peer)

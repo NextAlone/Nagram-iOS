@@ -355,6 +355,14 @@ private enum MultipartFetchSource {
                                 |> mapError { error -> MultipartFetchDownloadError in
                                     if error.errorDescription.hasPrefix("FILEREF_INVALID") || error.errorDescription.hasPrefix("FILE_REFERENCE_")  {
                                         return .revalidateMediaReference
+                                    } else if resource is CloudPeerPhotoSizeMediaResource && (
+                                        // MARK: NAGRAM
+                                        error.errorDescription == "PHOTO_ID_INVALID"
+                                        || error.errorDescription == "LOCATION_INVALID"
+                                        || error.errorDescription == "PEER_ID_INVALID"
+                                        || error.errorDescription == "CHANNEL_INVALID"
+                                    ) {
+                                        return .revalidateMediaReference
                                     } else if error.errorDescription == "WEBFILE_NOT_AVAILABLE" {
                                         return .webfileNotAvailable
                                     }
@@ -919,7 +927,10 @@ private final class MultipartFetchManager {
                     case .fatal:
                         strongSelf.finishWithError(.generic)
                     case .revalidateMediaReference:
-                        if !strongSelf.revalidatingMediaReference {
+                        // MARK: NAGRAM
+                        if strongSelf.revalidatedMediaReference && strongSelf.resource is CloudPeerPhotoSizeMediaResource {
+                            strongSelf.finishWithError(.generic)
+                        } else if !strongSelf.revalidatingMediaReference {
                             strongSelf.revalidatingMediaReference = true
                             for (_, part) in strongSelf.fetchingParts {
                                 part.disposable.dispose()
@@ -927,11 +938,33 @@ private final class MultipartFetchManager {
                             strongSelf.fetchingParts.removeAll()
                             
                             if let info = strongSelf.parameters?.info as? TelegramCloudMediaResourceFetchInfo, let revalidationContext = strongSelf.revalidationContext {
+                                let previousResource = strongSelf.resource
+                                let previousReference: MediaResourceReference?
+                                switch strongSelf.resourceReference {
+                                case let .reference(value):
+                                    previousReference = value
+                                case .empty, .forceRevalidate:
+                                    previousReference = info.reference
+                                }
                                 strongSelf.revalidateMediaReferenceDisposable.set((revalidateMediaResourceReference(accountPeerId: strongSelf.accountPeerId, postbox: strongSelf.postbox, network: strongSelf.network, revalidationContext: revalidationContext, info: info, resource: strongSelf.resource)
                                 |> deliverOn(strongSelf.queue)).start(next: { validationResult in
                                     if let strongSelf = self {
                                         strongSelf.revalidatingMediaReference = false
                                         strongSelf.revalidatedMediaReference = true
+                                        if let updatedPeerPhoto = validationResult.updatedResource as? CloudPeerPhotoSizeMediaResource, previousResource is CloudPeerPhotoSizeMediaResource {
+                                            var peerReferenceUnchanged = true
+                                            if case let .avatar(oldPeer, _) = previousReference, case let .avatar(newPeer, _)? = validationResult.updatedReference {
+                                                peerReferenceUnchanged = (oldPeer == newPeer)
+                                            }
+                                            if updatedPeerPhoto.isEqual(to: previousResource) && peerReferenceUnchanged {
+                                                strongSelf.finishWithError(.generic)
+                                                return
+                                            }
+                                            if Int32(updatedPeerPhoto.datacenterId) != strongSelf.source.effectiveDatacenterId, case let .master(.generic(_, locationBuilder), _) = strongSelf.source {
+                                                let updatedDcId = Int32(updatedPeerPhoto.datacenterId)
+                                                strongSelf.source = .master(location: .generic(updatedDcId, locationBuilder), download: DownloadWrapper(consumerId: strongSelf.consumerId, resourceId: updatedPeerPhoto.id.stringRepresentation, datacenterId: updatedDcId, isCdn: false, network: strongSelf.network, useMainConnection: strongSelf.useMainConnection))
+                                            }
+                                        }
                                         if let validatedResource = validationResult.updatedResource as? TelegramCloudMediaResourceWithFileReference, let reference = validatedResource.fileReference {
                                             strongSelf.fileReference = reference
                                         }
@@ -944,6 +977,10 @@ private final class MultipartFetchManager {
                                         strongSelf.checkState()
                                     }
                                 }, error: { _ in
+                                    if let strongSelf = self, strongSelf.resource is CloudPeerPhotoSizeMediaResource {
+                                        strongSelf.revalidatingMediaReference = false
+                                        strongSelf.finishWithError(.generic)
+                                    }
                                 }))
                             } else {
                                 Logger.shared.log("MultipartFetch", "reference invalidation requested, but no valid reference given")
