@@ -1468,6 +1468,9 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
                             }
                         }
                         strongSelf._isReady.set(true)
+                    }, completed: { [weak self] in
+                        // MARK: NAGRAM — ensure readiness unblocks when the wallpaper signal completes without emitting.
+                        self?._isReady.set(true)
                     }))
                 }
                 self.contentNode.isHidden = false

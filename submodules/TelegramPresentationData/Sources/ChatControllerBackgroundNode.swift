@@ -233,10 +233,11 @@ public func chatControllerBackgroundImageSignal(wallpaper: TelegramWallpaper, me
                                         }
                                     } else if !didOutputBlurred {
                                         didOutputBlurred = true
-                                        if let immediateThumbnailData = file.file.immediateThumbnailData, let decodedData = decodeTinyThumbnail(data: immediateThumbnailData) {
-                                            if let thumbnailImage = UIImage(data: decodedData)?.precomposed() {
-                                                subscriber.putNext((blurredWallpaperPlaceholder(thumbnailImage: thumbnailImage), false))
-                                            }
+                                        if let immediateThumbnailData = file.file.immediateThumbnailData, let decodedData = decodeTinyThumbnail(data: immediateThumbnailData), let thumbnailImage = UIImage(data: decodedData)?.precomposed() {
+                                            subscriber.putNext((blurredWallpaperPlaceholder(thumbnailImage: thumbnailImage), false))
+                                        } else {
+                                            // MARK: NAGRAM — unblock wallpaper readiness while uncached wallpaper downloads without a thumbnail.
+                                            subscriber.putNext(nil)
                                         }
                                     }
                                 })
@@ -271,10 +272,11 @@ public func chatControllerBackgroundImageSignal(wallpaper: TelegramWallpaper, me
                                         }
                                     } else if !didOutputBlurred {
                                         didOutputBlurred = true
-                                        if let immediateThumbnailData = file.file.immediateThumbnailData, let decodedData = decodeTinyThumbnail(data: immediateThumbnailData) {
-                                            if let thumbnailImage = UIImage(data: decodedData)?.precomposed() {
-                                                subscriber.putNext((blurredWallpaperPlaceholder(thumbnailImage: thumbnailImage), false))
-                                            }
+                                        if let immediateThumbnailData = file.file.immediateThumbnailData, let decodedData = decodeTinyThumbnail(data: immediateThumbnailData), let thumbnailImage = UIImage(data: decodedData)?.precomposed() {
+                                            subscriber.putNext((blurredWallpaperPlaceholder(thumbnailImage: thumbnailImage), false))
+                                        } else {
+                                            // MARK: NAGRAM — unblock wallpaper readiness while uncached wallpaper downloads without a thumbnail.
+                                            subscriber.putNext(nil)
                                         }
                                     }
                                 })
