@@ -4689,12 +4689,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let customTextView = self.chatPresentationInterfaceStateTextFieldView(chatPresentationInterfaceState)
             if let richTextInputNode = self.textInputPanelNode?.richTextInputNode {
                 let updatedInputView = self.chatPresentationInterfaceStateInputView(chatPresentationInterfaceState)
+                // MARK: NAGRAM — on iPad (.regular), switching to the media/emoji panel (.media / emptyInputView) uses standardInputHeight and must not wait for a keyboard height notification.
+                let isSwitchingToMediaInput = updatedInputView === self.emptyInputView
                 if let customTextView {
                     if customTextView.isActive {
                         if self.chatPresentationInterfaceStateRequiresInputFocus(chatPresentationInterfaceState), let validLayout = self.validLayout {
                             if case .compact = validLayout.0.metrics.widthClass {
                                 waitForKeyboardLayout = true
-                            } else if let inputHeight = validLayout.0.inputHeight, inputHeight > 100.0 {
+                            } else if !isSwitchingToMediaInput, let inputHeight = validLayout.0.inputHeight, inputHeight > 100.0 {
                                 waitForKeyboardLayout = true
                             }
                         }
@@ -4706,7 +4708,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                             if self.chatPresentationInterfaceStateRequiresInputFocus(chatPresentationInterfaceState), let validLayout = self.validLayout {
                                 if case .compact = validLayout.0.metrics.widthClass {
                                     waitForKeyboardLayout = true
-                                } else if let inputHeight = validLayout.0.inputHeight, inputHeight > 100.0 {
+                                } else if !isSwitchingToMediaInput, let inputHeight = validLayout.0.inputHeight, inputHeight > 100.0 {
                                     waitForKeyboardLayout = true
                                 }
                             }
