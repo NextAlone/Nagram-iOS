@@ -1669,11 +1669,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                             if case let .channel(channel) = actualPeer, channel.isForumOrMonoForum, let threadId {
                                 let _ = strongSelf.context.sharedContext.navigateToForumThread(context: strongSelf.context, peerId: peer.id, threadId: threadId, messageId: messageId, navigationController: navigationController, activateInput: nil, scrollToEndIfExists: false, keepStack: .never, animated: true).startStandalone()
                             } else {
-                                strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: strongSelf.context, chatLocation: .peer(actualPeer), subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false), purposefulAction: {
-                                    if deactivateOnAction {
-                                        self?.deactivateSearch(animated: false)
-                                    }
-                                }, scrollToEndIfExists: scrollToEndIfExists, options: navigationAnimationOptions))
+                                // MARK: NAGRAM
+                                strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: strongSelf.context, chatLocation: .peer(actualPeer), subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false), purposefulAction: nil, scrollToEndIfExists: scrollToEndIfExists, options: navigationAnimationOptions))
                             }
                             strongSelf.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
                         }
@@ -1713,9 +1710,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                             if case let .channel(channel) = peer, channel.isForumOrMonoForum, let threadId {
                                 let _ = strongSelf.context.sharedContext.navigateToForumThread(context: strongSelf.context, peerId: peer.id, threadId: threadId, messageId: nil, navigationController: navigationController, activateInput: nil, scrollToEndIfExists: false, keepStack: .never, animated: true).startStandalone()
                             } else {
-                                strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: strongSelf.context, chatLocation: .peer(peer), purposefulAction: { [weak self] in
-                                    self?.deactivateSearch(animated: false)
-                                }, scrollToEndIfExists: scrollToEndIfExists, options: navigationAnimationOptions))
+                                // MARK: NAGRAM
+                                strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: strongSelf.context, chatLocation: .peer(peer), purposefulAction: nil, scrollToEndIfExists: scrollToEndIfExists, options: navigationAnimationOptions))
                             }
                             strongSelf.chatListDisplayNode.mainContainerNode.currentItemNode.clearHighlightAnimated(true)
                         }
