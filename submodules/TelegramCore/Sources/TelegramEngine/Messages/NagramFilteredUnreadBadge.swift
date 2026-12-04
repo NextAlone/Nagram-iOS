@@ -20,7 +20,14 @@ public final class NagramFilteredUnreadCache {
         let unread: [MessageIndex: Bool]
     }
 
+    struct ProbeEntry {
+        let rulesIdentity: ObjectIdentifier
+        let readState: CombinedPeerReadState
+        let topIndex: MessageIndex?
+    }
+
     var entries: [PeerId: Entry] = [:]
+    var probeVisibleEntries: [PeerId: ProbeEntry] = [:]
     /// History entries read from Postbox so far.
     var loadedEntryCount = 0
 
@@ -29,8 +36,15 @@ public final class NagramFilteredUnreadCache {
 
     func prune(keeping peerIds: Set<PeerId>) {
         self.entries = self.entries.filter { peerIds.contains($0.key) }
+        self.probeVisibleEntries = self.probeVisibleEntries.filter { peerIds.contains($0.key) }
     }
 }
+
+private let nagramMaxLoadedUnreadMessages = 250
+private let nagramAutoReadMaxUnreadCount: Int32 = 200
+private let nagramAutoReadProbeCount = 20
+private let nagramAutoReadBatchSize = 6
+private let nagramAutoReadBatchDelay = 0.05
 
 struct NagramFilteredUnreadSummary: Equatable {
     var hiddenCount: Int32 = 0
@@ -75,11 +89,12 @@ private func nagramReadBoundaryChange(from old: CombinedPeerReadState, to new: C
 /// The unread incoming messages among the chat's newest `count`, only those newer than `after` when it is given. Nil
 /// when `after` is given and the loaded messages do not reach back to it, since newer ones may then be missing.
 private func nagramLoadUnread(transaction: Transaction, cache: NagramFilteredUnreadCache, peerId: PeerId, accountPeerId: PeerId, readState: CombinedPeerReadState, count: Int, after: MessageIndex?, isHidden: (Message) -> Bool) -> [MessageIndex: Bool]? {
+    let boundedCount = max(1, min(count, nagramMaxLoadedUnreadMessages))
     let historyView = transaction.getMessagesHistoryViewState(
         input: .single(peerId: peerId, threadId: nil),
         ignoreMessagesInTimestampRange: nil,
         ignoreMessageIds: Set(),
-        count: count,
+        count: boundedCount,
         clipHoles: true,
         anchor: .upperBound,
         namespaces: .not(Namespaces.Message.allNonRegular)
@@ -171,10 +186,56 @@ private func nagramIsHidden(_ matcher: NagramRegexFilterMatcher) -> (Message) ->
     }
 }
 
+private func nagramHasEnabledHideRules() -> Bool {
+    return NagramSettings.shared.regexFilterRules.contains(where: { rule in
+        guard rule.isEnabled else {
+            return false
+        }
+        if rule.authorPeerId != nil {
+            return true
+        }
+        return rule.action == .hide && !rule.pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    })
+}
+
+private func nagramHasVisibleUnreadInProbeWindow(
+    transaction: Transaction,
+    cache: NagramFilteredUnreadCache,
+    peerId: PeerId,
+    accountPeerId: PeerId,
+    readState: CombinedPeerReadState,
+    count: Int,
+    isHidden: (Message) -> Bool
+) -> Bool {
+    let historyView = transaction.getMessagesHistoryViewState(
+        input: .single(peerId: peerId, threadId: nil),
+        ignoreMessagesInTimestampRange: nil,
+        ignoreMessageIds: Set(),
+        count: max(1, min(count, nagramMaxLoadedUnreadMessages)),
+        clipHoles: true,
+        anchor: .upperBound,
+        namespaces: .not(Namespaces.Message.allNonRegular)
+    )
+    cache.loadedEntryCount += historyView.entries.count
+    for entry in historyView.entries.reversed() {
+        let message = entry.message
+        guard message.id.peerId == peerId, message.effectivelyIncoming(accountPeerId), !readState.isIncomingMessageIndexRead(message.index) else {
+            continue
+        }
+        if !isHidden(message) {
+            return true
+        }
+    }
+    return false
+}
+
 public extension TelegramEngine.Messages {
     /// The unread messages (or, with `countsChats`, the chats whose every unread message is) that the
     /// regex message filters hide, among the chats the badge counts (`includeTags`).
     func nagramFilteredUnreadBadgeAdjustment(cache: NagramFilteredUnreadCache, includeTags: EnginePeerSummaryCounterTags, countsChats: Bool) -> Signal<Int32, NoError> {
+        guard nagramHasEnabledHideRules() else {
+            return .single(0)
+        }
         let account = self.account
         return account.postbox.transaction { transaction -> Int32 in
             let accountPeerId = account.peerId
@@ -230,40 +291,107 @@ public extension TelegramEngine.Messages {
     /// marked unread by hand, a forum) — the cost of a mistake is a real message the user never sees, so a chat the
     /// cache finds fully hidden is read again from Postbox before it is marked.
     func nagramMarkFullyFilteredChatsAsRead(cache: NagramFilteredUnreadCache) -> Signal<Int, NoError> {
+        guard nagramHasEnabledHideRules() else {
+            return .single(0)
+        }
         let account = self.account
-        return account.postbox.transaction { transaction -> Int in
-            let accountPeerId = account.peerId
-
+        return account.postbox.transaction { transaction -> [PeerId] in
             let unreadPeerIds = nagramUnreadPeerIds(transaction: transaction)
             cache.prune(keeping: unreadPeerIds)
-
-            var markedChatCount = 0
-            for peerId in unreadPeerIds {
-                guard let readState = transaction.getCombinedPeerReadState(peerId), readState.count > 0, !readState.markedUnread else {
-                    continue
-                }
-                guard let peer = transaction.getPeer(peerId), !peer.isForumOrMonoForum else {
-                    continue
-                }
-                guard let matcher = NagramSettings.shared.regexFilterMatcher(peerId: peerId.toInt64(), isOutgoing: false) else {
-                    continue
-                }
-
-                let isFullyHidden: (NagramFilteredUnreadSummary) -> Bool = { summary in
-                    return !summary.hasVisibleUnread && summary.hiddenCount >= readState.count && summary.newestHiddenIndex != nil
-                }
-                let cached = _internal_nagramFilteredUnreadSummary(transaction: transaction, cache: cache, peerId: peerId, accountPeerId: accountPeerId, readState: readState, rulesIdentity: matcher.identity, reload: false, isHidden: nagramIsHidden(matcher))
-                guard isFullyHidden(cached) else {
-                    continue
-                }
-                let verified = _internal_nagramFilteredUnreadSummary(transaction: transaction, cache: cache, peerId: peerId, accountPeerId: accountPeerId, readState: readState, rulesIdentity: matcher.identity, reload: true, isHidden: nagramIsHidden(matcher))
-                guard isFullyHidden(verified), let newestHiddenIndex = verified.newestHiddenIndex else {
-                    continue
-                }
-                _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: account.stateManager, index: newestHiddenIndex)
-                markedChatCount += 1
+            return Array(unreadPeerIds)
+        }
+        |> mapToSignal { peerIds -> Signal<Int, NoError> in
+            guard !peerIds.isEmpty else {
+                return .single(0)
             }
-            return markedChatCount
+            var batches: [[PeerId]] = []
+            var index = 0
+            while index < peerIds.count {
+                let end = min(index + nagramAutoReadBatchSize, peerIds.count)
+                batches.append(Array(peerIds[index ..< end]))
+                index = end
+            }
+
+            func processBatch(at batchIndex: Int, markedSoFar: Int) -> Signal<Int, NoError> {
+                guard batchIndex < batches.count else {
+                    return .single(markedSoFar)
+                }
+                let batch = batches[batchIndex]
+                let step: Signal<Int, NoError> = account.postbox.transaction { transaction -> Int in
+                    let accountPeerId = account.peerId
+                    var markedInBatch = 0
+                    for peerId in batch {
+                        guard let readState = transaction.getCombinedPeerReadState(peerId), readState.count > 0, !readState.markedUnread else {
+                            continue
+                        }
+                        guard readState.count <= nagramAutoReadMaxUnreadCount else {
+                            continue
+                        }
+                        guard let peer = transaction.getPeer(peerId), !peer.isForumOrMonoForum else {
+                            continue
+                        }
+                        guard let matcher = NagramSettings.shared.regexFilterMatcher(peerId: peerId.toInt64(), isOutgoing: false) else {
+                            continue
+                        }
+
+                        let topIndex = transaction.getTopPeerMessageIndex(peerId: peerId)
+                        let hasExactCacheEntry = cache.entries[peerId].map { entry in
+                            entry.rulesIdentity == matcher.identity && entry.readState == readState && entry.topIndex == topIndex
+                        } ?? false
+                        if !hasExactCacheEntry {
+                            if let probe = cache.probeVisibleEntries[peerId], probe.rulesIdentity == matcher.identity, probe.readState == readState, probe.topIndex == topIndex {
+                                continue
+                            }
+                            if Int(readState.count) > nagramAutoReadProbeCount {
+                                if nagramHasVisibleUnreadInProbeWindow(
+                                    transaction: transaction,
+                                    cache: cache,
+                                    peerId: peerId,
+                                    accountPeerId: accountPeerId,
+                                    readState: readState,
+                                    count: nagramAutoReadProbeCount,
+                                    isHidden: nagramIsHidden(matcher)
+                                ) {
+                                    cache.probeVisibleEntries[peerId] = NagramFilteredUnreadCache.ProbeEntry(
+                                        rulesIdentity: matcher.identity,
+                                        readState: readState,
+                                        topIndex: topIndex
+                                    )
+                                    continue
+                                }
+                            }
+                            cache.probeVisibleEntries.removeValue(forKey: peerId)
+                        }
+
+                        let isFullyHidden: (NagramFilteredUnreadSummary) -> Bool = { summary in
+                            return !summary.hasVisibleUnread && summary.hiddenCount >= readState.count && summary.newestHiddenIndex != nil
+                        }
+                        let cached = _internal_nagramFilteredUnreadSummary(transaction: transaction, cache: cache, peerId: peerId, accountPeerId: accountPeerId, readState: readState, rulesIdentity: matcher.identity, reload: false, isHidden: nagramIsHidden(matcher))
+                        guard isFullyHidden(cached) else {
+                            continue
+                        }
+                        let verified = _internal_nagramFilteredUnreadSummary(transaction: transaction, cache: cache, peerId: peerId, accountPeerId: accountPeerId, readState: readState, rulesIdentity: matcher.identity, reload: true, isHidden: nagramIsHidden(matcher))
+                        guard isFullyHidden(verified), let newestHiddenIndex = verified.newestHiddenIndex else {
+                            continue
+                        }
+                        _internal_applyMaxReadIndexInteractively(transaction: transaction, stateManager: account.stateManager, index: newestHiddenIndex)
+                        markedInBatch += 1
+                    }
+                    return markedSoFar + markedInBatch
+                }
+                let nextBatchIndex = batchIndex + 1
+                if nextBatchIndex >= batches.count {
+                    return step
+                }
+                return step
+                |> mapToSignal { updatedCount -> Signal<Int, NoError> in
+                    return .complete()
+                    |> delay(nagramAutoReadBatchDelay, queue: Queue.concurrentDefaultQueue())
+                    |> then(processBatch(at: nextBatchIndex, markedSoFar: updatedCount))
+                }
+            }
+
+            return processBatch(at: 0, markedSoFar: 0)
         }
     }
 }

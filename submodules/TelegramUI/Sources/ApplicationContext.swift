@@ -862,7 +862,7 @@ final class AuthorizedApplicationContext {
             self.rootController.updateRootControllers(showCallsTab: self.showCallsTab, showNewsTab: value)
         })
 
-        // MARK: NAGRAM — 被过滤的消息自动已读：未读变化或规则变化后（合并一秒内的变化）扫一遍，只在开关打开时运行。
+        // MARK: NAGRAM — 被过滤的消息自动已读：未读变化或规则变化后（防抖避开冷启动高峰）分批扫描，只在开关打开且存在隐藏规则时运行。
         // 扫描与角标共用缓存，只重读有变化的聊天。
         let nagramEngine = self.context.engine
         let nagramFilteredUnreadCache = self.nagramFilteredUnreadCache
@@ -875,8 +875,20 @@ final class AuthorizedApplicationContext {
             guard enabled else {
                 return .complete()
             }
+            let hasHideRules = NagramSettings.shared.regexFilterRules.contains(where: { rule in
+                guard rule.isEnabled else {
+                    return false
+                }
+                if rule.authorPeerId != nil {
+                    return true
+                }
+                return rule.action == .hide && !rule.pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            })
+            guard hasHideRules else {
+                return .complete()
+            }
             return .complete()
-            |> delay(1.0, queue: Queue.concurrentDefaultQueue())
+            |> delay(2.0, queue: Queue.concurrentDefaultQueue())
             |> then(nagramEngine.messages.nagramMarkFullyFilteredChatsAsRead(cache: nagramFilteredUnreadCache))
         }).start()
         
