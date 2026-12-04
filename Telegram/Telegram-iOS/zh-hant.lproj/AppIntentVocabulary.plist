@@ -14,7 +14,7 @@
 		</dict>
 		<dict>
 			<key>IntentName</key>
-			<string>INStartAudioCallIntent</string>
+			<string>INStartCallIntent</string>
 			<key>IntentExamples</key>
 			<array>
 				<string>用 Telegram 打電話給小明</string>
