@@ -387,7 +387,8 @@ open class NavigationController: UINavigationController, ContainableController, 
         // With the status bar in a corner (iPhone Duo), a scroll-to-top view across the top would sit on
         // the navigation bar and swallow taps on its buttons; the 1pt global view above the screen stays
         // the scroll-to-top target instead.
-        guard let window = self.view.window, let rootContainer = self.rootContainer, !layout.statusBarIsInCorner else {
+        // MARK: NAGRAM — disable window-level ScrollToTopView while inCallStatusBar is visible so taps on the call banner are not swallowed.
+        guard let window = self.view.window, let rootContainer = self.rootContainer, !layout.statusBarIsInCorner, self.inCallStatusBar == nil else {
             (self.globalScrollToTopNode?.view as? ScrollToTopView)?.scrollsToTop = true
             self.windowScrollToTopProxyViews?.update(window: nil, mode: .disabled, referenceView: nil)
             return
