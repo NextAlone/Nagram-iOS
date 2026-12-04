@@ -2217,16 +2217,17 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
-        // MARK: NAGRAM — 长按群/频道消息快捷添加过滤规则：预填转义后的消息文字，默认只在当前聊天生效
-        if NagramSettings.shared.regexFiltersEnabled, message.effectivelyIncoming(context.account.peerId), !message.text.isEmpty, message.id.peerId.namespace == Namespaces.Peer.CloudGroup || message.id.peerId.namespace == Namespaces.Peer.CloudChannel, let chatPeer = message.peers[message.id.peerId] {
-            let filterText = message.text
-            let filterPeerId = message.id.peerId.toInt64()
+        // MARK: NAGRAM — 长按群/频道消息快捷添加过滤规则：与聊天内过滤的 peerId 和提取文本保持一致
+        let nagramFilterPeer = chatPresentationInterfaceState.chatLocation.peerId ?? message.id.peerId
+        let nagramFilterPeerId = nagramFilterPeer.toInt64()
+        let nagramFilterText = message.nagramRegexFilterText
+        if NagramSettings.shared.isRegexFilteringEnabled(peerId: nagramFilterPeerId, isOutgoing: false), message.effectivelyIncoming(context.account.peerId), !nagramFilterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, nagramFilterPeer.namespace == Namespaces.Peer.CloudGroup || nagramFilterPeer.namespace == Namespaces.Peer.CloudChannel, let chatPeer = message.peers[nagramFilterPeer] ?? message.peers[message.id.peerId] {
             let filterPeerTitle = EnginePeer(chatPeer).compactDisplayTitle
             actions.append(.addToRegexFilter, .action(ContextMenuActionItem(text: ngI18n("Nagram.MessageMenu.Item.addToRegexFilter", chatPresentationInterfaceState.strings.baseLanguageCode), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Restrict"), color: theme.actionSheet.primaryTextColor)
             }, action: { _, f in
                 f(.dismissWithoutContent)
-                controllerInteraction.navigationController()?.pushViewController(nagramRegexFilterQuickAddController(context: context, text: filterText, peerId: filterPeerId, peerTitle: filterPeerTitle))
+                controllerInteraction.navigationController()?.pushViewController(nagramRegexFilterQuickAddController(context: context, text: nagramFilterText, peerId: nagramFilterPeerId, peerTitle: filterPeerTitle))
             })))
         }
         

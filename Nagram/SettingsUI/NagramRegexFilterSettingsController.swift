@@ -22,8 +22,13 @@ private func nagramRegexFilterActionTitle(_ action: NagramRegexFilterAction, lan
 }
 
 private func nagramRegexFilterAuthorPeerId(_ text: String) -> Int64? {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let value = Int64(trimmed), value > 0 else {
+    var normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if normalized.hasPrefix("-100") {
+        normalized = String(normalized.dropFirst(4))
+    } else if normalized.hasPrefix("-") {
+        normalized = String(normalized.dropFirst())
+    }
+    guard !normalized.isEmpty, normalized.allSatisfy(\.isNumber), let value = Int64(normalized), value > 0 else {
         return nil
     }
     return value

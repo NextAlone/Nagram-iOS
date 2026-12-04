@@ -174,6 +174,20 @@ func chatHistoryEntriesForView(
     let nagramRegexFilterPeerId = location.peerId?.toInt64() // MARK: NAGRAM
     let nagramIncomingRegexFilterMatcher = NagramSettings.shared.regexFilterMatcher(peerId: nagramRegexFilterPeerId, isOutgoing: false) // MARK: NAGRAM
     let nagramOutgoingRegexFilterMatcher = NagramSettings.shared.regexFilterMatcher(peerId: nagramRegexFilterPeerId, isOutgoing: true) // MARK: NAGRAM
+    // MARK: NAGRAM — 若相册组内任一条消息命中隐藏规则，整组相册一并隐藏。
+    var nagramHiddenGroupingKeys = Set<Int64>()
+    if nagramIncomingRegexFilterMatcher != nil || nagramOutgoingRegexFilterMatcher != nil {
+        for entry in view.entries {
+            let candidate = entry.message.withAppliedEphemeralReplacementMessage()
+            guard let groupingKey = candidate.groupingKey, !nagramHiddenGroupingKeys.contains(groupingKey) else {
+                continue
+            }
+            let matcher = candidate.effectivelyIncoming(context.account.peerId) ? nagramIncomingRegexFilterMatcher : nagramOutgoingRegexFilterMatcher
+            if let matcher, matcher.isHidden(text: candidate.nagramRegexFilterText, authorPeerId: candidate.author?.id.id._internalGetInt64Value()) {
+                nagramHiddenGroupingKeys.insert(groupingKey)
+            }
+        }
+    }
     loop: for entry in view.entries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
         var isRead = entry.isRead
@@ -184,6 +198,10 @@ func chatHistoryEntriesForView(
         }
         
         if pendingRemovedMessages.contains(message.id) {
+            continue
+        }
+
+        if let groupingKey = message.groupingKey, nagramHiddenGroupingKeys.contains(groupingKey) { // MARK: NAGRAM
             continue
         }
 

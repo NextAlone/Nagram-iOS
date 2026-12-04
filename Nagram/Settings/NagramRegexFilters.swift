@@ -239,6 +239,7 @@ public struct NagramRegexFilterMatcher {
     private func applyUncached(to text: String, authorPeerId: Int64?) -> NagramRegexFilterResult {
         let currentText = text
         var spoilerRanges: [Range<Int>] = []
+        var hasContentHidden = false
         let matchRange = NSRange(location: 0, length: (currentText as NSString).length)
         for rule in self.rules {
             if let ruleAuthorPeerId = rule.authorPeerId {
@@ -269,8 +270,11 @@ public struct NagramRegexFilterMatcher {
                     spoilerRanges.append(0 ..< matchRange.length)
                 }
             case .replace:
-                return .contentHidden
+                hasContentHidden = true
             }
+        }
+        if hasContentHidden {
+            return .contentHidden
         }
         return .visible(text: currentText, spoilerRanges: spoilerRanges)
     }
