@@ -93,4 +93,49 @@ final class NagramTabBarLayoutTests: XCTestCase {
             XCTAssertEqual(origins.slot, 298.0)
         }
     }
+
+    func test_compactWidth_zeroUsesCompactItemLength() {
+        let result = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 400.0, fillRatio: 0.0, scale: 2.0)
+        XCTAssertEqual(result.size, CGSize(width: 4.0 * tabBarItemLength + tabBarInnerInset * 2.0, height: tabBarCompactItemThickness + tabBarInnerInset * 2.0))
+        XCTAssertEqual(result.itemFrames.count, 4)
+        XCTAssertEqual(result.itemFrames[0], CGRect(x: tabBarInnerInset, y: tabBarInnerInset, width: tabBarItemLength, height: tabBarCompactItemThickness))
+        XCTAssertEqual(result.itemFrames[3].maxX + tabBarInnerInset, result.size.width)
+    }
+
+    func test_compactWidth_fullFillsAvailableLength() {
+        let result = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 400.0, fillRatio: 1.0, scale: 2.0)
+        XCTAssertEqual(result.size, CGSize(width: 400.0, height: tabBarCompactItemThickness + tabBarInnerInset * 2.0))
+        XCTAssertEqual(result.itemFrames.count, 4)
+        for frame in result.itemFrames {
+            XCTAssertEqual(frame.width, 98.0)
+            XCTAssertEqual(frame.height, tabBarCompactItemThickness)
+        }
+    }
+
+    func test_compactWidth_interpolatesAndGrowsMonotonically() {
+        let half = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 400.0, fillRatio: 0.5, scale: 2.0)
+        XCTAssertEqual(half.itemFrames.first?.width, 77.0)
+        XCTAssertEqual(half.size.width, 316.0)
+
+        var previous: CGFloat = 0.0
+        for step in 0 ... 10 {
+            let width = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 400.0, fillRatio: CGFloat(step) / 10.0, scale: 2.0).size.width
+            XCTAssertGreaterThan(width, previous, "ratio \(step * 10)%")
+            previous = width
+        }
+    }
+
+    func test_compactWidth_tightAvailableLengthNeverOverflows() {
+        let result = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 200.0, fillRatio: 0.0, scale: 2.0)
+        XCTAssertLessThanOrEqual(result.size.width, 200.0)
+        XCTAssertEqual(result.itemFrames.first?.width, 48.0)
+        let full = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 200.0, fillRatio: 1.0, scale: 2.0)
+        XCTAssertEqual(full, result)
+    }
+
+    func test_compactWidth_zeroItemsReturnsEmptyLayout() {
+        let result = nagramTabBarCompactItemsLayout(itemCount: 0, availableLength: 400.0, fillRatio: 1.0, scale: 2.0)
+        XCTAssertTrue(result.itemFrames.isEmpty)
+        XCTAssertEqual(result.size, CGSize(width: tabBarInnerInset * 2.0, height: tabBarCompactItemThickness + tabBarInnerInset * 2.0))
+    }
 }

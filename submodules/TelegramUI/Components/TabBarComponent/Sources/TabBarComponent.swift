@@ -1128,6 +1128,9 @@ public final class TabBarComponent: Component {
                 } else {
                     itemsLayout = tabBarSystemItemsLayout(fittedItemWidths: titleWidths, availableLength: availableLength, hasAccessory: hasStandaloneSlot)
                 }
+            } else if component.axis == .horizontal && component.isCompact, let buttonWidthFillRatio = component.buttonWidthFillRatio {
+                // MARK: NAGRAM — apply the bottom-bar width ratio to horizontal compact bars (iPad).
+                itemsLayout = nagramTabBarCompactItemsLayout(itemCount: component.items.count, availableLength: availableLength, fillRatio: buttonWidthFillRatio)
             } else {
                 itemsLayout = tabBarItemsLayout(axis: component.axis, isCompact: component.isCompact, unboundItemWidths: unboundItemWidths, availableLength: availableLength)
             }

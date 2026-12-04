@@ -539,8 +539,6 @@ final class TabBarControllerNode: ASDisplayNode {
                 } else {
                     tabBarOriginX = centeredX
                 }
-            } else if bottomBarSettings.buttonWidthFillRatio < 100 && tabBarSearchState == nil {
-                tabBarOriginX = tabBarSideInset
             } else {
                 tabBarOriginX = centeredX
             }

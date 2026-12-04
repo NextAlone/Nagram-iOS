@@ -52,6 +52,31 @@ public func nagramTabBarSystemItemsLayout(fittedItemWidths: [CGFloat], available
     return tabBarSystemItemsLayout(fittedItemWidths: fittedItemWidths, availableLength: max(compactLength, length), hasAccessory: true, scale: scale)
 }
 
+/// The horizontal compact bar (iPad / regular width) under the width setting. `fillRatio` 0 gives each item the
+/// compact `tabBarItemLength` (clamped to `equalWidth` when tight); 1 fills `availableLength` equally.
+public func nagramTabBarCompactItemsLayout(itemCount: Int, availableLength: CGFloat, fillRatio: CGFloat, scale: CGFloat = UIScreenScale) -> TabBarItemsLayout {
+    let barHeight = tabBarCompactItemThickness + tabBarInnerInset * 2.0
+    if itemCount <= 0 {
+        return TabBarItemsLayout(size: CGSize(width: min(max(0.0, availableLength), tabBarInnerInset * 2.0), height: barHeight), itemFrames: [])
+    }
+    let ratio = max(0.0, min(1.0, fillRatio))
+    let availableItemsWidth = max(0.0, availableLength - tabBarInnerInset * 2.0)
+    let floorToScale: (CGFloat) -> CGFloat = { value in
+        return floor(value * scale) / scale
+    }
+    let equalWidth = floorToScale(availableItemsWidth / CGFloat(itemCount))
+    let compactWidth = min(tabBarItemLength, equalWidth)
+    let itemWidth = floorToScale(compactWidth + (equalWidth - compactWidth) * ratio)
+    var itemFrames: [CGRect] = []
+    var position = tabBarInnerInset
+    for _ in 0 ..< itemCount {
+        itemFrames.append(CGRect(x: position, y: tabBarInnerInset, width: itemWidth, height: tabBarCompactItemThickness))
+        position += itemWidth
+    }
+    let barWidth = min(availableLength, position + tabBarInnerInset)
+    return TabBarItemsLayout(size: CGSize(width: barWidth, height: barHeight), itemFrames: itemFrames)
+}
+
 /// The leading edges of the items (`tabsLength` long) and of the standalone slot (`slotLength`, nil when there is
 /// none) in a row `availableLength` long. Without a slot the items start at 0: the bar hugs them and its owner
 /// places it.
