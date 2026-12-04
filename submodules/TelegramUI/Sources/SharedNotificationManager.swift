@@ -8,6 +8,16 @@ import TelegramUIPreferences
 import TelegramCallsUI
 import AccountContext
 
+// MARK: NAGRAM
+private func sharedNotificationPayloadInt64(_ value: Any?) -> Int64? {
+    if let string = value as? String {
+        return Int64(string)
+    } else if let number = value as? NSNumber {
+        return number.int64Value
+    }
+    return nil
+}
+
 private final class PollStateContext {
     let subscribers = Bag<(Bool) -> Void>()
     var disposable: Disposable?
@@ -253,6 +263,9 @@ public final class SharedNotificationManager {
                     isLocationPolling = true
                 } else if locKey == "MESSAGE_MUTED" {
                     shouldPollState = true
+                } else if locKey == "READ_HISTORY" {
+                    // MARK: NAGRAM — poll state on silent READ_HISTORY push to refresh local read state and badge.
+                    shouldPollState = true
                 } else if locKey == "MESSAGE_DELETED" {
                     var peerId: EnginePeer.Id?
                     if let fromId = payload["from_id"] {
@@ -346,28 +359,23 @@ public final class SharedNotificationManager {
                         shouldPollState = true
                     }
                 }
-            } else if let _ = payload["max_id"] {
+            } else if let maxIdRaw = payload["max_id"] {
                 var peerId: EnginePeer.Id?
-                
-                if let fromId = payload["from_id"] {
-                    let fromIdValue = fromId as! NSString
-                    peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(fromIdValue as String) ?? 0))
-                } else if let fromId = payload["chat_id"] {
-                    let fromIdValue = fromId as! NSString
-                    peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(fromIdValue as String) ?? 0))
-                } else if let fromId = payload["channel_id"] {
-                    let fromIdValue = fromId as! NSString
-                    peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(Int64(fromIdValue as String) ?? 0))
+                // MARK: NAGRAM — accept both string and numeric JSON values and trigger background state polling.
+                if let fromIdValue = sharedNotificationPayloadInt64(payload["from_id"]) {
+                    peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(fromIdValue))
+                } else if let chatIdValue = sharedNotificationPayloadInt64(payload["chat_id"]) {
+                    peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: EnginePeer.Id.Id._internalFromInt64Value(chatIdValue))
+                } else if let channelIdValue = sharedNotificationPayloadInt64(payload["channel_id"]) {
+                    peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(channelIdValue))
                 }
                 
                 if let peerId = peerId {
-                    if let msgId = payload["max_id"] {
-                        let msgIdValue = msgId as! NSString
-                        if msgIdValue.intValue != 0 {
-                            readMessageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(msgIdValue.intValue))
-                        }
+                    if let maxIdInt64 = sharedNotificationPayloadInt64(maxIdRaw), let maxId = Int32(exactly: maxIdInt64), maxId != 0 {
+                        readMessageId = EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: maxId)
                     }
                 }
+                shouldPollState = true
             }
             
             if isForcedLogOut {

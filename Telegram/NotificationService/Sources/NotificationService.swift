@@ -1201,30 +1201,10 @@ private final class NotificationServiceHandler {
                     var callData: CallData?
                     var groupCallData: GroupCallData?
 
-                    if let messageIdString = payloadJson["msg_id"] as? String {
-                        messageId = Int32(messageIdString)
-                    }
-                    if let storyIdString = payloadJson["story_id"] as? String {
-                        storyId = Int32(storyIdString)
-                    }
-
-                    if let fromIdString = payloadJson["from_id"] as? String {
-                        if let userIdValue = Int64(fromIdString) {
-                            peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(userIdValue))
-                        }
-                    } else if let chatIdString = payloadJson["chat_id"] as? String {
-                        if let chatIdValue = Int64(chatIdString) {
-                            peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(chatIdValue))
-                        }
-                    } else if let channelIdString = payloadJson["channel_id"] as? String {
-                        if let channelIdValue = Int64(channelIdString) {
-                            peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(channelIdValue))
-                        }
-                    } else if let encryptionIdString = payloadJson["encryption_id"] as? String {
-                        if let encryptionIdValue = Int64(encryptionIdString) {
-                            peerId = PeerId(namespace: Namespaces.Peer.SecretChat, id: PeerId.Id._internalFromInt64Value(encryptionIdValue))
-                        }
-                    }
+                    // MARK: NAGRAM — accept both string and numeric JSON values for message/story/peer IDs.
+                    messageId = notificationPayloadInt32(payloadJson["msg_id"])
+                    storyId = notificationPayloadInt32(payloadJson["story_id"])
+                    peerId = notificationPeerId(payloadJson)
                     
                     #if DEBUG
                     if let locKey = payloadJson["loc-key"] as? String, locKey == "CONF_CALL_REQUEST" {
@@ -1333,20 +1313,14 @@ private final class NotificationServiceHandler {
                                 }
                             }
                         case "READ_HISTORY":
-                            if let peerId = peerId {
-                                if let messageIdString = payloadJson["max_id"] as? String {
-                                    if let maxId = Int32(messageIdString) {
-                                        action = .readMessage(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: maxId))
-                                    }
-                                }
+                            // MARK: NAGRAM — reuse notificationPeerId / notificationPayloadInt32 to support numeric JSON values.
+                            if let peerId = peerId ?? notificationPeerId(payloadJson), let maxId = notificationPayloadInt32(payloadJson["max_id"]), maxId != 0 {
+                                action = .readMessage(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: maxId))
                             }
                         case "READ_STORIES":
-                            if let peerId = peerId {
-                                if let storyIdString = payloadJson["max_id"] as? String {
-                                    if let maxId = Int32(storyIdString) {
-                                        action = .readStories(peerId: peerId, maxId: maxId)
-                                    }
-                                }
+                            // MARK: NAGRAM
+                            if let peerId = peerId ?? notificationPeerId(payloadJson), let maxId = notificationPayloadInt32(payloadJson["max_id"]), maxId != 0 {
+                                action = .readStories(peerId: peerId, maxId: maxId)
                             }
                         default:
                             break
