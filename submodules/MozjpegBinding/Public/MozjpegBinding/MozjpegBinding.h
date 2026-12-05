@@ -6,7 +6,8 @@ extern "C" {
 
 // MARK: NAGRAM
 static inline int photoJPEGQuality(BOOL hd) {
-    return hd ? 99 : 87;
+    (void)hd;
+    return 87;
 }
 NSData * _Nullable compressJPEGData(UIImage * _Nonnull sourceImage, NSString * _Nonnull tempFilePath, int quality);
 NSArray<NSNumber *> * _Nonnull extractJPEGDataScans(NSData * _Nonnull data);

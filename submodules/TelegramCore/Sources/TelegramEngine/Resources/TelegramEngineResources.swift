@@ -644,6 +644,15 @@ public extension TelegramEngine {
             self.account.postbox.mediaBox.moveResourceData(from: MediaResourceId(from.stringRepresentation), to: MediaResourceId(to.stringRepresentation), synchronous: synchronous)
         }
 
+        // MARK: NAGRAM
+        public func moveUploadedImageResourceData(from: EngineMediaResource.Id, to representation: TelegramMediaImageRepresentation, synchronous: Bool = false) {
+            let fromId = MediaResourceId(from.stringRepresentation)
+            guard localImageMatchesCloudScans(fromId, cloud: representation, mediaBox: self.account.postbox.mediaBox) else {
+                return
+            }
+            self.account.postbox.mediaBox.moveResourceData(from: fromId, to: representation.resource.id, synchronous: synchronous)
+        }
+
         public func copyResourceData(id: EngineMediaResource.Id, fromTempPath: String) {
             self.account.postbox.mediaBox.copyResourceData(MediaResourceId(id.stringRepresentation), fromTempPath: fromTempPath)
         }

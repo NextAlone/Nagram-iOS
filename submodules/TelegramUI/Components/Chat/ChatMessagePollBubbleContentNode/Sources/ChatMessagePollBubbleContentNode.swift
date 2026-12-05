@@ -2536,7 +2536,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 case let .result(result):
                     if case let .media(resultMedia) = result {
                         if let resultImage = resultMedia.media as? TelegramMediaImage, let resultLargest = largestImageRepresentation(resultImage.representations) {
-                            item.context.engine.resources.moveResourceData(from: EngineMediaResource.Id(largest.resource.id), to: EngineMediaResource.Id(resultLargest.resource.id), synchronous: true)
+                            item.context.engine.resources.moveUploadedImageResourceData(from: EngineMediaResource.Id(largest.resource.id), to: resultLargest, synchronous: true) // MARK: NAGRAM
                         }
                         media.media = resultMedia
                         media.progress = nil

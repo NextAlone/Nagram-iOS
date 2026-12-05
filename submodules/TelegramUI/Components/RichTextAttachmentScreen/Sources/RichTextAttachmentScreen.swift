@@ -750,7 +750,15 @@ final class RichTextAttachmentScreenComponent: Component {
                 }
                 // Let the already-downloaded local bytes serve the cloud resource, so the promoted
                 // medium does not flash a placeholder.
-                if let localResource = preuploadPrimaryResource(localMedia), let cloudResource = preuploadPrimaryResource(cloudMedia) {
+                if case let .image(localImage) = localMedia, case let .image(cloudImage) = cloudMedia,
+                   let localLargest = largestImageRepresentation(localImage.representations),
+                   let cloudLargest = largestImageRepresentation(cloudImage.representations) { // MARK: NAGRAM
+                    component.context.engine.resources.moveUploadedImageResourceData(
+                        from: EngineMediaResource.Id(localLargest.resource.id),
+                        to: cloudLargest,
+                        synchronous: true
+                    )
+                } else if let localResource = preuploadPrimaryResource(localMedia), let cloudResource = preuploadPrimaryResource(cloudMedia) {
                     component.context.engine.resources.moveResourceData(
                         from: EngineMediaResource.Id(localResource.id),
                         to: EngineMediaResource.Id(cloudResource.id),

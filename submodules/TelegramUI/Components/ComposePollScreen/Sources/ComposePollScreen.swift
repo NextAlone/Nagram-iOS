@@ -1032,7 +1032,7 @@ final class ComposePollScreenComponent: Component {
                         switch result {
                         case let .media(resultMedia):
                             if let resultImage = resultMedia.media as? TelegramMediaImage, let resultLargest = largestImageRepresentation(resultImage.representations) {
-                                component.context.engine.resources.moveResourceData(from: EngineMediaResource.Id(largest.resource.id), to: EngineMediaResource.Id(resultLargest.resource.id), synchronous: true)
+                                component.context.engine.resources.moveUploadedImageResourceData(from: EngineMediaResource.Id(largest.resource.id), to: resultLargest, synchronous: true) // MARK: NAGRAM
                             }
                             
                             media.media = resultMedia
