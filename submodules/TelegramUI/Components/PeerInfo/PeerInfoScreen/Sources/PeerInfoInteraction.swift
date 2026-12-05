@@ -84,6 +84,8 @@ final class PeerInfoInteraction {
     let openBusinessLocationContextMenu: (ASDisplayNode, ContextGesture?) -> Void
     let openBirthdayContextMenu: (ASDisplayNode, ContextGesture?) -> Void
     let openNagramAccountInfoContextMenu: ([PeerInfoNagramAccountInfoCopyItem], ASDisplayNode, ContextGesture?) -> Void
+    let tapNagramOriginalName: (EnginePeer) -> Void // MARK: NAGRAM
+    let openNagramOriginalNameContextMenu: (EnginePeer, ASDisplayNode, ContextGesture?) -> Void // MARK: NAGRAM
     let openNagramCommonGroupMessages: () -> Void // MARK: NAGRAM
     let openMemberContextMenu: (PeerInfoMember, ASDisplayNode, ContextGesture?) -> Void
     let editingOpenAffiliateProgram: () -> Void
@@ -169,6 +171,8 @@ final class PeerInfoInteraction {
         openBusinessLocationContextMenu: @escaping (ASDisplayNode, ContextGesture?) -> Void,
         openBirthdayContextMenu: @escaping (ASDisplayNode, ContextGesture?) -> Void,
         openNagramAccountInfoContextMenu: @escaping ([PeerInfoNagramAccountInfoCopyItem], ASDisplayNode, ContextGesture?) -> Void,
+        tapNagramOriginalName: @escaping (EnginePeer) -> Void, // MARK: NAGRAM
+        openNagramOriginalNameContextMenu: @escaping (EnginePeer, ASDisplayNode, ContextGesture?) -> Void, // MARK: NAGRAM
         openNagramCommonGroupMessages: @escaping () -> Void, // MARK: NAGRAM
         openMemberContextMenu: @escaping (PeerInfoMember, ASDisplayNode, ContextGesture?) -> Void,
         editingOpenAffiliateProgram: @escaping () -> Void,
@@ -253,6 +257,8 @@ final class PeerInfoInteraction {
         self.openBusinessLocationContextMenu = openBusinessLocationContextMenu
         self.openBirthdayContextMenu = openBirthdayContextMenu
         self.openNagramAccountInfoContextMenu = openNagramAccountInfoContextMenu
+        self.tapNagramOriginalName = tapNagramOriginalName
+        self.openNagramOriginalNameContextMenu = openNagramOriginalNameContextMenu
         self.openNagramCommonGroupMessages = openNagramCommonGroupMessages
         self.openMemberContextMenu = openMemberContextMenu
         self.editingOpenAffiliateProgram = editingOpenAffiliateProgram

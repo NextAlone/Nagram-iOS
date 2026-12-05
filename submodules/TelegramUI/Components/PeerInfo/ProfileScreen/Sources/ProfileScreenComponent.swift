@@ -4103,6 +4103,10 @@ final class ProfileScreenComponent: Component {
 
         private func infoRowTapped(_ id: String, view: UIView) {
             // MARK: NAGRAM
+            if id == "nagram.originalName", let controller = self.controller, let component = self.component, let peer = component.data?.peer {
+                NagramContactOriginalNameService.shared.handleTap(peer: peer, context: component.context, presentationData: component.presentationData, controller: controller)
+                return
+            }
             if id == "nagram.commonGroupMessages", let controller = self.controller, let component = self.component, let peer = component.data?.peer {
                 controller.actionEnvironment.push(nagramCommonGroupMessagesController(context: component.context, userPeerId: peer.id))
                 return
@@ -4152,6 +4156,10 @@ final class ProfileScreenComponent: Component {
 
         private func openRowMenu(_ id: String, extracted: ContextExtractedContentContainingView, gesture: ContextGesture?) {
             // MARK: NAGRAM
+            if id == "nagram.originalName", let controller = self.controller, let component = self.component, let peer = component.data?.peer {
+                NagramContactOriginalNameService.shared.presentContextMenu(peer: peer, source: ProfileRowExtractedContentSource(sourceView: extracted), gesture: gesture, context: component.context, presentationData: component.presentationData, controller: controller)
+                return
+            }
             if id == "nagram.accountInfo", let controller = self.controller, let component = self.component, let peer = component.data?.peer, let info = NagramProfileAccountInfo(peer: peer, cachedData: component.data?.cachedData, presentationData: component.presentationData), !info.copyItems.isEmpty {
                 NagramProfileAccountInfo.presentCopyMenu(info.copyItems, source: ProfileRowExtractedContentSource(sourceView: extracted), gesture: gesture, presentationData: component.presentationData, controller: controller)
                 return

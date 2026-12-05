@@ -117,7 +117,7 @@ public func nagramPeerRemarkSignal(accountPeerId: Int64, peerId: Int64) -> Signa
 public func nagramProfileRowSettingsChanges(accountPeerId: Int64, peerId: Int64, threadId: Int64?) -> Signal<Void, NoError> {
     func values() -> [Bool] {
         let settings = NagramSettings.shared
-        return [settings.hidePhoneInSettings, settings.groupDescriptionExternalLinks, settings.showProfileId, settings.showDC, settings.showRegDate, settings.showCommonGroupMessages, settings.isRegexFilteringEnabled(peerId: peerId), settings.isAutoTranslateEnabled(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId)]
+        return [settings.hidePhoneInSettings, settings.groupDescriptionExternalLinks, settings.showProfileId, settings.showDC, settings.showRegDate, settings.showCommonGroupMessages, settings.showContactOriginalName, settings.autoFetchContactOriginalName, settings.allowBotContactOriginalName, settings.isRegexFilteringEnabled(peerId: peerId), settings.isAutoTranslateEnabled(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId)]
     }
     return Signal { subscriber in
         var previous = values()
@@ -130,11 +130,21 @@ public func nagramProfileRowSettingsChanges(accountPeerId: Int64, peerId: Int64,
                 }
             }
         }
+        let originalNameChanged: (Notification) -> Void = { note in
+            if let changedUserId = note.userInfo?["userId"] as? Int64, changedUserId != peerId {
+                return
+            }
+            Queue.mainQueue().async {
+                subscriber.putNext(())
+            }
+        }
         let defaults = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: NagramDemoMode.userDefaults, queue: nil, using: changed)
         let regex = NotificationCenter.default.addObserver(forName: Notification.Name("NagramRegexFiltersDidChange"), object: nil, queue: nil, using: changed)
+        let originalName = NotificationCenter.default.addObserver(forName: Notification.Name("NagramContactOriginalNameDidChange"), object: nil, queue: nil, using: originalNameChanged)
         return ActionDisposable {
             NotificationCenter.default.removeObserver(defaults)
             NotificationCenter.default.removeObserver(regex)
+            NotificationCenter.default.removeObserver(originalName)
         }
     }
 }

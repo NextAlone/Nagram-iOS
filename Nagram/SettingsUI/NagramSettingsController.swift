@@ -459,6 +459,7 @@ private func nagramGroups(
     inlineBotRulesAction: @escaping () -> Void,
     llmTranslationSettingsAction: @escaping () -> Void,
     sttSettingsAction: @escaping () -> Void,
+    contactOriginalNameAction: @escaping () -> Void,
     groupProfileSettingsAction: @escaping () -> Void,
     profileTabsAction: @escaping () -> Void,
     sessionBackupAction: @escaping () -> Void
@@ -643,6 +644,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.ShowDC", get: { NagramSettings.shared.showDC }, set: { NagramSettings.shared.showDC = $0 }),
             .toggle(titleKey: "Nagram.ShowRegDate", get: { NagramSettings.shared.showRegDate }, set: { NagramSettings.shared.showRegDate = $0 }),
             .toggle(titleKey: "Nagram.ShowCommonGroupMessages", get: { NagramSettings.shared.showCommonGroupMessages }, set: { NagramSettings.shared.showCommonGroupMessages = $0 }),
+            .navigation(titleKey: "Nagram.ContactOriginalName.Settings", action: contactOriginalNameAction),
             .navigation(titleKey: "Nagram.GroupProfileSettings", action: groupProfileSettingsAction),
             .navigation(titleKey: "Nagram.ProfileTabs", action: profileTabsAction),
         ]),
@@ -790,6 +792,7 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
         inlineBotRulesAction: {},
         llmTranslationSettingsAction: {},
         sttSettingsAction: {},
+        contactOriginalNameAction: {},
         groupProfileSettingsAction: {},
         profileTabsAction: {},
         sessionBackupAction: {}
@@ -1063,6 +1066,8 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         pushControllerImpl?(nagramLLMTranslationSettingsController(context: context))
     }, sttSettingsAction: {
         pushControllerImpl?(nagramSTTSettingsController(context: context))
+    }, contactOriginalNameAction: {
+        pushControllerImpl?(nagramContactOriginalNameSettingsController(context: context))
     }, groupProfileSettingsAction: {
         pushControllerImpl?(nagramGroupProfileSettingsController(context: context))
     }, profileTabsAction: {

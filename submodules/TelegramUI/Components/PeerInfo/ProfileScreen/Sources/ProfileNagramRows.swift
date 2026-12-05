@@ -16,6 +16,19 @@ extension ProfileScreenComponent {
             let text = NSAttributedString(string: info.text, attributes: ProfileInfoCardView.valueAttributes(color: ProfileInfoCardView.Colors.textSentinels.value))
             rows.append(ProfileInfoCardView.Row(id: "nagram.accountInfo", label: info.title, value: text, hasTap: false, hasMenu: !info.copyItems.isEmpty, accessibilityLabel: info.title + ", " + info.text, accessibilityMoreLabel: c.strings.Common_More))
         }
+        if let originalName = NagramContactOriginalNameService.shared.displayModel(peer: peer, isContact: data.isContact, isMyProfile: isMyProfile, context: self.context, presentationData: self.presentationData) {
+            let color: UIColor
+            switch originalName.style {
+            case .primary:
+                color = ProfileInfoCardView.Colors.textSentinels.value
+            case .accent:
+                color = ProfileInfoCardView.Colors.textSentinels.accentAction
+            case .secondary:
+                color = ProfileInfoCardView.Colors.textSentinels.extra
+            }
+            let text = NSAttributedString(string: originalName.text, attributes: ProfileInfoCardView.valueAttributes(color: color))
+            rows.append(ProfileInfoCardView.Row(id: "nagram.originalName", label: originalName.label, value: text, hasTap: !originalName.isLoading, hasMenu: !originalName.isLoading, accessibilityLabel: originalName.label + ", " + originalName.text, accessibilityMoreLabel: c.strings.Common_More))
+        }
         if case .user = peer, NagramSettings.shared.showCommonGroupMessages, !isMyProfile, data.groupsInCommon != nil, let count = (data.cachedData as? CachedUserData)?.commonGroupCount, count > 0 {
             rows.append(Self.disclosureRow(id: "nagram.commonGroupMessages", icon: nil, title: ngI18n("Nagram.CommonGroupMessages", language), value: .text(String(count)), rowsContext: c, contents: &contents))
         }

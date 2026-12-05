@@ -636,6 +636,25 @@ public final class NagramSettings {
     @NagramDefault("nagram.showProfileId", false)
     public var showProfileId: Bool
 
+    /// 资料页显示联系人原始昵称（默认关 = 保持原生）
+    @NagramDefault("nagram.showContactOriginalName", false)
+    public var showContactOriginalName: Bool
+    /// 有用户名时自动通过 t.me 查询原始昵称（默认关）
+    @NagramDefault("nagram.autoFetchContactOriginalName", false)
+    public var autoFetchContactOriginalName: Bool
+    /// 允许通过 Bot 查询原始昵称（默认关）
+    @NagramDefault("nagram.allowBotContactOriginalName", false)
+    public var allowBotContactOriginalName: Bool
+    /// 原始昵称查询 Bot 用户名
+    @NagramDefault("nagram.contactOriginalNameBot", "MissRose_bot")
+    public var contactOriginalNameBot: String
+    /// Bot 查询后自动删除临时消息（默认开）
+    @NagramDefault("nagram.deleteBotContactOriginalNameMessages", true)
+    public var deleteBotContactOriginalNameMessages: Bool
+    /// 本机已确认过首次 Bot 查询提示（不同步）
+    @NagramDefault("nagram.contactOriginalNameBotConfirmed", false)
+    public var contactOriginalNameBotConfirmed: Bool
+
     // MARK: 波次 3 批 C — 底层加速
     /// 上传加速
     @NagramDefault("nagram.uploadSpeedBoost", false)

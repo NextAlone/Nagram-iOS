@@ -994,6 +994,19 @@ func infoItems(
                 interaction.requestLayout(false)
             }))
         }
+        // MARK: NAGRAM — 联系人原始昵称查询
+        if let originalName = NagramContactOriginalNameService.shared.displayModel(peer: peer, isContact: data.isContact, isMyProfile: isMyProfile, context: context, presentationData: presentationData) {
+            let textColor: PeerInfoScreenLabeledValueTextColor = originalName.style == .accent ? .accent : .primary
+            let action: ((ASDisplayNode, Promise<Bool>?) -> Void)? = originalName.isLoading ? nil : { _, _ in
+                interaction.tapNagramOriginalName(peer)
+            }
+            let contextAction: ((ASDisplayNode, ContextGesture?, CGPoint?) -> Void)? = originalName.isLoading ? nil : { node, gesture, _ in
+                interaction.openNagramOriginalNameContextMenu(peer, node, gesture)
+            }
+            items[.nagram]!.append(PeerInfoScreenLabeledValueItem(id: AnyHashable("nagram_original_name"), label: originalName.label, text: originalName.text, textColor: textColor, action: action, contextAction: contextAction, requestLayout: { _ in
+                interaction.requestLayout(false)
+            }))
+        }
         // MARK: NAGRAM — 共同群里的近期发言
         if case .user = peer, NagramSettings.shared.showCommonGroupMessages && !isMyProfile && data.groupsInCommon != nil, let commonGroupCount = (data.cachedData as? CachedUserData)?.commonGroupCount, commonGroupCount > 0 {
             items[.nagram]!.append(PeerInfoScreenDisclosureItem(id: 1, label: .text("\(commonGroupCount)"), text: ngI18n("Nagram.CommonGroupMessages", presentationData.strings.baseLanguageCode), action: {

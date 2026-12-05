@@ -924,6 +924,16 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                     return
                 }
                 self.openNagramAccountInfoContextMenu(copyItems: copyItems, node: node, gesture: gesture)
+            }, tapNagramOriginalName: { [weak self] peer in // MARK: NAGRAM
+                guard let self else {
+                    return
+                }
+                self.tapNagramOriginalName(peer: peer)
+            }, openNagramOriginalNameContextMenu: { [weak self] peer, node, gesture in // MARK: NAGRAM
+                guard let self else {
+                    return
+                }
+                self.openNagramOriginalNameContextMenu(peer: peer, node: node, gesture: gesture)
             }, openNagramCommonGroupMessages: { [weak self] in // MARK: NAGRAM
                 guard let self else {
                     return
@@ -2792,7 +2802,8 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         })
         
         // MARK: NAGRAM — 资料页增强开关变化后重建 infoItems。
-        self.nagramProfileSettingsDisposable.set(combineLatest(
+        let nagramDisposables = DisposableSet()
+        nagramDisposables.add(combineLatest(
             queue: Queue.mainQueue(),
             nagramBoolSignal("nagram.showProfileId", defaultValue: false),
             nagramBoolSignal("nagram.showDC", defaultValue: false),
@@ -2807,6 +2818,10 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             let panesChanged = self.data.map { self.applyProfilePaneSettings(to: $0) } ?? false
             self.requestLayout(animated: panesChanged)
         }))
+        nagramDisposables.add(nagramProfileRowSettingsChanges(accountPeerId: context.account.peerId.toInt64(), peerId: peerId.toInt64(), threadId: chatLocation.threadId).startStrict(next: { [weak self] in
+            self?.requestLayout(animated: false)
+        }))
+        self.nagramProfileSettingsDisposable.set(nagramDisposables)
         
         // MARK: NAGRAM — 设置页联系人 / 通话记录入口随底栏设置刷新
         if self.isSettings {
