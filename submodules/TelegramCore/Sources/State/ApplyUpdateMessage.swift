@@ -14,6 +14,19 @@ private func copyOrMoveResourceData(from fromResource: MediaResource, to toResou
     }
 }
 
+// MARK: NAGRAM — A progressive photo is read by prefixes ending at the cloud file's scans, so the sent JPEG may stand
+// in for the cloud one only when it is that file. One the server re-encoded (a higher upload quality) is cut mid-scan:
+// the top of the photo sharp, the rest blocky.
+private func localImageMatchesCloudScans(_ local: MediaResource, cloud: TelegramMediaImageRepresentation, mediaBox: MediaBox) -> Bool {
+    guard let lastScanEnd = cloud.progressiveSizes.last else {
+        return true
+    }
+    guard let path = mediaBox.completedResourceStoragePath(local), case let .reader(reader) = mediaBox.contentReader(path: path) else {
+        return false
+    }
+    return reader.contentSize == Int64(lastScanEnd)
+}
+
 func applyMediaResourceChanges(from: Media, to: Media, postbox: Postbox, force: Bool, skipPreviews: Bool = false) {
     if let fromImage = from as? TelegramMediaImage, let toImage = to as? TelegramMediaImage {
         let fromSmallestRepresentation = smallestImageRepresentation(fromImage.representations)
@@ -27,7 +40,7 @@ func applyMediaResourceChanges(from: Media, to: Media, postbox: Postbox, force: 
         }
         if let fromLargestRepresentation = largestImageRepresentation(fromImage.representations), let toLargestRepresentation = largestImageRepresentation(toImage.representations) {
             if fromLargestRepresentation.resource is CloudPeerPhotoSizeMediaResource {
-            } else {
+            } else if localImageMatchesCloudScans(fromLargestRepresentation.resource, cloud: toLargestRepresentation, mediaBox: postbox.mediaBox) { // MARK: NAGRAM
                 copyOrMoveResourceData(from: fromLargestRepresentation.resource, to: toLargestRepresentation.resource, mediaBox: postbox.mediaBox)
             }
         }
