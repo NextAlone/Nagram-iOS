@@ -220,8 +220,8 @@ public final class PeerInfoGroupsInCommonPaneNode: ASDisplayNode, PeerInfoPaneNo
         self.selectionRecognizer.onSelected = { [weak self] identity in
             self?.rowSelected(identity)
         }
-        // Today's rule: load more within 100 pt of the bottom.
-        self.listView.loadedEdgeMargin = 100.0
+        // MARK: NAGRAM — CoreVirtualListView 的 loadedEdgeMargin 为正值时更晚触发、负值时提前触发。
+        self.listView.loadedEdgeMargin = -100.0
         self.listView.onLoadedEdgeReached = { [weak self] edge in
             guard edge == .bottom else {
                 return
@@ -324,6 +324,8 @@ public final class PeerInfoGroupsInCommonPaneNode: ASDisplayNode, PeerInfoPaneNo
         self.listBackgroundMirror.frame = CGRect(origin: CGPoint(), size: size)
         self.listMaskMirror.frame = CGRect(origin: CGPoint(), size: size)
         self.listView.applyChanges(newSize: size, newInsets: UIEdgeInsets(top: topInset, left: 0.0, bottom: bottomInset, right: 0.0), transition: CoreListTransition(transition))
+        // MARK: NAGRAM — 距离可见底部 100 pt 内触发分页加载。
+        self.listView.loadedEdgeMargin = bottomInset - 100.0
         self.applyScrollLock(isLocked: isScrollingLockedAtTop)
 
         if self.animatesThemeChanges {
