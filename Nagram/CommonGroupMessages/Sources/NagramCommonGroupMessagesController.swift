@@ -33,46 +33,125 @@ private struct CommonGroupMessagesState: Equatable {
     var isFinished: Bool = false
 }
 
+private struct CommonGroupMessagesViewState: Equatable {
+    var groupByChat: Bool = true
+    var expandedGroupIds: Set<EnginePeer.Id> = []
+}
+
+private struct GroupedCommonGroupMessages {
+    let group: EnginePeer
+    var messages: [CommonGroupMessage]
+}
+
+private func groupCommonGroupMessages(_ messages: [CommonGroupMessage]) -> [GroupedCommonGroupMessages] {
+    var grouped: [GroupedCommonGroupMessages] = []
+    var indexByGroupId: [EnginePeer.Id: Int] = [:]
+    for item in messages {
+        if let index = indexByGroupId[item.group.id] {
+            grouped[index].messages.append(item)
+        } else {
+            indexByGroupId[item.group.id] = grouped.count
+            grouped.append(GroupedCommonGroupMessages(group: item.group, messages: [item]))
+        }
+    }
+    return grouped
+}
+
 private final class CommonGroupMessagesArguments {
     let context: AccountContext
     let openMessage: (EngineMessage) -> Void
+    let toggleGroupByChat: (Bool) -> Void
+    let toggleGroupExpanded: (EnginePeer.Id) -> Void
 
-    init(context: AccountContext, openMessage: @escaping (EngineMessage) -> Void) {
+    init(
+        context: AccountContext,
+        openMessage: @escaping (EngineMessage) -> Void,
+        toggleGroupByChat: @escaping (Bool) -> Void,
+        toggleGroupExpanded: @escaping (EnginePeer.Id) -> Void
+    ) {
         self.context = context
         self.openMessage = openMessage
+        self.toggleGroupByChat = toggleGroupByChat
+        self.toggleGroupExpanded = toggleGroupExpanded
     }
 }
 
+private enum CommonGroupMessagesSection: Int32 {
+    case options
+    case messages
+}
+
+private enum CommonGroupMessagesEntryId: Hashable {
+    case groupByChatToggle
+    case progress
+    case flatMessage(EngineMessage.Id)
+    case groupSummary(EnginePeer.Id)
+    case groupedMessage(EngineMessage.Id)
+}
+
 private enum CommonGroupMessagesEntry: ItemListNodeEntry {
+    case groupByChatToggle(String, Bool)
     case progress(String)
+    case groupSummary(Int, CommonGroupMessage, Int, Bool, String, String)
+    case groupedMessage(Int, CommonGroupMessage, String, String)
     case message(Int, CommonGroupMessage, String, String)
 
     var section: ItemListSectionId {
-        return 0
+        switch self {
+        case .groupByChatToggle:
+            return CommonGroupMessagesSection.options.rawValue
+        case .progress, .groupSummary, .groupedMessage, .message:
+            return CommonGroupMessagesSection.messages.rawValue
+        }
     }
 
-    var stableId: AnyHashable {
+    var stableId: CommonGroupMessagesEntryId {
         switch self {
+        case .groupByChatToggle:
+            return .groupByChatToggle
         case .progress:
-            return AnyHashable("progress")
+            return .progress
+        case let .groupSummary(_, item, _, _, _, _):
+            return .groupSummary(item.group.id)
+        case let .groupedMessage(_, item, _, _):
+            return .groupedMessage(item.message.id)
         case let .message(_, item, _, _):
-            return AnyHashable(item.message.id)
+            return .flatMessage(item.message.id)
         }
     }
 
     private var sortIndex: Int {
         switch self {
+        case .groupByChatToggle:
+            return 0
         case .progress:
             return -1
-        case let .message(index, _, _, _):
+        case let .groupSummary(index, _, _, _, _, _),
+             let .groupedMessage(index, _, _, _),
+             let .message(index, _, _, _):
             return index
         }
     }
 
     static func ==(lhs: CommonGroupMessagesEntry, rhs: CommonGroupMessagesEntry) -> Bool {
         switch lhs {
+        case let .groupByChatToggle(title, value):
+            if case .groupByChatToggle(title, value) = rhs {
+                return true
+            }
+            return false
         case let .progress(text):
             if case .progress(text) = rhs {
+                return true
+            }
+            return false
+        case let .groupSummary(index, item, count, isExpanded, text, date):
+            if case .groupSummary(index, item, count, isExpanded, text, date) = rhs {
+                return true
+            }
+            return false
+        case let .groupedMessage(index, item, text, date):
+            if case .groupedMessage(index, item, text, date) = rhs {
                 return true
             }
             return false
@@ -85,14 +164,37 @@ private enum CommonGroupMessagesEntry: ItemListNodeEntry {
     }
 
     static func <(lhs: CommonGroupMessagesEntry, rhs: CommonGroupMessagesEntry) -> Bool {
+        if lhs.section != rhs.section {
+            return lhs.section < rhs.section
+        }
         return lhs.sortIndex < rhs.sortIndex
     }
 
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! CommonGroupMessagesArguments
         switch self {
+        case let .groupByChatToggle(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { updatedValue in
+                arguments.toggleGroupByChat(updatedValue)
+            })
         case let .progress(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+        case let .groupSummary(_, item, count, _, text, date):
+            let message = item.message
+            let groupId = item.group.id
+            let labelText = count > 1 ? "\(date) · \(count)" : date
+            return ItemListPeerItem(presentationData: presentationData, systemStyle: .glass, dateTimeFormat: PresentationDateTimeFormat(), nameDisplayOrder: .firstLast, context: arguments.context, peer: item.group, presence: nil, text: .text(text, .secondary), label: .text(labelText, .standard, nil, false), editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), switchValue: nil, enabled: true, selectable: true, sectionId: self.section, action: {
+                if count > 1 {
+                    arguments.toggleGroupExpanded(groupId)
+                } else {
+                    arguments.openMessage(message)
+                }
+            }, setPeerIdWithRevealedOptions: { _, _ in }, removePeer: { _ in })
+        case let .groupedMessage(_, item, text, date):
+            let message = item.message
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: text, label: date, labelStyle: .text, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                arguments.openMessage(message)
+            })
         case let .message(_, item, text, date):
             let message = item.message
             return ItemListPeerItem(presentationData: presentationData, systemStyle: .glass, dateTimeFormat: PresentationDateTimeFormat(), nameDisplayOrder: .firstLast, context: arguments.context, peer: item.group, presence: nil, text: .text(text, .secondary), label: .text(date, .standard, nil, false), editing: ItemListPeerItemEditing(editable: false, editing: false, revealed: false), switchValue: nil, enabled: true, selectable: true, sectionId: self.section, action: {
@@ -193,18 +295,49 @@ private final class CommonGroupMessagesLoader {
 
 public func nagramCommonGroupMessagesController(context: AccountContext, userPeerId: EnginePeer.Id) -> ViewController {
     let loader = CommonGroupMessagesLoader(context: context, userPeerId: userPeerId)
+    let viewStateValue = Atomic(value: CommonGroupMessagesViewState())
+    let viewStatePromise = ValuePromise(CommonGroupMessagesViewState(), ignoreRepeated: true)
+    let updateViewState: ((CommonGroupMessagesViewState) -> CommonGroupMessagesViewState) -> Void = { f in
+        viewStatePromise.set(viewStateValue.modify { f($0) })
+    }
+
     var openMessageImpl: ((EngineMessage) -> Void)?
-    let arguments = CommonGroupMessagesArguments(context: context, openMessage: { message in
-        openMessageImpl?(message)
-    })
+    let arguments = CommonGroupMessagesArguments(
+        context: context,
+        openMessage: { message in
+            openMessageImpl?(message)
+        },
+        toggleGroupByChat: { value in
+            updateViewState { state in
+                var updated = state
+                updated.groupByChat = value
+                return updated
+            }
+        },
+        toggleGroupExpanded: { groupId in
+            updateViewState { state in
+                var updated = state
+                if updated.expandedGroupIds.contains(groupId) {
+                    updated.expandedGroupIds.remove(groupId)
+                } else {
+                    updated.expandedGroupIds.insert(groupId)
+                }
+                return updated
+            }
+        }
+    )
 
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
-        loader.state
+        loader.state,
+        viewStatePromise.get()
     )
-    |> map { presentationData, state -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, state, viewState -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let lang = presentationData.strings.baseLanguageCode
         var entries: [CommonGroupMessagesEntry] = []
+        if !state.messages.isEmpty {
+            entries.append(.groupByChatToggle(ngI18n("Nagram.CommonGroupMessages.GroupByChat", lang), viewState.groupByChat))
+        }
         if let totalGroups = state.totalGroups, totalGroups > 0 {
             let progressKey = state.isFinished ? "Nagram.CommonGroupMessages.Searched" : "Nagram.CommonGroupMessages.Searching"
             let progress = ngI18n(progressKey, lang)
@@ -213,10 +346,36 @@ public func nagramCommonGroupMessagesController(context: AccountContext, userPee
             entries.append(.progress(progress))
         }
         let now = Int32(Date().timeIntervalSince1970)
-        for (index, item) in state.messages.enumerated() {
-            let text = descriptionStringForMessage(contentSettings: context.currentContentSettings.with { $0 }, message: item.message, strings: presentationData.strings, nameDisplayOrder: presentationData.nameDisplayOrder, dateTimeFormat: presentationData.dateTimeFormat, accountPeerId: context.account.peerId).0.string
+        let contentSettings = context.currentContentSettings.with { $0 }
+        let formatMessage: (CommonGroupMessage) -> (String, String) = { item in
+            let text = descriptionStringForMessage(contentSettings: contentSettings, message: item.message, strings: presentationData.strings, nameDisplayOrder: presentationData.nameDisplayOrder, dateTimeFormat: presentationData.dateTimeFormat, accountPeerId: context.account.peerId).0.string
             let date = stringForRelativeTimestamp(strings: presentationData.strings, relativeTimestamp: item.message.timestamp, relativeTo: now, dateTimeFormat: presentationData.dateTimeFormat)
-            entries.append(.message(index, item, text.replacingOccurrences(of: "\n", with: " "), date))
+            return (text.replacingOccurrences(of: "\n", with: " "), date)
+        }
+
+        if viewState.groupByChat {
+            var sortIndex = 0
+            for grouped in groupCommonGroupMessages(state.messages) {
+                guard let latest = grouped.messages.first else {
+                    continue
+                }
+                let isExpanded = grouped.messages.count > 1 && viewState.expandedGroupIds.contains(grouped.group.id)
+                let (latestText, latestDate) = formatMessage(latest)
+                entries.append(.groupSummary(sortIndex, latest, grouped.messages.count, isExpanded, latestText, latestDate))
+                sortIndex += 1
+                if isExpanded {
+                    for item in grouped.messages {
+                        let (text, date) = formatMessage(item)
+                        entries.append(.groupedMessage(sortIndex, item, text, date))
+                        sortIndex += 1
+                    }
+                }
+            }
+        } else {
+            for (index, item) in state.messages.enumerated() {
+                let (text, date) = formatMessage(item)
+                entries.append(.message(index, item, text, date))
+            }
         }
 
         let emptyStateItem: ItemListControllerEmptyStateItem?
@@ -240,7 +399,7 @@ public func nagramCommonGroupMessagesController(context: AccountContext, userPee
             entries: entries,
             style: .blocks,
             emptyStateItem: emptyStateItem,
-            animateChanges: false
+            animateChanges: true
         )
         return (controllerState, (listState, arguments))
     }

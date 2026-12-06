@@ -407,6 +407,7 @@
 "Nagram.CommonGroupMessages.Searching" = "正在搜尋共同群組 {searched} / {total}…";
 "Nagram.CommonGroupMessages.Searched" = "已搜尋 {total} 個共同群組";
 "Nagram.CommonGroupMessages.Empty" = "共同群組中沒有近期發言";
+"Nagram.CommonGroupMessages.GroupByChat" = "依群組合併";
 "Nagram.GroupProfileSettings" = "自訂群組資料頁設定項目";
 "Nagram.GroupProfileSettings.Footer" = "只顯示已選取且目前群組與帳號權限允許的項目。";
 "Nagram.GroupProfileSettings.Item.groupType" = "群組類型";
