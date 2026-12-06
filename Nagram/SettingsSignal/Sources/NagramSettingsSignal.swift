@@ -233,6 +233,7 @@ public func nagramGlassTransparencySignal() -> Signal<Int32, NoError> {
         var version: Int32 = 0
         var glassTransparencyMode = NagramSettings.shared.glassTransparencyMode
         var glassTransparencyPercent = NagramSettings.shared.glassTransparencyPercent
+        var controlHighlightEnabled = NagramSettings.shared.controlHighlightEnabled
         let defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: NagramDemoMode.userDefaults,
@@ -240,11 +241,13 @@ public func nagramGlassTransparencySignal() -> Signal<Int32, NoError> {
         ) { _ in
             let updatedMode = NagramSettings.shared.glassTransparencyMode
             let updatedPercent = NagramSettings.shared.glassTransparencyPercent
-            guard updatedMode != glassTransparencyMode || updatedPercent != glassTransparencyPercent else {
+            let updatedControlHighlight = NagramSettings.shared.controlHighlightEnabled
+            guard updatedMode != glassTransparencyMode || updatedPercent != glassTransparencyPercent || updatedControlHighlight != controlHighlightEnabled else {
                 return
             }
             glassTransparencyMode = updatedMode
             glassTransparencyPercent = updatedPercent
+            controlHighlightEnabled = updatedControlHighlight
             version += 1
             subscriber.putNext(version)
         }

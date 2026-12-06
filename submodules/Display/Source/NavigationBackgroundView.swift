@@ -17,15 +17,32 @@ public var currentGlassOverlayTransparencySettings: () -> GlassOverlayTransparen
     return GlassOverlayTransparencySettings(followsSystemTransparency: true, tintStrength: 1.0)
 }
 
-private func glassOverlayReduceTransparencyEnabled(settings: GlassOverlayTransparencySettings) -> Bool {
-    return settings.followsSystemTransparency && UIAccessibility.isReduceTransparencyEnabled
+public let glassOverlayTransparencySettingsDidChangeNotification = Notification.Name("org.telegram.display.glassOverlayTransparencySettingsDidChange")
+
+func glassOverlayReduceTransparencyEnabled(
+    settings: GlassOverlayTransparencySettings,
+    isSystemReduceTransparencyEnabled: Bool = UIAccessibility.isReduceTransparencyEnabled
+) -> Bool {
+    return settings.followsSystemTransparency && isSystemReduceTransparencyEnabled
 }
 
-private func adjustedGlassOverlayColor(_ color: UIColor, settings: GlassOverlayTransparencySettings) -> UIColor {
-    if glassOverlayReduceTransparencyEnabled(settings: settings) {
+func adjustedGlassOverlayColor(
+    _ color: UIColor,
+    enableBlur: Bool,
+    settings: GlassOverlayTransparencySettings,
+    isSystemReduceTransparencyEnabled: Bool = UIAccessibility.isReduceTransparencyEnabled
+) -> UIColor {
+    if glassOverlayReduceTransparencyEnabled(settings: settings, isSystemReduceTransparencyEnabled: isSystemReduceTransparencyEnabled) {
         return color.withAlphaComponent(1.0)
     }
-    return color
+    if settings.followsSystemTransparency || !enableBlur {
+        return color
+    }
+    var alpha: CGFloat = 0.0
+    if color.getRed(nil, green: nil, blue: nil, alpha: &alpha) || color.getWhite(nil, alpha: &alpha) {
+        return color.withAlphaComponent(alpha * settings.tintStrength)
+    }
+    return color.withAlphaComponent(color.cgColor.alpha * settings.tintStrength)
 }
 
 public final class NavigationBackgroundNode: ASDisplayNode {
@@ -39,7 +56,9 @@ public final class NavigationBackgroundNode: ASDisplayNode {
     
     private var enableBlur: Bool
     private var enableSaturation: Bool
+    private var forceKeepBlur: Bool = false // MARK: NAGRAM
     private var customBlurRadius: CGFloat?
+    private var transparencySettingsObserver: NSObjectProtocol? // MARK: NAGRAM
 
     public var effectView: UIVisualEffectView?
     private let backgroundNode: ASDisplayNode
@@ -71,15 +90,38 @@ public final class NavigationBackgroundNode: ASDisplayNode {
         self.addSubnode(self.backgroundNode)
 
         self.updateColor(color: color, transition: .immediate)
+
+        // MARK: NAGRAM
+        self.transparencySettingsObserver = NotificationCenter.default.addObserver(
+            forName: glassOverlayTransparencySettingsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.updateColor(
+                color: self._color,
+                enableBlur: self.enableBlur,
+                enableSaturation: self.enableSaturation,
+                forceKeepBlur: self.forceKeepBlur,
+                transition: .immediate
+            )
+        }
     }
 
+    deinit {
+        if let transparencySettingsObserver = self.transparencySettingsObserver {
+            NotificationCenter.default.removeObserver(transparencySettingsObserver)
+        }
+    }
     
     public override func didLoad() {
         super.didLoad()
         
         if self.scheduledUpdate {
             self.scheduledUpdate = false
-            self.updateBackgroundBlur(forceKeepBlur: false)
+            self.updateBackgroundBlur(forceKeepBlur: self.forceKeepBlur)
         }
     }
     
@@ -146,16 +188,17 @@ public final class NavigationBackgroundNode: ASDisplayNode {
         let transparencySettings = currentGlassOverlayTransparencySettings()
         let reduceTransparencyEnabled = glassOverlayReduceTransparencyEnabled(settings: transparencySettings)
         
-        if self._color.isEqual(color) && self.enableBlur == effectiveEnableBlur && self.enableSaturation == effectiveEnableSaturation && self.appliedTransparencySettings == transparencySettings && self.appliedReduceTransparencyEnabled == reduceTransparencyEnabled {
+        if self._color.isEqual(color) && self.enableBlur == effectiveEnableBlur && self.enableSaturation == effectiveEnableSaturation && self.forceKeepBlur == forceKeepBlur && self.appliedTransparencySettings == transparencySettings && self.appliedReduceTransparencyEnabled == reduceTransparencyEnabled {
             return
         }
         self._color = color
         self.enableBlur = effectiveEnableBlur
         self.enableSaturation = effectiveEnableSaturation
+        self.forceKeepBlur = forceKeepBlur
         self.appliedTransparencySettings = transparencySettings
         self.appliedReduceTransparencyEnabled = reduceTransparencyEnabled
 
-        transition.updateBackgroundColor(node: self.backgroundNode, color: adjustedGlassOverlayColor(self._color, settings: transparencySettings))
+        transition.updateBackgroundColor(node: self.backgroundNode, color: adjustedGlassOverlayColor(self._color, enableBlur: effectiveEnableBlur, settings: transparencySettings))
 
         self.updateBackgroundBlur(forceKeepBlur: forceKeepBlur)
     }
@@ -209,7 +252,9 @@ open class BlurredBackgroundView: UIView {
     private var appliedReduceTransparencyEnabled = glassOverlayReduceTransparencyEnabled(settings: currentGlassOverlayTransparencySettings())
 
     private var enableBlur: Bool
+    private var forceKeepBlur: Bool = false // MARK: NAGRAM
     private var customBlurRadius: CGFloat?
+    private var transparencySettingsObserver: NSObjectProtocol? // MARK: NAGRAM
 
     public private(set) var effectView: UIVisualEffectView?
     private let backgroundView: UIView
@@ -237,6 +282,29 @@ open class BlurredBackgroundView: UIView {
 
         if let color = color {
             self.updateColor(color: color, transition: .immediate)
+        }
+
+        // MARK: NAGRAM
+        self.transparencySettingsObserver = NotificationCenter.default.addObserver(
+            forName: glassOverlayTransparencySettingsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, let color = self._color else {
+                return
+            }
+            self.updateColor(
+                color: color,
+                enableBlur: self.enableBlur,
+                forceKeepBlur: self.forceKeepBlur,
+                transition: .immediate
+            )
+        }
+    }
+
+    deinit {
+        if let transparencySettingsObserver = self.transparencySettingsObserver {
+            NotificationCenter.default.removeObserver(transparencySettingsObserver)
         }
     }
     
@@ -299,15 +367,16 @@ open class BlurredBackgroundView: UIView {
         let transparencySettings = currentGlassOverlayTransparencySettings()
         let reduceTransparencyEnabled = glassOverlayReduceTransparencyEnabled(settings: transparencySettings)
 
-        if self._color == color && self.enableBlur == effectiveEnableBlur && self.appliedTransparencySettings == transparencySettings && self.appliedReduceTransparencyEnabled == reduceTransparencyEnabled {
+        if self._color == color && self.enableBlur == effectiveEnableBlur && self.forceKeepBlur == forceKeepBlur && self.appliedTransparencySettings == transparencySettings && self.appliedReduceTransparencyEnabled == reduceTransparencyEnabled {
             return
         }
         self._color = color
         self.enableBlur = effectiveEnableBlur
+        self.forceKeepBlur = forceKeepBlur
         self.appliedTransparencySettings = transparencySettings
         self.appliedReduceTransparencyEnabled = reduceTransparencyEnabled
 
-        transition.updateBackgroundColor(layer: self.backgroundView.layer, color: adjustedGlassOverlayColor(color, settings: transparencySettings))
+        transition.updateBackgroundColor(layer: self.backgroundView.layer, color: adjustedGlassOverlayColor(color, enableBlur: effectiveEnableBlur, settings: transparencySettings))
 
         self.updateBackgroundBlur(forceKeepBlur: forceKeepBlur)
     }

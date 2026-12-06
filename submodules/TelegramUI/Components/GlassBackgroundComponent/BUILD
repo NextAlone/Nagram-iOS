@@ -33,6 +33,9 @@ swift_library(
     ]),
     deps = [
         ":GlassBackgroundComponent",
+        # MARK: NAGRAM
+        "//submodules/Display",
+        "//Nagram/Settings:NagramSettings",
     ],
 )
 

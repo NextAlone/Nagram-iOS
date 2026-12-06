@@ -1,12 +1,14 @@
 import Foundation
 import UIKit
 import Display
+import NagramSettings // MARK: NAGRAM
 
 public final class GlassHighlightGestureRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
     public weak var highlightContainerView: UIView?
     
     private var touchEffect: TouchEffect?
     private var initialTouchLocation: CGPoint?
+    private var nagramSettingsObserver: NSObjectProtocol? // MARK: NAGRAM
     weak var touchEffectView: UIView?
     var parameters = TouchEffect.Parameters() {
         didSet {
@@ -27,6 +29,24 @@ public final class GlassHighlightGestureRecognizer: UIGestureRecognizer, UIGestu
         self.delaysTouchesBegan = false
         self.delaysTouchesEnded = false
         self.requiresExclusiveTouchType = false
+
+        // MARK: NAGRAM
+        self.nagramSettingsObserver = NotificationCenter.default.addObserver(
+            forName: glassOverlayTransparencySettingsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self, !NagramSettings.shared.controlHighlightEnabled else {
+                return
+            }
+            self.reset()
+        }
+    }
+
+    deinit {
+        if let nagramSettingsObserver = self.nagramSettingsObserver {
+            NotificationCenter.default.removeObserver(nagramSettingsObserver)
+        }
     }
     
     override public func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -51,6 +71,10 @@ public final class GlassHighlightGestureRecognizer: UIGestureRecognizer, UIGestu
     }
     
     override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        // MARK: NAGRAM
+        guard NagramSettings.shared.controlHighlightEnabled else {
+            return
+        }
         if let view = self.touchEffectView ?? self.view, let touch = touches.first {
             let touchLocation = touch.location(in: view)
             let touchEffect = TouchEffect(view: view, highlightContainerView: self.highlightContainerView)
