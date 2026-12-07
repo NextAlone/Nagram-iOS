@@ -343,6 +343,9 @@ public final class NagramSettings {
     /// 隐藏语音录制按钮
     @NagramDefault("nagram.hideRecordingButton", false)
     public var hideRecordingButton: Bool
+    /// 麦克风只用于听写：按住麦克风只出文字，从不发送语音
+    @NagramDefault("nagram.micDictationOnly", false)
+    public var micDictationOnly: Bool
     /// 隐藏群组输入框的「/」命令按钮
     @NagramDefault("nagram.hideGroupCommandButton", false)
     public var hideGroupCommandButton: Bool

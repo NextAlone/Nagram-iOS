@@ -178,6 +178,8 @@
 "Nagram.PanguOnSending" = "送信メッセージをPangu化";
 "Nagram.PanguOnEditing" = "編集メッセージをPangu化";
 "Nagram.HideRecordingButton" = "音声録音ボタンを非表示";
+"Nagram.MicDictationOnly" = "マイクを音声入力専用にする";
+"Nagram.MicDictationOnly.Footer" = "マイクを長押しすると話した内容が文字になり、ボイスメッセージは送信されません。音声入力を使えないときはマイクボタンを隠します。";
 "Nagram.HideGroupCommandButton" = "グループのコマンドボタンを非表示";
 "Nagram.HidePrivateChatGiftButton" = "個人チャットのギフトボタンを非表示";
 "Nagram.UploadSpeedBoost" = "アップロード高速化";

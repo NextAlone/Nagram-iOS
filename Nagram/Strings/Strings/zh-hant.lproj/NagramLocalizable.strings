@@ -178,6 +178,8 @@
 "Nagram.PanguOnSending" = "傳送訊息 Pangu 化";
 "Nagram.PanguOnEditing" = "編輯訊息 Pangu 化";
 "Nagram.HideRecordingButton" = "隱藏語音錄製按鈕";
+"Nagram.MicDictationOnly" = "麥克風只用於聽寫";
+"Nagram.MicDictationOnly.Footer" = "按住麥克風只把說的話寫成文字，不會傳送語音。無法聽寫時隱藏麥克風按鈕。";
 "Nagram.HideGroupCommandButton" = "隱藏群組「/」指令按鈕";
 "Nagram.HidePrivateChatGiftButton" = "隱藏私聊禮物按鈕";
 "Nagram.UploadSpeedBoost" = "上傳加速";
