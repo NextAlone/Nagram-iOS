@@ -3,6 +3,7 @@ internal import TelegramApi
 import Postbox
 import SwiftSignalKit
 import MtProtoKit
+import NagramSettings // MARK: NAGRAM — 下载加速连接池
 
 enum MultiplexedRequestTarget: Equatable, Hashable, CustomStringConvertible {
     case main(Int)
@@ -209,7 +210,8 @@ private final class MultiplexedRequestManagerContext {
     private func limits(_ target: MultiplexedRequestTarget) -> (requestsPerWorker: Int, workersPerTarget: Int) {
         switch target {
         case .main:
-            return (3, 4)
+            // MARK: NAGRAM — expand master DC worker pool per download speed boost setting.
+            return NagramSettings.shared.mainDownloadPoolLimits(default: (3, 4))
         case .cdn:
             return (self.cdnMaxRequestsPerWorker, self.cdnMaxWorkersPerTarget)
         }

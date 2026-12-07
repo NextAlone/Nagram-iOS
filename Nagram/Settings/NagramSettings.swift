@@ -1086,12 +1086,42 @@ public extension NagramSettings {
         }
     }
 
-    /// 下载最大并发分片数：按加速档位放大。仿 SG getSGMaxPendingParts。
+    /// 下载最大并发分片数（MtProtoKit 路径）：按加速档位放大。
     func maxPendingDownloadParts(default defaultValue: Int) -> Int {
         switch downloadSpeedBoost {
-        case "medium": return max(defaultValue, 6)
-        case "maximum": return max(defaultValue, 8)
+        case "medium": return max(defaultValue, 10)
+        case "maximum": return max(defaultValue, 16)
         default: return defaultValue
+        }
+    }
+
+    /// Rust 引擎初始自适应窗口：缩短冷启动爬坡。
+    func fastDownloadInitialWindow(default defaultValue: Int) -> Int {
+        switch downloadSpeedBoost {
+        case "medium": return max(defaultValue, 12)
+        case "maximum": return max(defaultValue, 24)
+        default: return defaultValue
+        }
+    }
+
+    /// Rust 引擎主 DC 单文件最大并发分片上限。
+    func fastDownloadMasterPendingParts(default defaultValue: Int) -> Int {
+        switch downloadSpeedBoost {
+        case "medium": return max(defaultValue, 20)
+        case "maximum": return max(defaultValue, 24)
+        default: return defaultValue
+        }
+    }
+
+    /// 主 DC 下载连接池上限（单连接请求数, 每 DC 连接数）。
+    func mainDownloadPoolLimits(default defaultLimits: (requestsPerWorker: Int, workersPerTarget: Int)) -> (requestsPerWorker: Int, workersPerTarget: Int) {
+        switch downloadSpeedBoost {
+        case "medium":
+            return (max(defaultLimits.requestsPerWorker, 3), max(defaultLimits.workersPerTarget, 6))
+        case "maximum":
+            return (max(defaultLimits.requestsPerWorker, 3), max(defaultLimits.workersPerTarget, 8))
+        default:
+            return defaultLimits
         }
     }
 }

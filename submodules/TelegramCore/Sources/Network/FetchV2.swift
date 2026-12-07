@@ -330,7 +330,9 @@ private final class FetchImpl {
             partAlignment: Int64,
             partDivision: Int64,
             maxPendingParts: Int,
-            decryptionState: DecryptionState?
+            decryptionState: DecryptionState?,
+            // MARK: NAGRAM — allow boosted initial window in Rust fast-download mode.
+            initialWindow: Int = fastDownloadInitialWindow
         ) {
             self.fetchLocation = fetchLocation
             self.partSize = partSize
@@ -340,6 +342,7 @@ private final class FetchImpl {
             self.partDivision = partDivision
             self.maxPendingParts = maxPendingParts
             self.decryptionState = decryptionState
+            self.window = min(maxPendingParts, max(fastDownloadMinWindow, initialWindow))
         }
         
         deinit {
@@ -438,6 +441,8 @@ private final class FetchImpl {
         private let fastDownloads: Bool
         private var masterPendingParts: Int
         private var cdnPendingParts: Int
+        private var initialWindow: Int
+        private var didBackOffOnFloodWait: Bool = false
         private var cdnDisabled: Bool = false
         private var cdnHashFailures: Int = 0
         private var cdnVerificationFailures: Int = 0
@@ -514,8 +519,13 @@ private final class FetchImpl {
             }
             self.cdnPartSize = 128 * 1024
             // MARK: NAGRAM — 下载加速
-            self.masterPendingParts = self.fastDownloads ? fastDownloadMasterPendingParts : NagramSettings.shared.maxPendingDownloadParts(default: 6)
+            self.masterPendingParts = self.fastDownloads
+                ? NagramSettings.shared.fastDownloadMasterPendingParts(default: fastDownloadMasterPendingParts)
+                : NagramSettings.shared.maxPendingDownloadParts(default: 6)
             self.cdnPendingParts = self.fastDownloads ? fastDownloadCdnPendingParts : NagramSettings.shared.maxPendingDownloadParts(default: 6)
+            self.initialWindow = self.fastDownloads
+                ? NagramSettings.shared.fastDownloadInitialWindow(default: fastDownloadInitialWindow)
+                : fastDownloadInitialWindow
             
             // The resource id tells concurrent downloads apart; an Api value prints only its constructor name.
             self.loggingIdentifier = resource.id.stringRepresentation
@@ -557,7 +567,9 @@ private final class FetchImpl {
                     partAlignment: 4 * 1024,
                     partDivision: 1 * 1024 * 1024,
                     maxPendingParts: self.masterPendingParts,
-                    decryptionState: decryptionState
+                    decryptionState: decryptionState,
+                    // MARK: NAGRAM — apply boosted initial window.
+                    initialWindow: self.initialWindow
                 ))
             }
             guard let state = self.state else {
@@ -1087,7 +1099,9 @@ private final class FetchImpl {
                             partAlignment: self.cdnPartSize,
                             partDivision: 1 * 1024 * 1024,
                             maxPendingParts: self.cdnPendingParts,
-                            decryptionState: nil
+                            decryptionState: nil,
+                            // MARK: NAGRAM — apply boosted initial window on CDN redirect too.
+                            initialWindow: self.initialWindow
                         )
                         if self.fastDownloads {
                             cdnState.completedRanges = state.completedRanges
@@ -1239,7 +1253,11 @@ private final class FetchImpl {
             if throughput >= fastDownloadLargePartThroughput {
                 state.partSize = min(state.maxPartSize, fastDownloadLargePartSize)
             } else if throughput < fastDownloadSmallPartThroughput {
-                state.partSize = max(state.minPartSize, fastDownloadSmallPartSize)
+                // MARK: NAGRAM — preserve boosted part size floor unless backed off on flood wait.
+                let minAdaptivePartSize = self.didBackOffOnFloodWait
+                    ? fastDownloadSmallPartSize
+                    : NagramSettings.shared.downloadPartSize(default: fastDownloadSmallPartSize, fileSize: self.size)
+                state.partSize = max(state.minPartSize, minAdaptivePartSize)
             }
         }
         
@@ -1395,14 +1413,23 @@ private final class FetchImpl {
                 }
             }
             // MARK: NAGRAM — back off part size and concurrency on flood wait to avoid starving the shared DC pool.
-            if !self.fastDownloads && (error.hasPrefix("FLOOD_WAIT") || error.hasPrefix("FLOOD_PREMIUM_WAIT")) {
+            if error.hasPrefix("FLOOD_WAIT") || error.hasPrefix("FLOOD_PREMIUM_WAIT") {
+                self.didBackOffOnFloodWait = true
                 let reducedPartSize: Int64 = 128 * 1024
                 self.defaultPartSize = min(self.defaultPartSize, reducedPartSize)
-                self.masterPendingParts = max(2, min(4, self.masterPendingParts / 2))
-                self.cdnPendingParts = max(2, min(4, self.cdnPendingParts / 2))
-                if case let .fetching(state) = self.state {
-                    state.partSize = max(state.minPartSize, min(state.partSize, reducedPartSize))
-                    state.maxPendingParts = max(2, min(4, state.maxPendingParts / 2))
+                if self.fastDownloads {
+                    self.initialWindow = max(fastDownloadMinWindow, self.initialWindow / 2)
+                    if case let .fetching(state) = self.state {
+                        state.partSize = max(state.minPartSize, min(state.partSize, reducedPartSize))
+                        state.window = max(fastDownloadMinWindow, state.window / 2)
+                    }
+                } else {
+                    self.masterPendingParts = max(2, min(4, self.masterPendingParts / 2))
+                    self.cdnPendingParts = max(2, min(4, self.cdnPendingParts / 2))
+                    if case let .fetching(state) = self.state {
+                        state.partSize = max(state.minPartSize, min(state.partSize, reducedPartSize))
+                        state.maxPendingParts = max(2, min(4, state.maxPendingParts / 2))
+                    }
                 }
                 Logger.shared.log("FetchV2", "\(self.loggingIdentifier): flood wait (\(error)), backing off partSize=\(self.defaultPartSize) maxPendingParts=\(self.masterPendingParts)")
             }
