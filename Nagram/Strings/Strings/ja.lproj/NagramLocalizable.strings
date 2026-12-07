@@ -312,6 +312,8 @@
 "Nagram.MessageMenu.Item.stopPoll" = "投票を停止";
 "Nagram.MessageMenu.Item.copyLink" = "リンクをコピー";
 "Nagram.MessageMenu.Item.saveGif" = "GIF を保存";
+"Nagram.MessageMenu.SaveGifToCameraRoll" = "GIF を写真に保存";
+"Nagram.MessageMenu.SaveToPhotosFailed" = "写真に保存できませんでした";
 "Nagram.MessageMenu.Item.editSticker" = "ステッカーを編集";
 "Nagram.MessageMenu.Item.viewStickerPack" = "ステッカーパックを表示";
 "Nagram.MessageMenu.Item.saveToSavedMessages" = "保存用メッセージに保存";

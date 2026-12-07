@@ -1,13 +1,13 @@
 import Foundation
 import UIKit
-import Photos
 import ImageIO
 import UniformTypeIdentifiers
 import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import Display
-import DeviceAccess
+// MARK: NAGRAM
+import NagramMediaActions
 import SaveToCameraRoll
 import WebPBinding
 import GZip
@@ -61,7 +61,7 @@ func saveStickerToCameraRoll(context: AccountContext, fileReference: FileMediaRe
         guard let file else {
             return .single(false)
         }
-        return saveStickerCameraRollFile(context: context, file: file)
+        return nagramSaveTemporaryImageToCameraRoll(context: context, url: file.url, typeIdentifier: file.uniformTypeIdentifier)
     }
 }
 
@@ -80,34 +80,6 @@ private func generateStickerCameraRollFile(file: TelegramMediaFile, path: String
             subscriber.putNext(result)
             subscriber.putCompletion()
         }
-        return EmptyDisposable
-    }
-}
-
-private func saveStickerCameraRollFile(context: AccountContext, file: StickerCameraRollFile) -> Signal<Bool, NoError> {
-    return Signal { subscriber in
-        DeviceAccess.authorizeAccess(to: .mediaLibrary(.save), presentationData: context.sharedContext.currentPresentationData.with { $0 }, present: { controller, arguments in
-            context.sharedContext.presentGlobalController(controller, arguments)
-        }, openSettings: context.sharedContext.applicationBindings.openSettings, { authorized in
-            guard authorized else {
-                try? FileManager.default.removeItem(at: file.url)
-                subscriber.putNext(false)
-                subscriber.putCompletion()
-                return
-            }
-            
-            let options = PHAssetResourceCreationOptions()
-            options.originalFilename = file.url.lastPathComponent
-            options.uniformTypeIdentifier = file.uniformTypeIdentifier
-            
-            PHPhotoLibrary.shared().performChanges({
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: file.url, options: options)
-            }, completionHandler: { success, _ in
-                try? FileManager.default.removeItem(at: file.url)
-                subscriber.putNext(success)
-                subscriber.putCompletion()
-            })
-        })
         return EmptyDisposable
     }
 }

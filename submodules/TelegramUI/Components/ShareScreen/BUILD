@@ -12,6 +12,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//Nagram/MediaActions:NagramMediaActions", # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings", # MARK: NAGRAM
         "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
         "//Nagram/Strings:NagramStrings", # MARK: NAGRAM

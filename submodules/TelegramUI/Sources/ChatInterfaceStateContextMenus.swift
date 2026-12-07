@@ -474,6 +474,29 @@ func updatedChatEditInterfaceMessageState(context: AccountContext, state: ChatPr
     )
 }
 
+// MARK: NAGRAM — 保存聊天动图为相册中的 GIF。
+private func nagramSaveGifToCameraRollAction(context: AccountContext, message: EngineRawMessage, file: TelegramMediaFile, strings: PresentationStrings, controllerInteraction: ChatControllerInteraction) -> ContextMenuItem {
+    return .action(ContextMenuActionItem(text: ngI18n("Nagram.MessageMenu.SaveGifToCameraRoll", strings.baseLanguageCode), icon: { theme in
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.actionSheet.primaryTextColor)
+    }, action: { _, f in
+        f(.default)
+        let progress = (Signal<Void, NoError>.single(())
+        |> delay(0.7, queue: .mainQueue())).start(next: { _ in
+            controllerInteraction.displayUndo(.info(title: nil, text: strings.Conversation_Processing, timeout: nil, customUndoText: nil))
+        })
+        let reference = FileMediaReference.message(message: MessageReference(message), media: file)
+        let _ = (nagramSaveGifToCameraRoll(context: context, fileReference: reference, userLocation: .peer(message.id.peerId))
+        |> deliverOnMainQueue).startStandalone(next: { success in
+            progress.dispose()
+            if success {
+                controllerInteraction.displayUndo(.mediaSaved(text: strings.WebApp_Download_SavedToPhotos))
+            } else {
+                controllerInteraction.displayUndo(.info(title: nil, text: ngI18n("Nagram.MessageMenu.SaveToPhotosFailed", strings.baseLanguageCode), timeout: nil, customUndoText: nil))
+            }
+        })
+    }))
+}
+
 private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, message: EngineRawMessage, controllerInteraction: ChatControllerInteraction, interfaceInteraction: ChatPanelInterfaceInteraction) -> Signal<ContextController.Items, NoError> {
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let isCopyProtected = chatPresentationInterfaceState.copyProtectionEnabled || message.isCopyProtected()
@@ -1715,10 +1738,16 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 if let image = media as? TelegramMediaImage, let _ = largestImageRepresentation(image.representations) {
                     mediaReference = ImageMediaReference.standalone(media: image).abstract
                     break
-                } else if let file = media as? TelegramMediaFile, file.isVideo {
-                    mediaReference = FileMediaReference.standalone(media: file).abstract
-                    isVideo = true
-                    break
+                } else if let file = media as? TelegramMediaFile {
+                    // MARK: NAGRAM — 动图复用“保存媒体”菜单项，普通视频仍按视频保存。
+                    if nagramIsGifForExport(file) {
+                        actions.append(.saveMedia, nagramSaveGifToCameraRollAction(context: context, message: message, file: file, strings: chatPresentationInterfaceState.strings, controllerInteraction: controllerInteraction))
+                        break
+                    } else if file.isVideo {
+                        mediaReference = FileMediaReference.standalone(media: file).abstract
+                        isVideo = true
+                        break
+                    }
                 }
             }
             if let mediaReference = mediaReference {

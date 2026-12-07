@@ -8,6 +8,7 @@ swift_library(
     deps = [
         "//Nagram/Strings:NagramStrings",
         "//submodules/AccountContext",
+        "//submodules/DeviceAccess",
         "//submodules/Display",
         "//submodules/OverlayStatusController",
         "//submodules/SSignalKit/SwiftSignalKit",

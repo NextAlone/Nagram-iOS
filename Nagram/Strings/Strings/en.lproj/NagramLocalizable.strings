@@ -312,6 +312,8 @@
 "Nagram.MessageMenu.Item.stopPoll" = "Stop Poll";
 "Nagram.MessageMenu.Item.copyLink" = "Copy Link";
 "Nagram.MessageMenu.Item.saveGif" = "Save GIF";
+"Nagram.MessageMenu.SaveGifToCameraRoll" = "Save GIF to Photos";
+"Nagram.MessageMenu.SaveToPhotosFailed" = "Could not save to Photos";
 "Nagram.MessageMenu.Item.editSticker" = "Edit Sticker";
 "Nagram.MessageMenu.Item.viewStickerPack" = "View Sticker Pack";
 "Nagram.MessageMenu.Item.saveToSavedMessages" = "Save to Saved Messages";

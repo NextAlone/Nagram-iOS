@@ -312,6 +312,8 @@
 "Nagram.MessageMenu.Item.stopPoll" = "停止投票";
 "Nagram.MessageMenu.Item.copyLink" = "複製連結";
 "Nagram.MessageMenu.Item.saveGif" = "儲存 GIF";
+"Nagram.MessageMenu.SaveGifToCameraRoll" = "儲存 GIF 到相簿";
+"Nagram.MessageMenu.SaveToPhotosFailed" = "儲存到相簿失敗";
 "Nagram.MessageMenu.Item.editSticker" = "編輯貼圖";
 "Nagram.MessageMenu.Item.viewStickerPack" = "查看貼圖包";
 "Nagram.MessageMenu.Item.saveToSavedMessages" = "儲存到收藏夾";

@@ -16,6 +16,8 @@ import ShareController
 import AnimatedTextComponent
 import UndoUI
 import SaveToCameraRoll
+import NagramMediaActions // MARK: NAGRAM
+import NagramStrings // MARK: NAGRAM
 import AsyncDisplayKit
 import AuthConfirmationScreen
 import AccountPeerContextItem
@@ -320,6 +322,8 @@ public final class ShareScreen: ViewControllerComponentContainer {
     fileprivate let externalShareSubject: ShareControllerSubject?
     private let shareAsLink: Bool
     private let saveDisposable = MetaDisposable()
+    // MARK: NAGRAM — After a partial save, retry only the remaining items.
+    private var savedPhotoReferences: [AnyMediaReference] = []
     fileprivate var isSaving = false {
         didSet { if self.isSaving != oldValue { self.model.changed() } }
     }
@@ -623,6 +627,13 @@ public final class ShareScreen: ViewControllerComponentContainer {
     required public init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { self.accountInUse.dispose(); self.completionDisposable.dispose(); self.linkDisposable.dispose(); self.groupDisposable.dispose(); self.saveDisposable.dispose(); self.peerDisposable.dispose() }
 
+    // MARK: NAGRAM — Profile videos also carry the animated flag but are saved as videos.
+    private func gifFileForPhotos(_ reference: AnyMediaReference) -> FileMediaReference? {
+        if case .avatarList = reference { return nil }
+        guard let file = reference.concrete(TelegramMediaFile.self), nagramIsGifForExport(file.media) else { return nil }
+        return file
+    }
+
     fileprivate var copyTitle: String? {
         let strings = self.context.sharedContext.currentPresentationData.with { $0.strings }
         switch self.preferredAction {
@@ -630,8 +641,17 @@ public final class ShareScreen: ViewControllerComponentContainer {
         case .saveToCameraRoll:
             switch self.subject {
             case .image: return strings.Gallery_SaveImage
-            case let .media(reference): return (reference.media as? TelegramMediaFile)?.isVideo == true ? strings.Gallery_SaveVideo : strings.Gallery_SaveImage
-            case .messages: return strings.Preview_SaveToCameraRoll
+            // MARK: NAGRAM — Use the GIF label for the single animation being saved.
+            case let .media(reference):
+                if self.gifFileForPhotos(reference) != nil {
+                    return ngI18n("Nagram.MessageMenu.SaveGifToCameraRoll", strings.baseLanguageCode)
+                }
+                return (reference.media as? TelegramMediaFile)?.isVideo == true ? strings.Gallery_SaveVideo : strings.Gallery_SaveImage
+            case let .messages(messages):
+                if messages.count == 1, let file = messages[0].effectiveMedia.first as? TelegramMediaFile, nagramIsGifForExport(file) {
+                    return ngI18n("Nagram.MessageMenu.SaveGifToCameraRoll", strings.baseLanguageCode)
+                }
+                return strings.Preview_SaveToCameraRoll
             default: break
             }
         case .default: break
@@ -732,11 +752,27 @@ public final class ShareScreen: ViewControllerComponentContainer {
         }
         guard !references.isEmpty else { return }
         self.isSaving = true
-        self.saveDisposable.set((combineLatest(references.map { location, reference in
-            SaveToCameraRoll.saveToCameraRoll(context: self.context, userLocation: location, mediaReference: reference) |> takeLast
-        }) |> filter { values in values.allSatisfy { $0 >= 1.0 } } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] _ in
+        // MARK: NAGRAM — Export each animation as GIF, including in a mixed selection.
+        self.saveDisposable.set((combineLatest(references.map { location, reference -> Signal<Bool, NoError> in
+            if self.savedPhotoReferences.contains(reference) {
+                return .single(true)
+            }
+            if let file = self.gifFileForPhotos(reference) {
+                return nagramSaveGifToCameraRoll(context: self.context, fileReference: file, userLocation: location)
+            }
+            let save = SaveToCameraRoll.saveToCameraRoll(context: self.context, userLocation: location, mediaReference: reference)
+            return last(signal: save) |> map { ($0 ?? 0.0) >= 1.0 }
+        }) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] saved in
             guard let self else { return }
             self.isSaving = false
+            guard saved.allSatisfy({ $0 }) else {
+                self.savedPhotoReferences = zip(references, saved).compactMap { entry, success in
+                    return success ? entry.1 : nil
+                }
+                let data = self.context.sharedContext.currentPresentationData.with { $0 }
+                self.present(UndoOverlayController(presentationData: data, content: .info(title: nil, text: ngI18n("Nagram.MessageMenu.SaveToPhotosFailed", data.strings.baseLanguageCode), timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in false }), in: .window(.root))
+                return
+            }
             self.actionCompleted?()
             self.close()
         }, completed: { [weak self] in self?.isSaving = false }))
