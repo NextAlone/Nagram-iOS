@@ -192,20 +192,22 @@ private struct ItemListRevealOptionLayoutMetrics {
         }
     }
 
-    func withGroupTitleWidth(_ maxTitleWidth: CGFloat) -> ItemListRevealOptionLayoutMetrics {
-        if maxTitleWidth <= self.shapeSize.width - iconlessTitleExpandedHorizontalPadding {
+    // MARK: NAGRAM — A custom group of chat actions can be wider than the row.
+    func withGroupTitleWidth(_ maxTitleWidth: CGFloat, maximumShapeWidth: CGFloat) -> ItemListRevealOptionLayoutMetrics {
+        let updatedShapeWidth = min(maximumShapeWidth, max(self.shapeSize.width, ceil(maxTitleWidth + iconlessTitleExpandedHorizontalPadding)))
+        if updatedShapeWidth == self.shapeSize.width {
             return self
         }
 
-        let updatedShapeWidth = ceil(maxTitleWidth + iconlessTitleExpandedHorizontalPadding)
+        let updatedShapeHeight = min(self.shapeSize.height, updatedShapeWidth)
         let slotWidthDelta = self.slotWidth - self.shapeSize.width
         return ItemListRevealOptionLayoutMetrics(
-            shapeSize: CGSize(width: updatedShapeWidth, height: self.shapeSize.height),
+            shapeSize: CGSize(width: updatedShapeWidth, height: updatedShapeHeight),
             slotWidth: updatedShapeWidth + slotWidthDelta,
             titleWidth: max(self.titleWidth, updatedShapeWidth - iconlessTitleExpandedHorizontalPadding),
-            iconMaxSide: self.iconMaxSide,
-            cornerRadius: self.cornerRadius,
-            expandedIconInset: self.expandedIconInset
+            iconMaxSide: min(self.iconMaxSide, updatedShapeHeight),
+            cornerRadius: min(self.cornerRadius, updatedShapeHeight / 2.0),
+            expandedIconInset: min(self.expandedIconInset, updatedShapeWidth / 2.0)
         )
     }
 
@@ -259,8 +261,9 @@ private final class ItemListRevealOptionNode: ASDisplayNode {
         return self.didApplyLayout
     }
 
-    var titleWidthForGroupPillSizing: CGFloat {
-        var titleWidth = self.titleNode.updateLayout(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).width
+    // MARK: NAGRAM
+    func titleWidthForGroupPillSizing(maximumWidth: CGFloat) -> CGFloat {
+        var titleWidth = self.titleNode.updateLayout(CGSize(width: maximumWidth, height: CGFloat.greatestFiniteMagnitude)).width
         if self.displaysTitleInsidePill {
             titleWidth += iconlessTitleHorizontalPadding
         }
@@ -470,12 +473,8 @@ private final class ItemListRevealOptionNode: ASDisplayNode {
         let bounds = CGRect(origin: CGPoint(), size: self.bounds.size)
         transition.updateFrame(node: self.contentContainerNode, frame: bounds)
 
-        let titleSize: CGSize
-        if self.titleNode.frame.isEmpty {
-            titleSize = self.titleNode.updateLayout(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-        } else {
-            titleSize = self.titleNode.cachedLayout?.size ?? CGSize()
-        }
+        // MARK: NAGRAM — The group already measured the label within the button's available width.
+        let titleSize = self.titleNode.cachedLayout?.size ?? CGSize()
 
         let pillSize = metrics.shapeSize
         let shapeY: CGFloat
@@ -660,6 +659,15 @@ public final class ItemListRevealOptionsNode: ASDisplayNode {
     private var revealOffset: CGFloat = 0.0
     private var sideInset: CGFloat = 0.0
     private var currentMetrics: (containerSize: CGSize, metrics: ItemListRevealOptionLayoutMetrics)?
+    // MARK: NAGRAM
+    var nagramAvailableWidth: CGFloat? {
+        didSet {
+            if oldValue != self.nagramAvailableWidth {
+                self.currentMetrics = nil
+                self.invalidateCalculatedLayout()
+            }
+        }
+    }
 
     private var visualRevealDistance: CGFloat = 0.0
     private var visualRevealVelocity: CGFloat = 0.0
@@ -731,10 +739,16 @@ public final class ItemListRevealOptionsNode: ASDisplayNode {
         }
 
         let metrics = ItemListRevealOptionLayoutMetrics.metrics(for: containerSize.height, hasVisualIcons: self.options.contains(where: { $0.icon.hasVisualIcon }))
-        let maxTitleWidth = self.optionNodes.reduce(0.0) { result, node in
-            return max(result, node.titleWidthForGroupPillSizing)
+        // MARK: NAGRAM — The rendered buttons, hit areas, and full-swipe threshold share these metrics.
+        var maximumShapeWidth = CGFloat.greatestFiniteMagnitude
+        if let availableWidth = self.nagramAvailableWidth, !self.options.isEmpty {
+            let gaps = 2.0 * edgeInset + CGFloat(self.options.count - 1) * spacing
+            maximumShapeWidth = max(1.0, floorToScreenPixels((availableWidth - gaps) / CGFloat(self.options.count)))
         }
-        let updatedMetrics = metrics.withGroupTitleWidth(maxTitleWidth)
+        let maxTitleWidth = self.optionNodes.reduce(0.0) { result, node in
+            return max(result, node.titleWidthForGroupPillSizing(maximumWidth: maximumShapeWidth))
+        }
+        let updatedMetrics = metrics.withGroupTitleWidth(maxTitleWidth, maximumShapeWidth: maximumShapeWidth)
         self.currentMetrics = (containerSize, updatedMetrics)
         return updatedMetrics
     }

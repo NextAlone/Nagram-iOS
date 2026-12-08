@@ -450,6 +450,7 @@ private func nagramGroups(
     setMaskSensitiveMedia: @escaping (Bool) -> Void,
     sensitiveMediaScopeAction: @escaping () -> Void,
     bottomBarLayoutAction: @escaping () -> Void,
+    chatSwipeButtonsAction: @escaping () -> Void,
     settingsPageItemsAction: @escaping () -> Void,
     messageMenuAction: @escaping () -> Void,
     chatToolsAction: @escaping () -> Void,
@@ -514,6 +515,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.DisableCommunityChatGrouping", get: { NagramSettings.shared.disableCommunityChatGrouping }, set: { NagramSettings.shared.disableCommunityChatGrouping = $0 }),
             .choice(titleKey: "Nagram.CommunityAvatarTapAction", prefix: "Nagram.CommunityAvatarTapAction", options: NagramCommunityAvatarTapAction.allCases.map { $0.rawValue }, current: { NagramSettings.shared.communityAvatarTapActionValue.rawValue }, set: { NagramSettings.shared.communityAvatarTapAction = $0 }),
             .choice(titleKey: "Nagram.ChatListSwipeAction", prefix: "Nagram.ChatListSwipeAction", options: ["both", "switch", "quick", "none"], current: { NagramSettings.shared.chatListSwipeActionMode.rawValue }, set: { NagramSettings.shared.chatListSwipeAction = $0 }),
+            .navigation(titleKey: "Nagram.ChatSwipeButtons", action: chatSwipeButtonsAction),
             .toggle(titleKey: "Nagram.OpenArchiveOnPull", get: { NagramSettings.shared.openArchiveOnPull }, set: { NagramSettings.shared.openArchiveOnPull = $0 }),
         ]),
         NagramGroup(tab: .chats, headerKey: "Nagram.Section.Folders", footerKeys: ["Nagram.ChatListFolderSwipeWraps.Footer"], rows: [
@@ -718,6 +720,10 @@ private func nagramSubpageSearchRows(parentTitleKey: String) -> NagramSubpageSea
         return NagramSubpageSearchRows(rows: NagramSettings.shared.messageMenuItemOrder.map { (key: $0.rawValue, titleKey: "Nagram.MessageMenu.Item.\($0.rawValue)") }, makeController: { context, key in
             return nagramMessageMenuSettingsController(context: context, focusOnRow: key)
         })
+    case "Nagram.ChatSwipeButtons":
+        return NagramSubpageSearchRows(rows: NagramChatSwipeButton.allCases.map { (key: $0.rawValue, titleKey: "Nagram.ChatSwipeButtons.\($0.rawValue)") }, makeController: { context, key in
+            return nagramChatSwipeButtonsController(context: context, focusOnRow: key)
+        })
     case "Nagram.GroupProfileSettings":
         return NagramSubpageSearchRows(rows: NagramGroupProfileSettingItem.allCases.map { (key: $0.rawValue, titleKey: "Nagram.GroupProfileSettings.Item.\($0.rawValue)") }, makeController: { context, key in
             return nagramGroupProfileSettingsController(context: context, focusOnRow: key)
@@ -776,6 +782,7 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
         setMaskSensitiveMedia: { _ in },
         sensitiveMediaScopeAction: {},
         bottomBarLayoutAction: {},
+        chatSwipeButtonsAction: {},
         settingsPageItemsAction: {},
         messageMenuAction: {},
         chatToolsAction: {},
@@ -1050,6 +1057,8 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         pushControllerImpl?(nagramSensitiveMediaScopeController(context: context))
     }, bottomBarLayoutAction: {
         pushControllerImpl?(nagramBottomBarSettingsController(context: context))
+    }, chatSwipeButtonsAction: {
+        pushControllerImpl?(nagramChatSwipeButtonsController(context: context))
     }, settingsPageItemsAction: {
         pushControllerImpl?(nagramSettingsPageItemsController(context: context))
     }, messageMenuAction: {

@@ -13,6 +13,12 @@ swift_test(
 )
 
 swift_test(
+    name = "ChatSwipeLayoutTests",
+    srcs = ["ChatSwipeLayoutTests.swift"],
+    deps = ["//Nagram/Settings:NagramSettings"],
+)
+
+swift_test(
     name = "ProfilePaneSettingsTests",
     srcs = ["ProfilePaneSettingsTests.swift"],
     deps = ["//Nagram/Settings:NagramSettings"],

@@ -70,6 +70,7 @@ open class ItemListRevealOptionsItemNode: ListViewItemNode, ASGestureRecognizerD
     private var leftRevealNode: ItemListRevealOptionsNode?
     private var rightRevealNode: ItemListRevealOptionsNode?
     private var revealOptions: (left: [ItemListRevealOption], right: [ItemListRevealOption]) = ([], [])
+    public var nagramUsesCustomRevealLayout = false // MARK: NAGRAM
     private var enableAnimations: Bool = true
     
     private var motion = ItemListRevealMotion()
@@ -432,7 +433,7 @@ open class ItemListRevealOptionsItemNode: ListViewItemNode, ASGestureRecognizerD
         guard !UIAccessibility.isReduceMotionEnabled, self.motion.state != .filling, self.isRevealOptionsActive, self.activeRevealNode != nil else {
             return false
         }
-        guard let deliveredKey = self.deliveredRevealOptionKey, let primary = self.revealDirection > 0 ? self.activeOptions.first : self.activeOptions.last, self.revealOptionAnimationKey(primary.key) == self.revealOptionAnimationKey(deliveredKey), self.motion.wantsOpen || !primary.isDestructive else {
+        guard let deliveredKey = self.deliveredRevealOptionKey, let primary = self.primaryRevealOption, self.revealOptionAnimationKey(primary.key) == self.revealOptionAnimationKey(deliveredKey), self.motion.wantsOpen || !primary.isDestructive else { // MARK: NAGRAM
             return false
         }
         self.animateRevealOptionsFill()
@@ -445,6 +446,11 @@ open class ItemListRevealOptionsItemNode: ListViewItemNode, ASGestureRecognizerD
 
     private var activeOptions: [ItemListRevealOption] {
         return self.revealDirection > 0 ? self.revealOptions.left : self.revealOptions.right
+    }
+
+    // MARK: NAGRAM — The option expanded by a full swipe or a fill animation.
+    public var primaryRevealOption: ItemListRevealOption? {
+        return self.revealDirection > 0 ? self.activeOptions.first : self.activeOptions.last
     }
 
     private func updateRecognizerAvailability() {
@@ -592,7 +598,7 @@ open class ItemListRevealOptionsItemNode: ListViewItemNode, ASGestureRecognizerD
             let commit = self.motion.end(translation: Double(translation * self.revealDirection), velocity: Double(velocity * self.revealDirection), cancelled: state == .cancelled, animated: !UIAccessibility.isReduceMotionEnabled)
             self.renderRevealMotion()
             self.startRevealAnimation()
-            if commit, let option = self.revealDirection > 0 ? self.activeOptions.first : self.activeOptions.last {
+            if commit, let option = self.primaryRevealOption { // MARK: NAGRAM
                 self.deliverRevealOption(option, animated: true)
             } else if !self.motion.wantsOpen {
                 self.revealOptionsInteractivelyClosed()
@@ -641,6 +647,8 @@ open class ItemListRevealOptionsItemNode: ListViewItemNode, ASGestureRecognizerD
     private func updateActiveRevealMetrics() {
         guard let (size, leftInset, rightInset) = self.validLayout, let node = self.activeRevealNode else { return }
         let sideInset = self.revealDirection > 0 ? leftInset : rightInset
+        // MARK: NAGRAM — Leave part of the row visible when all five chat actions share one side.
+        node.nagramAvailableWidth = self.nagramUsesCustomRevealLayout ? size.width - leftInset - rightInset - 20.0 : nil
         var revealSize = node.measure(CGSize(width: .greatestFiniteMagnitude, height: size.height))
         revealSize.width += sideInset
         node.bounds = CGRect(origin: .zero, size: revealSize)
@@ -795,7 +803,9 @@ open class ItemListRevealOptionsItemNode: ListViewItemNode, ASGestureRecognizerD
     open func setRevealOptionsOpened(_ value: Bool, animated: Bool) {
         guard self.motion.state != .filling, value != self.motion.wantsOpen else { return }
         if value {
-            guard self.setupRevealNode(direction: -1) else { return }
+            // MARK: NAGRAM — Restore an open row when all its enabled buttons are on the left.
+            let direction: CGFloat = self.nagramUsesCustomRevealLayout && self.revealOptions.right.isEmpty ? 1 : -1
+            guard self.setupRevealNode(direction: direction) else { return }
             self.releaseHeldRevealOptions()
         } else {
             self.cancelRevealRecognizers()

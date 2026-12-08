@@ -907,6 +907,30 @@ enum RevealOptionKey: Int32 {
     case edit
 }
 
+// MARK: NAGRAM — Reuse the options built for this chat, including their current titles and destructive behavior.
+private func nagramChatSwipeOptions(left: [ItemListRevealOption], right: [ItemListRevealOption], layout: NagramChatSwipeLayout) -> (left: [ItemListRevealOption], right: [ItemListRevealOption]) {
+    guard layout != .default else {
+        return (left, right)
+    }
+    var available: [NagramChatSwipeButton: ItemListRevealOption] = [:]
+    for option in left + right {
+        let button: NagramChatSwipeButton
+        switch RevealOptionKey(rawValue: option.key) {
+        case .toggleMarkedUnread: button = .read
+        case .pin, .unpin: button = .pin
+        case .mute, .unmute: button = .mute
+        case .delete: button = .delete
+        case .archive, .unarchive: button = .archive
+        default: return (left, right)
+        }
+        available[button] = option
+    }
+    return (
+        layout.buttons(in: .swipeRight).compactMap { available[$0] },
+        layout.buttons(in: .swipeLeft).compactMap { available[$0] }
+    )
+}
+
 /// `tintsText`: an icon drawn in one colour of alpha `sourceAlpha`, as white at full alpha (its coverage kept), for a
 /// layer tint that carries the colour's alpha itself: whitening the drawn icon kept the colour's alpha, which the tint
 /// then applied again (a translucent mute colour drew at its square; wave 3's review I1).
@@ -1704,6 +1728,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     var avatarTapRecognizer: UITapGestureRecognizer?
     private var avatarMediaNode: ChatListMediaPreviewNode?
     private var nagramRowSettingsDisposable: Disposable? // MARK: NAGRAM
+    private var nagramChatSwipeLayout = NagramChatSwipeLayout.default // MARK: NAGRAM
     
     private var inlineNavigationMarkLayer: SimpleLayer?
     
@@ -2220,9 +2245,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 nagramBoolSignal("nagram.disableChatAvatarStories", defaultValue: false),
                 nagramStringSignal("nagram.communityAvatarTapAction", defaultValue: NagramCommunityAvatarTapAction.community.rawValue),
                 nagramBoolSignal("nagram.disableCommunityChatGrouping", defaultValue: false),
-                nagramAutoShowMaskedContentSignal() // MARK: NAGRAM
+                nagramAutoShowMaskedContentSignal(),
+                nagramChatSwipeLayoutSignal() // MARK: NAGRAM
             )
-            |> deliverOnMainQueue).start(next: { [weak self] _ in
+            |> deliverOnMainQueue).start(next: { [weak self] _, _, _, _, _, swipeLayout in
+                self?.nagramChatSwipeLayout = swipeLayout
                 // 异步到下一轮，避免初始订阅重入和 UserDefaults setter 的独占访问。
                 Queue.mainQueue().justDispatch { [weak self] in
                     guard let self, let item = self.item else {
@@ -4508,6 +4535,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
 
             var peerRevealOptions: [ItemListRevealOption]
             var peerLeftRevealOptions: [ItemListRevealOption]
+            var nagramUsesChatSwipeLayout = false // MARK: NAGRAM
             switch item.content {
                 case .loading:
                     peerRevealOptions = []
@@ -4595,6 +4623,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                         ItemListRevealOption(key: RevealOptionKey.ungroup.rawValue, title: item.presentationData.strings.ChatList_Context_Ungroup, icon: ungroupCommunityIcon, color: item.presentationData.theme.list.itemDisclosureActions.destructive.fillColor, iconColor: item.presentationData.theme.list.itemDisclosureActions.destructive.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor, isDestructive: true)
                                     ]
                                 } else {
+                                    nagramUsesChatSwipeLayout = true // MARK: NAGRAM
                                     peerRevealOptions = revealOptions(strings: item.presentationData.strings, theme: item.presentationData.theme, isPinned: isPinned, isMuted: !isAccountPeer ? isMuted : nil, location: item.chatListLocation, peerId: renderedPeer.peerId, accountPeerId: item.context.account.peerId, canDelete: true, isEditing: item.editing, filterData: item.filterData)
                                 }
                                 if case let .chat(itemPeer) = contentPeer {
@@ -4761,16 +4790,6 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 heightOffset = -itemHeight
             }
             let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: max(0.0, itemHeight + heightOffset)), insets: insets)
-            
-            // The swipe options VoiceOver offers as custom actions; the action objects are made in apply, only when
-            // these change.
-            var customActionOptions: [(name: String, key: Int32)] = []
-            for option in peerLeftRevealOptions {
-                customActionOptions.append((option.title, option.key))
-            }
-            for option in peerRevealOptions {
-                customActionOptions.append((option.title, option.key))
-            }
             
             return (layout, { [weak self] synchronousLoads, animated in
                 if let strongSelf = self {
@@ -6302,12 +6321,15 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         strongSelf.peerPresenceManager?.reset(presence: EnginePeer.Presence(status: peerPresence.status, lastActivity: 0), isOnline: online)
                     }
                     
+                    // MARK: NAGRAM — Apply the latest layout to both the gesture and VoiceOver.
+                    let options = nagramUsesChatSwipeLayout ? nagramChatSwipeOptions(left: peerLeftRevealOptions, right: peerRevealOptions, layout: strongSelf.nagramChatSwipeLayout) : (left: peerLeftRevealOptions, right: peerRevealOptions)
+                    strongSelf.nagramUsesCustomRevealLayout = nagramUsesChatSwipeLayout && strongSelf.nagramChatSwipeLayout != .default
                     strongSelf.updateLayout(size: CGSize(width: layout.contentSize.width, height: itemHeight), leftInset: params.leftInset, rightInset: params.rightInset)
-                    
+
                     if item.editing {
                         strongSelf.setRevealOptions((left: [], right: []), enableAnimations: item.context.sharedContext.energyUsageSettings.fullTranslucency)
                     } else {
-                        strongSelf.setRevealOptions((left: peerLeftRevealOptions, right: peerRevealOptions), enableAnimations: item.context.sharedContext.energyUsageSettings.fullTranslucency)
+                        strongSelf.setRevealOptions(options, enableAnimations: item.context.sharedContext.energyUsageSettings.fullTranslucency)
                     }
                     if !strongSelf.customAnimationInProgress {
                         strongSelf.setRevealOptionsOpened(allowsQuickActions && item.hasActiveRevealControls, animated: true) // MARK: NAGRAM
@@ -6343,6 +6365,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     let hasOpenAppAction = actionButtonTitleNodeLayoutAndApply != nil
                     let hasMoreAction = strongSelf.contextContainer.isGestureEnabled
+                    let customActionOptions = (options.left + options.right).map { (name: $0.title, key: $0.key) } // MARK: NAGRAM
                     var accessibilityCustomActionsKey: [String] = customActionOptions.map { "\($0.key):\($0.name)" }
                     if hasOpenAppAction {
                         accessibilityCustomActionsKey.append("open:\(item.presentationData.strings.ChatList_InlineButtonOpenApp)")
@@ -6629,6 +6652,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             case RevealOptionKey.archive.rawValue:
                 item.interaction.updatePeerGrouping(index.messageIndex.id.peerId, true)
+                // MARK: NAGRAM — Tapping a relocated archive button must not expand a different action.
+                if self.isRevealOptionsActive && self.primaryRevealOption?.key != option.key {
+                    break
+                }
                 close = false
                 self.skipFadeout = true
                 self.customAnimationInProgress = true
@@ -6638,6 +6665,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             case RevealOptionKey.unarchive.rawValue:
                 item.interaction.updatePeerGrouping(index.messageIndex.id.peerId, false)
+                if self.isRevealOptionsActive && self.primaryRevealOption?.key != option.key { // MARK: NAGRAM
+                    break
+                }
                 close = false
                 self.skipFadeout = true
                 self.animateRevealOptionsFill {

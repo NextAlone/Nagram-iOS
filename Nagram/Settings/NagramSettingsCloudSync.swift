@@ -51,6 +51,7 @@ enum NagramSettingsSyncKeys {
         "nagram.videoControlsInFooter",
         "nagram.videoSeekInterval",
         "nagram.chatListSwipeAction",
+        NagramChatSwipeLayout.settingsKey,
         "nagram.openArchiveOnPull",
         "nagram.showArchiveInFolders",
         "nagram.hideSavedAndArchivedMessagesInList",

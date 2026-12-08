@@ -64,6 +64,10 @@ public func nagramChatListRowLayoutSignal() -> Signal<NagramChatListRowLayout, N
     return nagramObservedSetting { NagramChatListRowLayout() }
 }
 
+public func nagramChatSwipeLayoutSignal() -> Signal<NagramChatSwipeLayout, NoError> {
+    return nagramObservedSetting { NagramSettings.shared.chatSwipeLayout }
+}
+
 public func nagramAutoShowMaskedContentSignal() -> Signal<Bool, NoError> {
     return nagramBoolSignal(NagramSettings.autoShowMaskedContentKey, defaultValue: false)
 }
