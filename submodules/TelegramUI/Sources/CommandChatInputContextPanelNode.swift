@@ -16,6 +16,9 @@ import ChatListUI
 import ComponentFlow
 import ComponentDisplayAdapters
 import GlassBackgroundComponent
+// MARK: NAGRAM
+import NagramSettingsSignal
+import SwiftSignalKit
 
 private enum CommandChatInputContextPanelEntryStableId: Hashable {
     case editShortcuts
@@ -42,15 +45,28 @@ private struct CommandChatInputContextPanelEntry: Comparable, Identifiable {
     let content: Content
     let index: Int
     let theme: PresentationTheme
+    let shortcutLayout: NagramChatListRowLayout? // MARK: NAGRAM
+    private let listFontSize: PresentationFontSize
     
-    init(index: Int, content: Content, theme: PresentationTheme) {
+    init(index: Int, content: Content, theme: PresentationTheme, rowLayout: NagramChatListRowLayout, listFontSize: PresentationFontSize) {
         self.content = content
         self.index = index
         self.theme = theme
+        self.listFontSize = listFontSize
+        // MARK: NAGRAM — Only quick replies draw a ChatListItem.
+        if case let .command(command) = content, case .shortcut = command.command {
+            self.shortcutLayout = rowLayout
+        } else {
+            self.shortcutLayout = nil
+        }
     }
     
     static func ==(lhs: CommandChatInputContextPanelEntry, rhs: CommandChatInputContextPanelEntry) -> Bool {
-        return lhs.index == rhs.index && lhs.content == rhs.content && lhs.theme === rhs.theme
+        // MARK: NAGRAM — Both command types draw text at the list font size.
+        if case .command = lhs.content, lhs.listFontSize != rhs.listFontSize {
+            return false
+        }
+        return lhs.index == rhs.index && lhs.content == rhs.content && lhs.theme === rhs.theme && lhs.shortcutLayout == rhs.shortcutLayout
     }
     
     static func <(lhs: CommandChatInputContextPanelEntry, rhs: CommandChatInputContextPanelEntry) -> Bool {
@@ -73,10 +89,6 @@ private struct CommandChatInputContextPanelEntry: Comparable, Identifiable {
                 }
             }
         }
-    }
-    
-    func withUpdatedTheme(_ theme: PresentationTheme) -> CommandChatInputContextPanelEntry {
-        return CommandChatInputContextPanelEntry(index: self.index, content: self.content, theme: theme)
     }
     
     func item(context: AccountContext, presentationData: PresentationData, commandSelected: @escaping (ChatInputTextCommand, Bool) -> Void, openEditShortcuts: @escaping () -> Void) -> ListViewItem {
@@ -289,6 +301,9 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
     private let backgroundView: GlassBackgroundView
     private let listView: ListView
     private var currentEntries: [CommandChatInputContextPanelEntry]?
+    private var rowLayout = NagramChatListRowLayout() // MARK: NAGRAM
+    private var listPresentationData: PresentationData
+    private var rowLayoutDisposable: Disposable?
     private var contentOffsetChangeTransition: ComponentTransition?
     private var isAnimatingOut: Bool = false
     
@@ -296,6 +311,7 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
     private var validLayout: (CGSize, CGFloat, CGFloat, CGFloat)?
     
     override init(context: AccountContext, theme: PresentationTheme, strings: PresentationStrings, fontSize: PresentationFontSize, chatPresentationContext: ChatPresentationContext) {
+        self.listPresentationData = context.sharedContext.currentPresentationData.with { $0 } // MARK: NAGRAM
         self.backgroundView = GlassBackgroundView()
         self.backgroundView.layer.anchorPoint = CGPoint()
         
@@ -335,6 +351,37 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
             self.backgroundView.isHidden = false
             self.backgroundView.layer.position = CGPoint(x: 0.0, y: topOffset)
         }
+        // MARK: NAGRAM — Recompute inset and existing shortcut rows in the same list transaction.
+        self.rowLayoutDisposable = (combineLatest(context.sharedContext.presentationData, nagramChatListRowLayoutSignal())
+        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, rowLayout in
+            guard let self else {
+                return
+            }
+            let appearanceChanged = self.listPresentationData.theme !== presentationData.theme || self.listPresentationData.listsFontSize != presentationData.listsFontSize
+            let rowLayoutChanged = self.rowLayout != rowLayout
+            self.listPresentationData = presentationData
+            self.rowLayout = rowLayout
+            if appearanceChanged || (rowLayoutChanged && self.currentEntries?.contains(where: { $0.shortcutLayout != nil }) == true) {
+                self.updateEntriesAppearance()
+            }
+        })
+    }
+
+    deinit {
+        self.rowLayoutDisposable?.dispose()
+    }
+
+    private func updateEntriesAppearance() {
+        guard let entries = self.currentEntries else {
+            return
+        }
+        let updatedEntries = entries.map { self.makeEntry(index: $0.index, content: $0.content) }
+        self.prepareTransition(from: entries, to: updatedEntries)
+    }
+
+    // MARK: NAGRAM — Diff the shared theme and font used to draw the items, even in a themed chat.
+    private func makeEntry(index: Int, content: CommandChatInputContextPanelEntry.Content) -> CommandChatInputContextPanelEntry {
+        return CommandChatInputContextPanelEntry(index: index, content: content, theme: self.listPresentationData.theme, rowLayout: self.rowLayout, listFontSize: self.listPresentationData.listsFontSize)
     }
     
     func updateResults(_ results: [ChatInputTextCommand], accountPeer: EnginePeer?, hasShortcuts: Bool, query: String?) {
@@ -342,13 +389,13 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
         var index = 0
         var stableIds = Set<CommandChatInputContextPanelEntryStableId>()
         if hasShortcuts {
-            let entry = CommandChatInputContextPanelEntry(index: index, content: .editShortcuts, theme: self.theme)
+            let entry = self.makeEntry(index: index, content: .editShortcuts) // MARK: NAGRAM
             stableIds.insert(entry.stableId)
             entries.append(entry)
             index += 1
         }
         for command in results {
-            let entry = CommandChatInputContextPanelEntry(index: index, content: .command(CommandChatInputContextPanelEntry.Command(command: command, accountPeer: accountPeer, searchQuery: query)), theme: self.theme)
+            let entry = self.makeEntry(index: index, content: .command(CommandChatInputContextPanelEntry.Command(command: command, accountPeer: accountPeer, searchQuery: query))) // MARK: NAGRAM
             if stableIds.contains(entry.stableId) {
                 continue
             }
@@ -361,7 +408,7 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
     
     private func prepareTransition(from: [CommandChatInputContextPanelEntry]? , to: [CommandChatInputContextPanelEntry]) {
         let firstTime = self.currentEntries == nil
-        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let presentationData = self.listPresentationData // MARK: NAGRAM
         let transition = preparedTransition(from: from ?? [], to: to, context: self.context, presentationData: presentationData, commandSelected: { [weak self] command, sendImmediately in
             guard let strongSelf = self, let interfaceInteraction = strongSelf.interfaceInteraction else {
                 return
@@ -464,6 +511,8 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
         var minimumItemHeights: CGFloat = 0.0
         if let currentEntries = self.currentEntries, !currentEntries.isEmpty {
             let indexLimit = min(4, currentEntries.count - 1)
+            // MARK: NAGRAM — Reserve the same height the shortcut rows will draw.
+            lazy var shortcutHeight = ChatListItem.quickReplyRowHeight(fontSize: self.listPresentationData.listsFontSize, rowSize: self.rowLayout.size)
             for i in 0 ... indexLimit {
                 var itemHeight: CGFloat
                 switch currentEntries[i].content {
@@ -474,7 +523,7 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
                     case .command:
                         itemHeight = MentionChatInputPanelItemNode.itemHeight
                     case .shortcut:
-                        itemHeight = 58.0
+                        itemHeight = shortcutHeight
                     }
                 }
                 if indexLimit >= 4 && i == indexLimit {
@@ -533,9 +582,10 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
         
         if self.theme !== interfaceState.theme {
             self.theme = interfaceState.theme
-            
-            let new = self.currentEntries?.map({$0.withUpdatedTheme(interfaceState.theme)}) ?? []
-            prepareTransition(from: self.currentEntries, to: new)
+
+            // MARK: NAGRAM — The chat can lay out its new theme before the panel receives presentationData.
+            self.listPresentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+            self.updateEntriesAppearance()
         }
     }
     

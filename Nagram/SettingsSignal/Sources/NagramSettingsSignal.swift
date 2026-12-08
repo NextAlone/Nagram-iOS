@@ -49,31 +49,45 @@ public func nagramStringSignal(_ key: String, defaultValue: String) -> Signal<St
     return (initial |> then(changes)) |> distinctUntilChanged
 }
 
+public struct NagramChatListRowLayout: Equatable {
+    public let size: NagramChatListRowSize
+    public let previewStyle: NagramChatListMessagePreviewStyle
+
+    public init() {
+        let settings = NagramSettings.shared
+        self.size = settings.chatListRowSize
+        self.previewStyle = settings.chatListMessagePreviewStyleMode
+    }
+}
+
+public func nagramChatListRowLayoutSignal() -> Signal<NagramChatListRowLayout, NoError> {
+    return nagramObservedSetting { NagramChatListRowLayout() }
+}
+
 public func nagramAutoShowMaskedContentSignal() -> Signal<Bool, NoError> {
     return nagramBoolSignal(NagramSettings.autoShowMaskedContentKey, defaultValue: false)
 }
 
 public func nagramMaskSensitiveMediaSignal() -> Signal<Bool, NoError> {
-    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.maskSensitiveMedia }
+    return nagramObservedSetting { NagramSettings.shared.maskSensitiveMedia }
 }
 
 public func nagramSensitiveMediaBackendSignal() -> Signal<NagramSensitiveMediaBackend, NoError> {
-    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaBackend }
+    return nagramObservedSetting { NagramSettings.shared.sensitiveMediaBackend }
 }
 
 public func nagramSensitiveMediaScopesSignal() -> Signal<Set<NagramSensitiveMediaScope>, NoError> {
-    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaScopes }
+    return nagramObservedSetting { NagramSettings.shared.sensitiveMediaScopes }
 }
 
 public func nagramSensitiveMediaContentTypesSignal() -> Signal<Set<NagramSensitiveMediaContentType>, NoError> {
-    return nagramSensitiveMediaSelectionSignal { NagramSettings.shared.sensitiveMediaContentTypes }
+    return nagramObservedSetting { NagramSettings.shared.sensitiveMediaContentTypes }
 }
 
-private func nagramSensitiveMediaSelectionSignal<T: Equatable>(_ read: @escaping () -> T) -> Signal<T, NoError> {
+private func nagramObservedSetting<T: Equatable>(_ read: @escaping () -> T) -> Signal<T, NoError> {
     return Signal { subscriber in
         let observer = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: NagramDemoMode.userDefaults, queue: nil) { _ in
-            // UserDefaults posts inside its setter. Let the write finish before either
-            // the settings list or an active media filter reads the selected values.
+            // UserDefaults can notify inside its setter. Read the values after the write finishes.
             DispatchQueue.main.async { subscriber.putNext(read()) }
         }
         subscriber.putNext(read())
@@ -115,9 +129,10 @@ public func nagramPeerRemarkSignal(accountPeerId: Int64, peerId: Int64) -> Signa
 
 /// The profile reads its row settings on layout. Only redraw when a preference relevant to this peer changes.
 public func nagramProfileRowSettingsChanges(accountPeerId: Int64, peerId: Int64, threadId: Int64?) -> Signal<Void, NoError> {
-    func values() -> [Bool] {
+    func values() -> (flags: [Bool], chatRowLayout: NagramChatListRowLayout) {
         let settings = NagramSettings.shared
-        return [settings.hidePhoneInSettings, settings.groupDescriptionExternalLinks, settings.showProfileId, settings.showDC, settings.showRegDate, settings.showCommonGroupMessages, settings.showContactOriginalName, settings.autoFetchContactOriginalName, settings.allowBotContactOriginalName, settings.isRegexFilteringEnabled(peerId: peerId), settings.isAutoTranslateEnabled(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId)]
+        let flags = [settings.hidePhoneInSettings, settings.groupDescriptionExternalLinks, settings.showProfileId, settings.showDC, settings.showRegDate, settings.showCommonGroupMessages, settings.showContactOriginalName, settings.autoFetchContactOriginalName, settings.allowBotContactOriginalName, settings.isRegexFilteringEnabled(peerId: peerId), settings.isAutoTranslateEnabled(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId)]
+        return (flags, NagramChatListRowLayout())
     }
     return Signal { subscriber in
         var previous = values()

@@ -371,11 +371,10 @@ final class ChatListV2PageData {
         }
         // Entry equality covers the remark and filtered messages. These settings change how the same item draws.
         let rowAppearance = combineLatest(
-            nagramBoolSignal("nagram.chatListCompact", defaultValue: false),
-            nagramStringSignal("nagram.chatListMessagePreviewStyle", defaultValue: NagramChatListMessagePreviewStyle.three.rawValue),
+            nagramChatListRowLayoutSignal(), // MARK: NAGRAM
             nagramStringSignal("nagram.chatListSwipeAction", defaultValue: NagramChatListSwipeAction.both.rawValue),
             nagramBoolSignal("nagram.hideSavedAndArchivedMessagesInList", defaultValue: false)
-        ) |> map { ChatListV2RowAppearance(compact: $0, previewStyle: $1, swipeAction: $2, hideSavedAndArchivedPreviews: $3) }
+        ) |> map { ChatListV2RowAppearance(layout: $0, swipeAction: $1, hideSavedAndArchivedPreviews: $2) }
         let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts, archiveInFolder, nagramPeerRemarksSignal(accountPeerId: accountPeerId.toInt64()), rowAppearance, nagramBoolSignal("nagram.hideSponsoredMessages", defaultValue: false))
 
         let animationHistory = ChatListV2AnimationHistory()
@@ -839,8 +838,7 @@ private struct ChatListV2RowRefreshInputs: Equatable {
 
 // MARK: NAGRAM
 private struct ChatListV2RowAppearance: Equatable {
-    let compact: Bool
-    let previewStyle: String
+    let layout: NagramChatListRowLayout
     let swipeAction: String
     let hideSavedAndArchivedPreviews: Bool
 }

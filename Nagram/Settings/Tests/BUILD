@@ -1,6 +1,12 @@
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_test")
 
 swift_test(
+    name = "ChatListRowSizeTests",
+    srcs = ["ChatListRowSizeTests.swift"],
+    deps = ["//Nagram/Settings:NagramSettings"],
+)
+
+swift_test(
     name = "BottomBarSettingsTests",
     srcs = ["BottomBarSettingsTests.swift"],
     deps = ["//Nagram/Settings:NagramSettings"],

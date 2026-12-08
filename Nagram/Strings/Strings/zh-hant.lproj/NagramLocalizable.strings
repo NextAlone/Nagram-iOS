@@ -143,6 +143,11 @@
 "Nagram.MessagePlaceholderInSaved" = "這裡是您的收藏夾會話";
 "Nagram.MessagePlaceholderInArchived" = "這裡是您的歸檔會話";
 "Nagram.ChatListCompact" = "緊湊會話佈局";
+"Nagram.ChatListRowSize" = "會話列大小";
+"Nagram.ChatListRowSize.compact" = "緊湊";
+"Nagram.ChatListRowSize.small" = "較小";
+"Nagram.ChatListRowSize.medium" = "適中";
+"Nagram.ChatListRowSize.standard" = "原始";
 "Nagram.PanguOnReceiving" = "接收訊息 Pangu 化";
 "Nagram.PanguInfo" = "使文字更具可讀性。在 CJK（中文、日文、韓文）、半形英文、數字和符號字元之間自動插入空格。";
 "Nagram.HideReactions" = "隱藏訊息反應";

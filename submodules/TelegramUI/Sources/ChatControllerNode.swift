@@ -3986,18 +3986,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             
             let context = self.context
             let chatLocation = self.chatLocation
+            // MARK: NAGRAM — Inline results use the chat's resolved appearance and the separate list font size.
+            let searchPresentation = self.controller?.presentationData ?? context.sharedContext.currentPresentationData.with { $0 }
             
             let _ = inlineSearchResults.update(
                 transition: inlineSearchResultsTransition,
                 component: AnyComponent(ChatInlineSearchResultsListComponent(
                     context: self.context,
                     presentation: ChatInlineSearchResultsListComponent.Presentation(
-                        theme: self.chatPresentationInterfaceState.theme,
-                        strings: self.chatPresentationInterfaceState.strings,
-                        chatListFontSize: self.chatPresentationInterfaceState.fontSize,
-                        dateTimeFormat: self.chatPresentationInterfaceState.dateTimeFormat,
-                        nameSortOrder: self.chatPresentationInterfaceState.nameDisplayOrder,
-                        nameDisplayOrder: self.chatPresentationInterfaceState.nameDisplayOrder
+                        theme: searchPresentation.theme,
+                        strings: searchPresentation.strings,
+                        chatListFontSize: searchPresentation.listsFontSize,
+                        dateTimeFormat: searchPresentation.dateTimeFormat,
+                        nameSortOrder: searchPresentation.nameSortOrder,
+                        nameDisplayOrder: searchPresentation.nameDisplayOrder
                     ),
                     peerId: peerId,
                     contents: mappedContents,

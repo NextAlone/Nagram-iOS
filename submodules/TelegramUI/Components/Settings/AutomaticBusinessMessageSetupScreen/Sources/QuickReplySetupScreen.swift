@@ -26,6 +26,7 @@ import AttachmentUI
 import SearchBarNode
 import BalancedTextComponent
 import SideColumnLayout
+import NagramSettingsSignal // MARK: NAGRAM
 
 final class QuickReplySetupScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -311,6 +312,7 @@ final class QuickReplySetupScreenComponent: Component {
         let context: AccountContext
         var presentationData: PresentationData
         private var currentEntries: [ContentEntry] = []
+        private var rowLayoutDisposable: Disposable? // MARK: NAGRAM
         private var originalEntries: [ContentEntry] = []
         private var tempOrder: [Int32]?
         private var pendingRemoveItems: [Int32]?
@@ -403,6 +405,18 @@ final class QuickReplySetupScreenComponent: Component {
                     return .single(false)
                 }
             }
+            // MARK: NAGRAM — Refresh the displayed order, including pending removals and selections.
+            self.rowLayoutDisposable = (nagramChatListRowLayoutSignal()
+            |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
+                guard let self, !self.currentEntries.isEmpty else {
+                    return
+                }
+                self.applyEntries(self.currentEntries, animated: false, refreshLayout: true)
+            })
+        }
+
+        deinit {
+            self.rowLayoutDisposable?.dispose()
         }
         
         func update(size: CGSize, insets: UIEdgeInsets, transition: ComponentTransition) {
@@ -481,12 +495,22 @@ final class QuickReplySetupScreenComponent: Component {
                 }
             }
             
-            let (deleteIndices, indicesAndItems, updateIndices) = mergeListsStableWithUpdates(leftList: self.currentEntries, rightList: entries)
+            self.applyEntries(entries, animated: animated)
+        }
+
+        // MARK: NAGRAM — Layout changes must not consume the next data update's reorder or deletion state.
+        private func applyEntries(_ entries: [ContentEntry], animated: Bool, refreshLayout: Bool = false) {
+            let (deleteIndices, indicesAndItems, updateIndices) = mergeListsStableWithUpdates(leftList: self.currentEntries, rightList: entries, allUpdated: refreshLayout)
             self.currentEntries = entries
             
             let deletions = deleteIndices.map { ListViewDeleteItem(index: $0, directionHint: nil) }
             let insertions = indicesAndItems.map { ListViewInsertItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(listNode: self), directionHint: nil) }
-            let updates = updateIndices.map { ListViewUpdateItem(index: $0.0, previousIndex: $0.2, item: $0.1.item(listNode: self), directionHint: nil) }
+            let updates = updateIndices.compactMap { index, entry, previousIndex -> ListViewUpdateItem? in
+                if refreshLayout, case .add = entry {
+                    return nil
+                }
+                return ListViewUpdateItem(index: index, previousIndex: previousIndex, item: entry.item(listNode: self), directionHint: nil)
+            }
             
             var options: ListViewDeleteAndInsertOptions = [.Synchronous, .LowLatency]
             if animated {

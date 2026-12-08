@@ -30,6 +30,7 @@ swift_library(
         "//submodules/Components/MultilineTextComponent",
         "//Nagram/FlippedList:NagramFlippedList", # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings", # MARK: NAGRAM
+        "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
     ],
     visibility = [
         "//visibility:public",

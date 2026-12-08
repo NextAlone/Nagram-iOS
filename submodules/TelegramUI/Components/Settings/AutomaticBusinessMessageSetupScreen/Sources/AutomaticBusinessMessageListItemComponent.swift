@@ -8,6 +8,7 @@ import AppBundle
 import ChatListUI
 import AccountContext
 import TelegramCore
+import NagramSettingsSignal // MARK: NAGRAM
 
 final class GreetingMessageListItemComponent: Component {
     let context: AccountContext
@@ -15,6 +16,7 @@ final class GreetingMessageListItemComponent: Component {
     let strings: PresentationStrings
     let accountPeer: EnginePeer
     let message: EngineMessage
+    let rowLayout: NagramChatListRowLayout // MARK: NAGRAM
     let count: Int
     let action: (() -> Void)?
     
@@ -24,6 +26,7 @@ final class GreetingMessageListItemComponent: Component {
         strings: PresentationStrings,
         accountPeer: EnginePeer,
         message: EngineMessage,
+        rowLayout: NagramChatListRowLayout,
         count: Int,
         action: (() -> Void)? = nil
     ) {
@@ -32,6 +35,7 @@ final class GreetingMessageListItemComponent: Component {
         self.strings = strings
         self.accountPeer = accountPeer
         self.message = message
+        self.rowLayout = rowLayout
         self.count = count
         self.action = action
     }
@@ -49,7 +53,7 @@ final class GreetingMessageListItemComponent: Component {
         if lhs.accountPeer != rhs.accountPeer {
             return false
         }
-        if lhs.message != rhs.message {
+        if lhs.message != rhs.message || lhs.rowLayout != rhs.rowLayout { // MARK: NAGRAM
             return false
         }
         if lhs.count != rhs.count {
@@ -319,7 +323,7 @@ final class GreetingMessageListItemComponent: Component {
                 itemNode.frame = CGRect(origin: CGPoint(), size: size)
             }
             
-            self.separatorInset = 76.0
+            self.separatorInset = (itemNode as? ChatListItemNode)?.titleNode.frame.minX ?? 0.0 // MARK: NAGRAM
             
             return size
         }

@@ -12,6 +12,7 @@ import ChatListUI
 import StoryContainerScreen
 import AvatarNode
 import PeerInfoData
+import NagramSettingsSignal // MARK: NAGRAM
 
 final class PeerInfoScreenPersonalChannelItem: PeerInfoScreenItem {
     let id: AnyHashable
@@ -156,7 +157,7 @@ private final class LoadingOverlayShimmerNode: ASDisplayNode {
 public final class LoadingOverlayNode: ASDisplayNode {
     private let effectNode: LoadingOverlayShimmerNode
     private let maskNode: ASImageNode
-    private var currentParams: (size: CGSize, presentationData: PresentationData)?
+    private var currentParams: (size: CGSize, presentationData: PresentationData, rowLayout: NagramChatListRowLayout)? // MARK: NAGRAM
     
     override public init() {
         self.effectNode = LoadingOverlayShimmerNode()
@@ -171,10 +172,11 @@ public final class LoadingOverlayNode: ASDisplayNode {
     }
     
     public func update(context: AccountContext, size: CGSize, isInlineMode: Bool, presentationData: PresentationData, transition: ContainedViewLayoutTransition) {
-        if self.currentParams?.size != size || self.currentParams?.presentationData !== presentationData {
-            self.currentParams = (size, presentationData)
+        let rowLayout = NagramChatListRowLayout() // MARK: NAGRAM
+        if self.currentParams?.size != size || self.currentParams?.presentationData !== presentationData || self.currentParams?.rowLayout != rowLayout {
+            self.currentParams = (size, presentationData, rowLayout)
                         
-            let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
+            let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.listsFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
             
             let peer1: EnginePeer = .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil, firstName: "FirstName", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
             let timestamp1: Int32 = 100000
@@ -278,12 +280,7 @@ public final class LoadingOverlayNode: ASDisplayNode {
                     
                     context.setFillColor(UIColor.black.cgColor)
                     
-                    let textFrame = itemNodes[sampleIndex].textNode.textNode.frame.offsetBy(dx: 0.0, dy: currentY)
-                    
-                    fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX, y: currentY + itemHeight - floor(itemNodes[sampleIndex].titleNode.frame.midY - fakeLabelPlaceholderHeight / 2.0) - fakeLabelPlaceholderHeight), width: 60.0)
-                    
-                    fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX, y: currentY + floor((itemHeight - fakeLabelPlaceholderHeight) / 2.0)), width: 120.0)
-                    fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX + 120.0 + 10.0, y: currentY + floor((itemHeight - fakeLabelPlaceholderHeight) / 2.0)), width: 60.0)
+                    itemNodes[sampleIndex].drawShimmerPreview(rowTop: currentY, placeholderHeight: fakeLabelPlaceholderHeight, twoLineRow: rowLayout.previewStyle == .two, fill: fillLabelPlaceholderRect) // MARK: NAGRAM
                     
                     let dateFrame = itemNodes[sampleIndex].dateNode.frame.offsetBy(dx: 0.0, dy: currentY)
                     fillLabelPlaceholderRect(origin: CGPoint(x: dateFrame.maxX - 30.0, y: dateFrame.minY + 4.0), width: 30.0)

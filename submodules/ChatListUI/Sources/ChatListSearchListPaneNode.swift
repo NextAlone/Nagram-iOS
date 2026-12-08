@@ -1991,7 +1991,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
             return presentationData.strings.VoiceOver_ScrollStatus(row, count).string
         }
 
-        self.shimmerNode = ChatListSearchShimmerNode(key: key)
+        self.shimmerNode = ChatListSearchShimmerNode(key: key, location: location, isSideList: peersFilter.contains(.onlyLocationResults)) // MARK: NAGRAM
         self.shimmerNode.isUserInteractionEnabled = false
         self.shimmerNode.allowsGroupOpacity = true
 
@@ -4158,11 +4158,13 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
         // MARK: NAGRAM — A rename can leave the set of matching peer IDs unchanged.
         let peerRemarksSignal = nagramPeerRemarksSignal(accountPeerId: context.account.peerId.toInt64())
         var previousSearchRemarks: [Int64: String] = [:]
-        self.searchDisposable.set((combineLatest(itemsWithStoryStats, peerRemarksSignal)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] foundItems, peerRemarks in
+        var previousRowLayout = NagramChatListRowLayout() // MARK: NAGRAM
+        self.searchDisposable.set((combineLatest(itemsWithStoryStats, peerRemarksSignal, nagramChatListRowLayoutSignal())
+        |> deliverOnMainQueue).startStrict(next: { [weak self] foundItems, peerRemarks, rowLayout in
             if let strongSelf = self {
-                let remarksChanged = previousSearchRemarks != peerRemarks
+                let forceUpdateAll = previousSearchRemarks != peerRemarks || previousRowLayout != rowLayout
                 previousSearchRemarks = peerRemarks
+                previousRowLayout = rowLayout
                 let previousSelectedMessageIds = previousSelectedMessages.swap(strongSelf.selectedMessages)
                 let previousExpandGlobalSearch = previousExpandGlobalSearch.swap(strongSelf.searchStateValue.expandGlobalSearch)
                 let previousAdsHidden = previousAdsHidden.swap(strongSelf.adsHidden)
@@ -4210,7 +4212,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
 
                 let animated = selectionChanged || expandGlobalSearchChanged || adsHiddenChanged
                 let firstTime = previousEntries == nil || previousQuery != currentQuery
-                var transition = chatListSearchContainerPreparedTransition(from: previousEntries ?? [], to: newEntries, peerRemarks: peerRemarks, forceUpdateAll: remarksChanged, displayingResults: entriesAndFlags != nil, isEmpty: !isSearching && (entriesAndFlags?.isEmpty ?? false), isLoading: isSearching, animated: animated, context: context, presentationData: strongSelf.presentationData, enableHeaders: true, filter: peersFilter, requestPeerType: requestPeerType, location: location, communityId: strongSelf.communityId, key: strongSelf.key, tagMask: tagMask, interaction: chatListInteraction, listInteraction: listInteraction, peerContextAction: { message, node, rect, gesture, location in
+                var transition = chatListSearchContainerPreparedTransition(from: previousEntries ?? [], to: newEntries, peerRemarks: peerRemarks, forceUpdateAll: forceUpdateAll, displayingResults: entriesAndFlags != nil, isEmpty: !isSearching && (entriesAndFlags?.isEmpty ?? false), isLoading: isSearching, animated: animated, context: context, presentationData: strongSelf.presentationData, enableHeaders: true, filter: peersFilter, requestPeerType: requestPeerType, location: location, communityId: strongSelf.communityId, key: strongSelf.key, tagMask: tagMask, interaction: chatListInteraction, listInteraction: listInteraction, peerContextAction: { message, node, rect, gesture, location in
                     interaction.peerContextAction?(message, node, rect, gesture, location)
                 }, toggleExpandLocalResults: {
                     guard let strongSelf = self else {
@@ -6242,12 +6244,17 @@ private final class SearchShimmerEffectNode: ASDisplayNode {
 }
 
 public final class ChatListSearchShimmerNode: ASDisplayNode {
+    // MARK: NAGRAM — Use the same row geometry as this search pane.
+    private let location: ChatListControllerLocation
+    private let isSideList: Bool
     private let backgroundColorNode: ASDisplayNode
     private let effectNode: SearchShimmerEffectNode
     private let maskNode: ASImageNode
-    private var currentParams: (size: CGSize, presentationData: PresentationData, key: ChatListSearchPaneKey)?
+    private var currentParams: (size: CGSize, presentationData: PresentationData, key: ChatListSearchPaneKey, hasSelection: Bool, rowLayout: NagramChatListRowLayout)? // MARK: NAGRAM
 
-    public init(key: ChatListSearchPaneKey) {
+    public init(key: ChatListSearchPaneKey, location: ChatListControllerLocation = .chatList(groupId: .root), isSideList: Bool = false) {
+        self.location = location
+        self.isSideList = isSideList
         self.backgroundColorNode = ASDisplayNode()
         self.effectNode = SearchShimmerEffectNode()
         self.maskNode = ASImageNode()
@@ -6262,10 +6269,11 @@ public final class ChatListSearchShimmerNode: ASDisplayNode {
     }
 
     public func update(context: AccountContext, size: CGSize, presentationData: PresentationData, animationCache: AnimationCache, animationRenderer: MultiAnimationRenderer, key: ChatListSearchPaneKey, hasSelection: Bool, transition: ContainedViewLayoutTransition) {
-        if self.currentParams?.size != size || self.currentParams?.presentationData !== presentationData || self.currentParams?.key != key {
-            self.currentParams = (size, presentationData, key)
+        let rowLayout = NagramChatListRowLayout() // MARK: NAGRAM
+        if self.currentParams?.size != size || self.currentParams?.presentationData !== presentationData || self.currentParams?.key != key || self.currentParams?.hasSelection != hasSelection || self.currentParams?.rowLayout != rowLayout {
+            self.currentParams = (size, presentationData, key, hasSelection, rowLayout)
 
-            let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
+            let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.listsFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
 
             let peer1: EnginePeer = .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil, firstName: "FirstName", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
             let timestamp1: Int32 = 100000
@@ -6288,12 +6296,23 @@ public final class ChatListSearchShimmerNode: ASDisplayNode {
             }, openAccountFreezeInfo: {
             }, openUrl: { _ in
             })
-            var isInlineMode = false
-            if case .topics = key {
+            // MARK: NAGRAM — Forum search shows messages; Saved and channel-direct side lists use an inline avatar.
+            let isInlineMode: Bool
+            let displayAsMessage: Bool
+            switch self.location {
+            case .savedMessagesChats:
+                isInlineMode = self.isSideList
+                displayAsMessage = false
+            case .forum:
                 isInlineMode = false
+                displayAsMessage = true
+            case .chatList:
+                isInlineMode = false
+                displayAsMessage = false
             }
             interaction.isSearchMode = true
             interaction.isInlineMode = isInlineMode
+            interaction.isSideListMode = self.isSideList
 
             let items = (0 ..< 2).compactMap { _ -> ListViewItem? in
                 switch key {
@@ -6325,7 +6344,8 @@ public final class ChatListSearchShimmerNode: ASDisplayNode {
                             associatedStories: [:]
                         )
                         let readState = EnginePeerReadCounters()
-                        return ChatListItem(presentationData: chatListPresentationData, context: context, chatListLocation: .chatList(groupId: .root), filterData: nil, index: .chatList(EngineChatList.Item.Index.ChatList(pinningIndex: 0, messageIndex: EngineMessage.Index(id: EngineMessage.Id(peerId: peer1.id, namespace: 0, id: 0), timestamp: timestamp1))), content: .peer(ChatListItemContent.PeerData(
+                        // MARK: NAGRAM — Measure the same location and message layout as the search results.
+                        return ChatListItem(presentationData: chatListPresentationData, context: context, chatListLocation: self.location, filterData: nil, index: .chatList(EngineChatList.Item.Index.ChatList(pinningIndex: 0, messageIndex: EngineMessage.Index(id: EngineMessage.Id(peerId: peer1.id, namespace: 0, id: 0), timestamp: timestamp1))), content: .peer(ChatListItemContent.PeerData(
                             messages: [message],
                             peer: EngineRenderedPeer(peer: peer1),
                             threadInfo: nil,
@@ -6340,7 +6360,7 @@ public final class ChatListSearchShimmerNode: ASDisplayNode {
                             inputActivities: nil,
                             promoInfo: nil,
                             ignoreUnreadBadge: false,
-                            displayAsMessage: false,
+                            displayAsMessage: displayAsMessage,
                             hasFailedMessages: false,
                             forumTopicData: nil,
                             topForumTopicItems: [],
@@ -6534,10 +6554,9 @@ public final class ChatListSearchShimmerNode: ASDisplayNode {
                         let selectionOffset: CGFloat = hasSelection ? 45.0 : 0.0
 
                         if let itemNode = itemNodes[sampleIndex] as? ChatListItemNode {
-                            if !isInlineMode {
-                                if !itemNode.avatarNode.isHidden {
-                                    context.fillEllipse(in: itemNode.avatarNode.view.convert(itemNode.avatarNode.bounds, to: itemNode.view).offsetBy(dx: 0.0, dy: currentY))
-                                }
+                            // MARK: NAGRAM
+                            if let avatarFrame = itemNode.shimmerAvatarFrame {
+                                context.fillEllipse(in: avatarFrame.offsetBy(dx: 0.0, dy: currentY))
                             }
 
                             let titleFrame = itemNode.titleNode.frame.offsetBy(dx: 0.0, dy: currentY)
@@ -6547,16 +6566,7 @@ public final class ChatListSearchShimmerNode: ASDisplayNode {
                                 fillLabelPlaceholderRect(origin: CGPoint(x: titleFrame.minX, y: floor(titleFrame.midY - fakeLabelPlaceholderHeight / 2.0)), width: 60.0)
                             }
 
-                            let textFrame = itemNode.textNode.textNode.frame.offsetBy(dx: 0.0, dy: currentY)
-
-                            if isInlineMode {
-                                context.fillEllipse(in: CGRect(origin: CGPoint(x: textFrame.minX, y: titleFrame.minY + 2.0), size: CGSize(width: 16.0, height: 16.0)))
-                            }
-
-                            fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX, y: currentY + itemHeight - floor(itemNode.titleNode.frame.midY - fakeLabelPlaceholderHeight / 2.0) - fakeLabelPlaceholderHeight), width: 60.0)
-
-                            fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX, y: currentY + floor((itemHeight - fakeLabelPlaceholderHeight) / 2.0)), width: 120.0)
-                            fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX + 120.0 + 10.0, y: currentY + floor((itemHeight - fakeLabelPlaceholderHeight) / 2.0)), width: 60.0)
+                            itemNode.drawShimmerPreview(rowTop: currentY, placeholderHeight: fakeLabelPlaceholderHeight, twoLineRow: rowLayout.previewStyle == .two, fill: fillLabelPlaceholderRect) // MARK: NAGRAM
 
                             let dateFrame = itemNode.dateNode.frame.offsetBy(dx: 0.0, dy: currentY)
                             fillLabelPlaceholderRect(origin: CGPoint(x: dateFrame.maxX - 30.0, y: dateFrame.minY), width: 30.0)

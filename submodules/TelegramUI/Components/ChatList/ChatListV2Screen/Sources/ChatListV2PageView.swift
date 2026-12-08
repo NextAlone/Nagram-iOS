@@ -439,6 +439,10 @@ final class ChatListV2PageView: UIView {
     /// shimmer, an empty one `ChatListEmptyNode` (not in "Show Unread", which ends instead).
     private func updateEmptyState(_ state: ChatListNodeEmptyState) {
         if self.emptyState == state {
+            // MARK: NAGRAM — Row size can change while the same loading state stays on screen.
+            if self.shimmerNode != nil {
+                self.layoutEmptyNodes(transition: .immediate)
+            }
             return
         }
         self.emptyState = state
@@ -509,7 +513,7 @@ final class ChatListV2PageView: UIView {
 
         if needsShimmer {
             if self.shimmerNode == nil {
-                let shimmerNode = ChatListShimmerNode()
+                let shimmerNode = ChatListShimmerNode(location: location, isSideList: interaction.isSideList) // MARK: NAGRAM
                 self.shimmerNode = shimmerNode
                 self.insertSubview(shimmerNode.view, belowSubview: self.listView)
                 self.layoutEmptyNodes(transition: .immediate)
@@ -543,7 +547,7 @@ final class ChatListV2PageView: UIView {
         if let shimmerNode = self.shimmerNode {
             let context = self.data.interactionHost.context
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-            shimmerNode.update(context: context, animationCache: context.animationCache, animationRenderer: context.animationRenderer, size: layout.size, isInlineMode: false, presentationData: presentationData, transition: .immediate)
+            shimmerNode.update(context: context, animationCache: context.animationCache, animationRenderer: context.animationRenderer, size: layout.size, isInlineMode: self.data.interactionHost.isInlineMode, presentationData: presentationData, transition: .immediate) // MARK: NAGRAM
             transition.updateFrame(node: shimmerNode, frame: CGRect(origin: CGPoint(x: 0.0, y: layout.insets.top), size: layout.size))
         }
     }

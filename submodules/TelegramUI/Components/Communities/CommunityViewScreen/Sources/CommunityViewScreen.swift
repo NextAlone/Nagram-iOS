@@ -662,6 +662,7 @@ private final class CommunityChatListItemGenerator: ListItemComponentAdaptor.Ite
     let presentationData: ChatListPresentationData
     let peer: EnginePeer
     let preview: CommunityChatPreviewData
+    let rowLayout: NagramChatListRowLayout // MARK: NAGRAM
     let interaction: ChatListNodeInteraction
     let enabledContextActions: ChatListItem.EnabledContextActions?
     let hasActiveRevealControls: Bool
@@ -673,6 +674,7 @@ private final class CommunityChatListItemGenerator: ListItemComponentAdaptor.Ite
         presentationData: ChatListPresentationData,
         peer: EnginePeer,
         preview: CommunityChatPreviewData,
+        rowLayout: NagramChatListRowLayout,
         interaction: ChatListNodeInteraction,
         enabledContextActions: ChatListItem.EnabledContextActions?,
         hasActiveRevealControls: Bool,
@@ -683,6 +685,7 @@ private final class CommunityChatListItemGenerator: ListItemComponentAdaptor.Ite
         self.presentationData = presentationData
         self.peer = peer
         self.preview = preview
+        self.rowLayout = rowLayout
         self.interaction = interaction
         self.enabledContextActions = enabledContextActions
         self.hasActiveRevealControls = hasActiveRevealControls
@@ -697,7 +700,7 @@ private final class CommunityChatListItemGenerator: ListItemComponentAdaptor.Ite
         if lhs.peer != rhs.peer {
             return false
         }
-        if lhs.preview != rhs.preview {
+        if lhs.preview != rhs.preview || lhs.rowLayout != rhs.rowLayout { // MARK: NAGRAM
             return false
         }
         if !communityChatListContextActionsEqual(lhs.enabledContextActions, rhs.enabledContextActions) {
@@ -912,6 +915,7 @@ private final class CommunityViewContentComponent: Component {
     let peers: [EnginePeer.Id: EnginePeer]
     let cachedPeerData: [EnginePeer.Id: EngineCachedPeerData]
     let previews: [EnginePeer.Id: CommunityChatPreviewData]
+    let rowLayout: NagramChatListRowLayout // MARK: NAGRAM
     let pendingRequests: CommunityPeerLinkRequests?
     let pendingRequestCachedPeerData: [EnginePeer.Id: EngineCachedPeerData]
     let pendingRequestInFlightPeerId: EnginePeer.Id?
@@ -934,6 +938,7 @@ private final class CommunityViewContentComponent: Component {
         peers: [EnginePeer.Id: EnginePeer],
         cachedPeerData: [EnginePeer.Id: EngineCachedPeerData],
         previews: [EnginePeer.Id: CommunityChatPreviewData],
+        rowLayout: NagramChatListRowLayout,
         pendingRequests: CommunityPeerLinkRequests?,
         pendingRequestCachedPeerData: [EnginePeer.Id: EngineCachedPeerData],
         pendingRequestInFlightPeerId: EnginePeer.Id?,
@@ -955,6 +960,7 @@ private final class CommunityViewContentComponent: Component {
         self.peers = peers
         self.cachedPeerData = cachedPeerData
         self.previews = previews
+        self.rowLayout = rowLayout
         self.pendingRequests = pendingRequests
         self.pendingRequestCachedPeerData = pendingRequestCachedPeerData
         self.pendingRequestInFlightPeerId = pendingRequestInFlightPeerId
@@ -993,7 +999,7 @@ private final class CommunityViewContentComponent: Component {
         if communityCachedMemberCounts(lhs.cachedPeerData) != communityCachedMemberCounts(rhs.cachedPeerData) {
             return false
         }
-        if lhs.previews != rhs.previews {
+        if lhs.previews != rhs.previews || lhs.rowLayout != rhs.rowLayout { // MARK: NAGRAM
             return false
         }
         if lhs.pendingRequests != rhs.pendingRequests {
@@ -1447,7 +1453,7 @@ private final class CommunityViewContentComponent: Component {
                     if communityChatCanRemovePeer(community: component.community, peer: row.peer) {
                         enabledContextActions.formUnion(.remove)
                     }
-                    let communityChatAvatarDiameter = min(60.0, floor(presentationData.listsFontSize.baseDisplaySize * 60.0 / 17.0))
+                    let communityChatAvatarDiameter = ChatListItem.avatarDiameter(fontSize: presentationData.listsFontSize, rowSize: component.rowLayout.size) // MARK: NAGRAM
                     let communityChatSeparatorInset = 10.0 + 8.0 + communityChatAvatarDiameter + 2.0
                     let hasActiveRevealControls = self.revealedPeerId == row.peer.id
                     let nextHasActiveRevealControls = index + 1 < rows.count && self.revealedPeerId == rows[index + 1].peer.id
@@ -1458,6 +1464,7 @@ private final class CommunityViewContentComponent: Component {
                             presentationData: chatListPresentationData,
                             peer: row.peer,
                             preview: preview,
+                            rowLayout: component.rowLayout, // MARK: NAGRAM
                             interaction: interaction,
                             enabledContextActions: enabledContextActions.isEmpty ? nil : .custom(enabledContextActions),
                             hasActiveRevealControls: hasActiveRevealControls,
@@ -1917,6 +1924,7 @@ private final class CommunityViewScreenComponent: Component {
         private var peers: [EnginePeer.Id: EnginePeer] = [:]
         private var cachedPeerData: [EnginePeer.Id: EngineCachedPeerData] = [:]
         private var previews: [EnginePeer.Id: CommunityChatPreviewData] = [:]
+        private var rowLayout = NagramChatListRowLayout() // MARK: NAGRAM
         private var pendingRequests: CommunityPeerLinkRequests?
         private var pendingRequestsContext: CommunityPeerLinkRequestsContext?
         private var pendingRequestCachedPeerData: [EnginePeer.Id: EngineCachedPeerData] = [:]
@@ -2161,16 +2169,18 @@ private final class CommunityViewScreenComponent: Component {
                 self.state?.updated(transition: .spring(duration: 0.35))
             }))
 
-            self.previewsDisposable.set((communityChatPreviewsSignal(context: component.context, peerIds: ids)
-            |> deliverOnMainQueue).startStrict(next: { [weak self] previews in
+            // MARK: NAGRAM — Keep the member rows and their section separators on the same layout.
+            self.previewsDisposable.set((combineLatest(communityChatPreviewsSignal(context: component.context, peerIds: ids), nagramChatListRowLayoutSignal())
+            |> deliverOnMainQueue).startStrict(next: { [weak self] previews, rowLayout in
                 guard let self else {
                     return
                 }
                 var transition: ComponentTransition = .spring(duration: 0.35)
-                if self.previews.isEmpty {
+                if self.previews.isEmpty || self.rowLayout != rowLayout {
                     transition = .immediate
                 }
                 self.previews = previews
+                self.rowLayout = rowLayout
                 self.state?.updated(transition: transition)
             }))
         }
@@ -3124,6 +3134,7 @@ private final class CommunityViewScreenComponent: Component {
                 peers: self.peers,
                 cachedPeerData: self.cachedPeerData,
                 previews: self.previews,
+                rowLayout: self.rowLayout, // MARK: NAGRAM
                 pendingRequests: component.selectionOptions == nil ? self.visiblePendingRequests : nil,
                 pendingRequestCachedPeerData: self.pendingRequestCachedPeerData,
                 pendingRequestInFlightPeerId: nil,

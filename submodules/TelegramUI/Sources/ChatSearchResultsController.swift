@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
 import AccountContext
+import NagramSettingsSignal // MARK: NAGRAM
 
 final class ChatSearchResultsController: ViewController {
     private var controllerNode: ChatSearchResultsControllerNode {
@@ -38,8 +39,9 @@ final class ChatSearchResultsController: ViewController {
         
         self.navigationPresentation = .modal
         
-        self.presentationDataDisposable = ((updatedPresentationData?.signal ?? context.sharedContext.presentationData)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
+        // MARK: NAGRAM — The rows diff their presentation data by identity, including when only their layout changes.
+        self.presentationDataDisposable = (combineLatest(updatedPresentationData?.signal ?? context.sharedContext.presentationData, nagramChatListRowLayoutSignal())
+        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData, _ in
             if let strongSelf = self {
                 strongSelf.presentationData = presentationData
                 strongSelf.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationTheme: presentationData.theme, presentationStrings: presentationData.strings), transition: .immediate)

@@ -194,7 +194,7 @@ final class ChatListContainerItemNode: ASDisplayNode {
             if needsShimmerNode {
                 strongSelf.shimmerNodeOffset = shimmerNodeOffset
                 if strongSelf.emptyShimmerEffectNode == nil {
-                    let emptyShimmerEffectNode = ChatListShimmerNode()
+                    let emptyShimmerEffectNode = ChatListShimmerNode(location: strongSelf.location, isSideList: strongSelf.listNode.isSideList) // MARK: NAGRAM
                     strongSelf.emptyShimmerEffectNode = emptyShimmerEffectNode
                     strongSelf.insertSubnode(emptyShimmerEffectNode, belowSubnode: strongSelf.listNode)
                     if let (size, insets, _, _, _, _, _) = strongSelf.validLayout, let offset = strongSelf.floatingHeaderOffset {

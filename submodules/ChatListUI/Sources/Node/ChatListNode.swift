@@ -2541,6 +2541,7 @@ public final class ChatListNode: ListViewImpl {
         
         let previousAccountIsPremium = Atomic<Bool?>(value: nil)
         let previousHideSavedAndArchivedPreviews = Atomic<Bool?>(value: nil) // MARK: NAGRAM
+        let previousRowLayout = Atomic<NagramChatListRowLayout?>(value: nil) // MARK: NAGRAM
         
         let isSideList = self.isSideList
         // The chat side list's "All Messages" row stands for the parent: Saved Messages or a channel's direct messages.
@@ -2572,11 +2573,11 @@ public final class ChatListNode: ListViewImpl {
         } else {
             archiveGroupItem = .single(nil)
         }
-        let archiveDisplayState = combineLatest(displayArchiveIntro, archiveGroupItem, nagramBoolSignal("nagram.showArchiveInFolders", defaultValue: false), nagramBoolSignal("nagram.hideSavedAndArchivedMessagesInList", defaultValue: false), nagramBoolSignal("nagram.hideSponsoredMessages", defaultValue: false)) // MARK: NAGRAM
+        let listDisplayState = combineLatest(displayArchiveIntro, archiveGroupItem, nagramBoolSignal("nagram.showArchiveInFolders", defaultValue: false), nagramBoolSignal("nagram.hideSavedAndArchivedMessagesInList", defaultValue: false), nagramBoolSignal("nagram.hideSponsoredMessages", defaultValue: false), nagramChatListRowLayoutSignal()) // MARK: NAGRAM
         
         let chatListNodeViewTransition = combineLatest(queue: viewProcessingQueue,
             hideArchivedFolderByDefault,
-            archiveDisplayState,
+            listDisplayState,
             storageInfo,
             savedMessagesPeer,
             chatListViewUpdate,
@@ -2586,9 +2587,9 @@ public final class ChatListNode: ListViewImpl {
             accountIsPremium,
             nagramPeerRemarksSignal(accountPeerId: accountPeerId.toInt64()) // MARK: NAGRAM
         )
-        |> mapToQueue { (hideArchivedFolderByDefault, archiveDisplayState, storageInfo, savedMessagesPeer, updateAndFilter, state, contacts, chatListFilters, accountIsPremiumAndPeer: ChatListNodeAccountPeerState, peerRemarks: [Int64: String]) -> Signal<ChatListNodeListViewTransition, NoError> in
+        |> mapToQueue { (hideArchivedFolderByDefault, listDisplayState, storageInfo, savedMessagesPeer, updateAndFilter, state, contacts, chatListFilters, accountIsPremiumAndPeer: ChatListNodeAccountPeerState, peerRemarks: [Int64: String]) -> Signal<ChatListNodeListViewTransition, NoError> in
             let (update, filter) = updateAndFilter
-            let (displayArchiveIntro, archiveGroupItem, showArchiveInFolders, hideSavedAndArchivedPreviews, _) = archiveDisplayState
+            let (displayArchiveIntro, archiveGroupItem, showArchiveInFolders, hideSavedAndArchivedPreviews, _, rowLayout) = listDisplayState
             let accountIsPremium = accountIsPremiumAndPeer.isPremium
             
             let previousHideArchivedFolderByDefaultValue = previousHideArchivedFolderByDefault.swap(hideArchivedFolderByDefault)
@@ -3068,6 +3069,9 @@ public final class ChatListNode: ListViewImpl {
             }
             
             var forceAllUpdated = previousHideSavedAndArchivedPreviews.swap(hideSavedAndArchivedPreviews) != hideSavedAndArchivedPreviews // MARK: NAGRAM
+            if previousRowLayout.swap(rowLayout) != rowLayout { // MARK: NAGRAM
+                forceAllUpdated = true
+            }
             let previousChatListFiltersValue = previousChatListFilters.swap(chatListFilters)
             if chatListFilters != previousChatListFiltersValue {
                 forceAllUpdated = true

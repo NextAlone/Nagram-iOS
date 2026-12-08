@@ -143,6 +143,11 @@
 "Nagram.MessagePlaceholderInSaved" = "Here are your Saved Messages chats";
 "Nagram.MessagePlaceholderInArchived" = "Here are your Archived chats";
 "Nagram.ChatListCompact" = "Compact Chat Layout";
+"Nagram.ChatListRowSize" = "Chat List Row Size";
+"Nagram.ChatListRowSize.compact" = "Compact";
+"Nagram.ChatListRowSize.small" = "Small";
+"Nagram.ChatListRowSize.medium" = "Medium";
+"Nagram.ChatListRowSize.standard" = "Original";
 "Nagram.PanguOnReceiving" = "Enable Pangu on Receiving";
 "Nagram.PanguInfo" = "Paranoid text spacing for good readability, automatically inserting spaces between CJK, half-width English, digits, and symbols.";
 "Nagram.HideReactions" = "Hide Reactions";

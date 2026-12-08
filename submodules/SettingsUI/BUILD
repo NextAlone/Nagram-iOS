@@ -86,6 +86,7 @@ swift_library(
         "//submodules/UndoUI:UndoUI",
         # MARK: NAGRAM — Nagram 设置项加入设置搜索
         "//Nagram/SettingsUI:NagramSettingsUI",
+        "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
         "//Nagram/Strings:NagramStrings",
         "//Nagram/InAppSafari:NagramInAppSafari", # MARK: NAGRAM
         "//submodules/DeleteChatPeerActionSheetItem:DeleteChatPeerActionSheetItem",

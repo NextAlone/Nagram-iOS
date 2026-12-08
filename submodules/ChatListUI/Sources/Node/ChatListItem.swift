@@ -5,6 +5,7 @@ import Display
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
+import TelegramUIPreferences // MARK: NAGRAM
 import ItemListUI
 import PresentationDataUtils
 import AvatarNode
@@ -33,6 +34,28 @@ import NagramSettings
 import NagramSettingsSignal // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
 import GlassBackgroundComponent
+
+// MARK: NAGRAM — The two intermediate sizes interpolate the standard and compact layouts.
+private extension NagramChatListRowSize {
+    func rowHeight(from standard: CGFloat) -> CGFloat {
+        if self == .standard {
+            return standard
+        }
+        return floorToScreenPixels(self.interpolate(from: standard, to: standard / 1.5))
+    }
+}
+
+private func nagramChatListTitleFont(_ fontSize: PresentationFontSize) -> UIFont {
+    return Font.semibold(floor(fontSize.itemListBaseFontSize * 16.0 / 17.0))
+}
+
+private func nagramTitleLineMeasureArguments(font: UIFont, width: CGFloat) -> TextNodeLayoutArguments {
+    return TextNodeLayoutArguments(attributedString: NSAttributedString(string: " ", font: font, textColor: .black), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: width, height: .greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets())
+}
+
+private func nagramStandardQuickReplyHeight(titleLineHeight: CGFloat) -> CGFloat {
+    return 16.0 + titleLineHeight * 2.0
+}
 
 public enum ChatListItemContent {
     public final class ThreadInfo: Equatable {
@@ -534,6 +557,29 @@ public class ChatListItem: ListViewItem {
     static let sideListInlineAvatarDiameter: CGFloat = 18.0
     /// The side list's content inset from the list's edges: 12pt inside the highlighted plate (inset 8pt).
     static let sideListContentInset: CGFloat = 18.0
+
+    // MARK: NAGRAM — The command panel uses the same measured title line as the shortcut row.
+    public static func quickReplyRowHeight(fontSize: PresentationFontSize, rowSize: NagramChatListRowSize) -> CGFloat {
+        let (line, _) = TextNode.asyncLayout(nil)(nagramTitleLineMeasureArguments(font: nagramChatListTitleFont(fontSize), width: 100.0))
+        return rowSize.rowHeight(from: nagramStandardQuickReplyHeight(titleLineHeight: line.size.height))
+    }
+
+    // MARK: NAGRAM — Shared with the community list's separator.
+    public static func avatarDiameter(fontSize: PresentationFontSize, rowSize: NagramChatListRowSize) -> CGFloat {
+        let standard = min(60.0, floor(fontSize.baseDisplaySize * 60.0 / 17.0))
+        return floor(rowSize.interpolate(from: standard, to: floor(standard / 1.5)))
+    }
+
+    fileprivate func nagramAvatarDiameter(for rowSize: NagramChatListRowSize) -> CGFloat {
+        if case let .peer(peerData) = self.content, peerData.customMessageListData?.commandPrefix != nil {
+            let rowHeight = Self.quickReplyRowHeight(fontSize: self.presentationData.fontSize, rowSize: rowSize)
+            return min(40.0, rowHeight)
+        }
+        if self.isSideListCompactPeerRow {
+            return Self.sideListInlineAvatarDiameter
+        }
+        return Self.avatarDiameter(fontSize: self.presentationData.fontSize, rowSize: rowSize)
+    }
     
     /// A Saved Messages or direct-messages row in the chat side list: the peer's avatar is small and inline before
     /// the title, as a topic's icon is in the inline list.
@@ -2389,23 +2435,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
-            if NagramSettings.shared.chatListCompact { // MARK: NAGRAM
-                avatarDiameter = floor(avatarDiameter / 1.5)
-            }
-            
-            if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
-                avatarDiameter = 40.0
-            }
-            if item.isSideListCompactPeerRow {
-                avatarDiameter = ChatListItem.sideListInlineAvatarDiameter
-            }
-                
-            if avatarDiameter != 60.0 {
-                let avatarFontSize = floor(avatarDiameter * 26.0 / 60.0)
-                if self.avatarNode.font.pointSize != avatarFontSize {
-                    self.avatarNode.font = avatarPlaceholderFont(size: avatarFontSize)
-                }
+            // MARK: NAGRAM
+            let avatarDiameter = item.nagramAvatarDiameter(for: NagramSettings.shared.chatListRowSize)
+            let avatarFontSize = floor(avatarDiameter * 26.0 / 60.0)
+            if self.avatarNode.font.pointSize != avatarFontSize {
+                self.avatarNode.font = avatarPlaceholderFont(size: avatarFontSize)
             }
             let avatarClipStyle: AvatarNodeClipStyle
             if peerIsMonoforum {
@@ -2699,7 +2733,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let currentCustomTextEntities = self.cachedCustomTextEntities
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
-            let titleFont = Font.semibold(floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0))
+            let titleFont = nagramChatListTitleFont(item.presentationData.fontSize) // MARK: NAGRAM
             let textFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let italicTextFont = Font.italic(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 14.0 / 17.0))
@@ -2971,20 +3005,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             let enableChatListPhotos = true
             
-            // if changed, adjust setupItem accordingly
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
-            let nagramCompactChatList = NagramSettings.shared.chatListCompact // MARK: NAGRAM
-            if nagramCompactChatList {
-                avatarDiameter = floor(avatarDiameter / 1.5)
-            }
+            // MARK: NAGRAM
+            let rowLayout = NagramChatListRowLayout()
+            let rowSize = rowLayout.size
+            let avatarDiameter = item.nagramAvatarDiameter(for: rowSize)
             let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
             let avatarLeftInset: CGFloat
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
-                avatarDiameter = 40.0
                 avatarLeftInset = 17.0 + avatarDiameter
             } else if item.isSideListCompactPeerRow {
-                avatarDiameter = ChatListItem.sideListInlineAvatarDiameter
                 avatarLeftInset = ChatListItem.sideListContentInset
             } else if item.useCommunityViewLayout {
                 avatarLeftInset = avatarLeftEdgeInset + 8.0 + avatarDiameter
@@ -2994,7 +3024,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 } else if !useChatListLayout {
                     avatarLeftInset = 50.0
                 } else {
-                    avatarLeftInset = (nagramCompactChatList ? 18.0 : 24.0) + avatarDiameter // MARK: NAGRAM
+                    avatarLeftInset = rowSize.interpolate(from: 24.0, to: 18.0) + avatarDiameter // MARK: NAGRAM
                 }
             }
             
@@ -3081,7 +3111,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             if case .groupReference = item.content {
                 useInlineAuthorPrefix = true
             }
-            let nagramTwoLineMessagePreview = NagramSettings.shared.chatListMessagePreviewStyleMode == .two // MARK: NAGRAM
+            let nagramTwoLineMessagePreview = rowLayout.previewStyle == .two // MARK: NAGRAM
+            let isMediumThreeLine = rowSize == .medium && !nagramTwoLineMessagePreview // MARK: NAGRAM
             if nagramTwoLineMessagePreview && !hideAuthor {
                 useInlineAuthorPrefix = true
                 hideAuthor = true
@@ -3706,6 +3737,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                     }
                 case let .group(peers):
+                    // MARK: NAGRAM — Measure the loading row with the same font and line count as its preview.
+                    if case .loading = item.content {
+                        attributedText = NSAttributedString(string: nagramTwoLineMessagePreview ? " " : " \n ", font: textFont, textColor: theme.messageTextColor)
+                        break
+                    }
                     if NagramSettings.shared.hideSavedAndArchivedMessagesInList { // MARK: NAGRAM — 归档入口仅显示固定占位文案。
                         attributedText = NSAttributedString(string: ngI18n("Nagram.MessagePlaceholderInArchived", item.presentationData.strings.baseLanguageCode), font: textFont, textColor: theme.messageTextColor)
                         break
@@ -4346,6 +4382,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
 
             let (authorLayout, authorApply) = authorLayout(item.context, rawContentWidth - badgeSize, item.presentationData.theme, effectiveAuthorTitle, forumThreads, authorTopicArrowColor)
             
+            // MARK: NAGRAM — A one-line shortcut fits its message count beside the preview.
+            let nagramChatListTextLineCount = nagramTwoLineMessagePreview ? 1 : ((authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty) ? 2 : 1)
+            let textInsets = UIEdgeInsets(top: 2.0, left: 1.0, bottom: 2.0, right: 1.0)
+            let shortcutBadgeSpacing: CGFloat = 4.0
+            var textMaxWidth = rawContentWidth - badgeSize
             var textBottomRightCutout: CGFloat = 0.0
             
             let trailingTextBadgeInsets = UIEdgeInsets(top: 2.0 - UIScreenPixel, left: 5.0, bottom: 2.0 - UIScreenPixel, right: 5.0)
@@ -4354,17 +4395,21 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 let trailingText: String
                 trailingText = item.presentationData.strings.ChatList_ItemMoreMessagesFormat(Int32(messageCount - 1))
                 let trailingAttributedText = NSAttributedString(string: trailingText, font: Font.regular(12.0), textColor: theme.messageTextColor)
-                let (layout, apply) = makeTrailingTextBadgeLayout(TextNodeLayoutArguments(attributedString: trailingAttributedText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: rawContentWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                let maxBadgeTextWidth = max(1.0, textMaxWidth - textLeftCutout - textFont.pointSize - shortcutBadgeSpacing - trailingTextBadgeInsets.left - trailingTextBadgeInsets.right - textInsets.left - textInsets.right)
+                let (layout, apply) = makeTrailingTextBadgeLayout(TextNodeLayoutArguments(attributedString: trailingAttributedText, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: maxBadgeTextWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 trailingTextBadgeLayoutAndApply = (layout, apply)
-                textBottomRightCutout += layout.size.width + 4.0 + trailingTextBadgeInsets.left + trailingTextBadgeInsets.right
+                let reservedWidth = layout.size.width + trailingTextBadgeInsets.left + trailingTextBadgeInsets.right + shortcutBadgeSpacing
+                if nagramChatListTextLineCount == 1 {
+                    textMaxWidth = max(1.0, textMaxWidth - reservedWidth - textInsets.left - textInsets.right)
+                } else {
+                    textBottomRightCutout = reservedWidth
+                }
             }
             
             var textCutout: TextNodeCutout?
             if !textLeftCutout.isZero || !textBottomRightCutout.isZero {
                 textCutout = TextNodeCutout(topLeft: textLeftCutout.isZero ? nil : CGSize(width: textLeftCutout, height: 10.0), topRight: nil, bottomRight: textBottomRightCutout.isZero ? nil : CGSize(width: textBottomRightCutout, height: 10.0))
             }
-            
-            var textMaxWidth = rawContentWidth - badgeSize
             
             var textArrowImage: UIImage?
             if isFirstForumThreadSelectable {
@@ -4373,7 +4418,6 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
             
             let textLineSpacing: CGFloat = min(0.2, item.presentationData.fontSize.itemListBaseFontSize * 0.2 / 17.0)
-            let nagramChatListTextLineCount = nagramTwoLineMessagePreview ? 1 : ((authorAttributedString == nil && itemTags.isEmpty && forumThread == nil && topForumTopicItems.isEmpty) ? 2 : 1) // MARK: NAGRAM
             let tintedText = TextNodeTint.white(textAttributedString, enabled: item.tintsText)
             let textArguments = TextNodeLayoutArguments(
                 attributedString: tintedText.text,
@@ -4384,7 +4428,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 alignment: .natural,
                 lineSpacing: textLineSpacing,
                 cutout: textCutout,
-                insets: UIEdgeInsets(top: 2.0, left: 1.0, bottom: 2.0, right: 1.0)
+                insets: textInsets
             )
             let (textLayout, textApply) = textLayout(textArguments)
             let textTwinApply = item.tintsText && textLayout.hasEmojiContent ? makeTextTwinLayout(TextNodeTint.twinArguments(textArguments)).1 : nil
@@ -4614,17 +4658,63 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 animateContent = true
             }
             
-            let (measureLayout, measureApply) = makeMeasureLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: " ", font: titleFont, textColor: .black), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: titleRectWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+            let (measureLayout, measureApply) = makeMeasureLayout(nagramTitleLineMeasureArguments(font: titleFont, width: titleRectWidth)) // MARK: NAGRAM
             
+            // MARK: NAGRAM — Measure the same vertical offsets that the row will draw. The side list
+            // centers its text block as a whole, so it only needs the gap between title and preview.
+            let isSideListRow = item.isSideListCompactPeerRow || (item.interaction.isSideListMode && item.interaction.isInlineMode)
+            let titlePreviewSpacing = nagramTwoLineMessagePreview ? floorToScreenPixels(rowSize.interpolate(from: 6.0, to: 0.0) * item.presentationData.fontSize.itemListBaseFontSize / 17.0) : 0.0
+            let titleVerticalOffset = !isSideListRow && authorLayout.height.isZero ? titlePreviewSpacing : 0.0
+            let authorOffsetY = titleLayout.size.height - 2.0 + titleVerticalOffset + titlePreviewSpacing
+            let textOffsetY = authorOffsetY + (authorLayout.height.isZero ? 0.0 : authorLayout.height - 3.0)
+            let tagSizeFactor = item.presentationData.fontSize.itemListBaseFontSize / 17.0
+            let tagFrame: CGRect?
+            if !itemTags.isEmpty && !nagramTwoLineMessagePreview {
+                var tagY = measureLayout.size.height * 2.0 + floorToScreenPixels(2.0 * tagSizeFactor)
+                if isMediumThreeLine || isSideListRow {
+                    tagY = max(tagY, textOffsetY + textLayout.size.height)
+                }
+                tagFrame = CGRect(x: 0.0, y: tagY, width: rawContentWidth, height: floorToScreenPixels(20.0 * tagSizeFactor))
+            } else {
+                tagFrame = nil
+            }
+            let trailingBadgeFrame: CGRect?
+            if let trailingTextBadgeLayoutAndApply {
+                let badgeSize = CGSize(width: trailingTextBadgeLayoutAndApply.0.size.width + trailingTextBadgeInsets.left + trailingTextBadgeInsets.right, height: trailingTextBadgeLayoutAndApply.0.size.height + trailingTextBadgeInsets.top + trailingTextBadgeInsets.bottom - UIScreenPixel)
+
+                var badgeFrame: CGRect
+                // MARK: NAGRAM — The one-line preview was measured with the badge's width reserved.
+                if nagramChatListTextLineCount == 1 {
+                    badgeFrame = CGRect(origin: CGPoint(x: textLayout.size.width + shortcutBadgeSpacing, y: floorToScreenPixels((textLayout.size.height - badgeSize.height) * 0.5)), size: badgeSize)
+                } else if textLayout.numberOfLines > 1 {
+                    badgeFrame = CGRect(origin: CGPoint(x: textLayout.trailingLineWidth + shortcutBadgeSpacing, y: textLayout.size.height - 3.0 - badgeSize.height), size: badgeSize)
+                } else {
+                    let firstLineFrame = textLayout.linesRects().first ?? CGRect(origin: CGPoint(), size: textLayout.size)
+                    badgeFrame = CGRect(origin: CGPoint(x: 0.0, y: firstLineFrame.height + 5.0), size: badgeSize)
+                }
+
+                if nagramChatListTextLineCount > 1 && ((textLayout.numberOfLines > 1 && textLayout.trailingLineIsRTL) || badgeFrame.maxX >= textLayout.size.width - 2.0 - 10.0) {
+                    badgeFrame.origin.x = textLayout.size.width - 2.0 - badgeFrame.width
+                }
+                trailingBadgeFrame = badgeFrame
+            } else {
+                trailingBadgeFrame = nil
+            }
+            let isQuickReply: Bool
+            if case let .peer(peerData) = item.content, peerData.customMessageListData?.commandPrefix != nil {
+                isQuickReply = true
+            } else {
+                isQuickReply = false
+            }
+
             let titleSpacing: CGFloat = -1.0
             let authorSpacing: CGFloat = -3.0
             var itemHeight: CGFloat = 8.0 * 2.0 + 1.0
             itemHeight -= 21.0
-            if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
-                itemHeight += measureLayout.size.height * 2.0
-                itemHeight += 20.0
-            } else if item.isSideListCompactPeerRow || (item.interaction.isSideListMode && item.interaction.isInlineMode) {
-                // The side list's rows fit their preview (one or two lines), as in the design.
+            if isQuickReply {
+                itemHeight = nagramStandardQuickReplyHeight(titleLineHeight: measureLayout.size.height) // MARK: NAGRAM
+            } else if isSideListRow {
+                // The preferred side-list height depends on whether its preview wraps.
                 let textLineCount = CGFloat(max(1, min(2, textLayout.numberOfLines)))
                 itemHeight = titleLayout.size.height + measureLayout.size.height * textLineCount + 24.0
             } else {
@@ -4633,13 +4723,37 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 itemHeight += titleSpacing
                 itemHeight += authorSpacing
             }
-            if nagramCompactChatList { // MARK: NAGRAM
-                itemHeight = floorToScreenPixels(itemHeight / 1.5)
-            }
+            let standardHeight = itemHeight
+            itemHeight = rowSize.rowHeight(from: standardHeight) // MARK: NAGRAM
                         
-            // A side-list row centers its title and preview between the paddings.
-            let sideListContentOffset: CGFloat = (item.isSideListCompactPeerRow || (item.interaction.isSideListMode && item.interaction.isInlineMode)) ? 4.0 : 0.0
-            let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0) + sideListContentOffset), size: CGSize(width: rawContentWidth, height: itemHeight - 12.0 - 9.0))
+            var contentTopInset = floor(item.presentationData.fontSize.itemListBaseFontSize * 8.0 / 17.0)
+            // MARK: NAGRAM — Side-list rows clip to the returned height. Fit both columns before
+            // centering them, including a separate author/second preview line and a badge below the date.
+            if isSideListRow || isMediumThreeLine {
+                let messageBottom = textOffsetY + max(textLayout.size.height, trailingBadgeFrame?.maxY ?? 0.0)
+                var contentBottom = max(titleLayout.size.height + UIScreenPixel, authorOffsetY + authorLayout.height, messageBottom, tagFrame?.maxY ?? 0.0)
+                if isSideListRow {
+                    let counterHeight = currentBadgeBackgroundImage != nil || currentMentionBadgeImage != nil ? badgeDiameter : 0.0
+                    let accessoryHeight = max(counterHeight, currentPinnedIconImage?.size.height ?? 0.0)
+                    let dateBottom = 2.0 + dateLayout.size.height
+                    contentBottom = max(contentBottom, dateBottom + (accessoryHeight.isZero ? 0.0 : 2.0 + accessoryHeight))
+                }
+                if !isQuickReply {
+                    itemHeight = max(itemHeight, ceilToScreenPixels(contentBottom + 4.0))
+                }
+                let centeredInset = max(2.0, floorToScreenPixels((itemHeight - contentBottom) * 0.5))
+                if isSideListRow {
+                    contentTopInset = centeredInset
+                } else {
+                    contentTopInset = min(centeredInset, max(2.0, contentTopInset - floorToScreenPixels((standardHeight - itemHeight) * 0.5)))
+                }
+            } else if rowSize != .standard && titleLayout.numberOfLines > 1 {
+                // MARK: NAGRAM — A wrapped topic title moves the preview down by a full line even
+                // when the preferred row height is scaled. Keep the title aligned with adjacent rows.
+                let previewBottom = contentTopInset + textOffsetY + textLayout.size.height
+                itemHeight = max(itemHeight, ceilToScreenPixels(previewBottom + 2.0))
+            }
+            let rawContentRect = CGRect(origin: CGPoint(x: 2.0, y: layoutOffset + contentTopInset), size: CGSize(width: rawContentWidth, height: itemHeight - 12.0 - 9.0))
             
             let insets = ChatListItemNode.insets(first: first, last: last, firstWithHeader: firstWithHeader)
             var heightOffset: CGFloat = 0.0
@@ -4803,13 +4917,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     
                     let contentRect = rawContentRect.offsetBy(dx: editingOffset + leftInset + revealOffset, dy: 0.0)
+                    // MARK: NAGRAM — The inline avatar and topic icon follow the first line of the title.
+                    let titleOriginY = contentRect.minY + UIScreenPixel + titleVerticalOffset
                     
                     var avatarFrame = CGRect(origin: CGPoint(x: leftInset - avatarLeftInset + editingOffset + avatarLeftEdgeInset + revealOffset, y: floor((itemHeight - avatarDiameter) / 2.0)), size: CGSize(width: avatarDiameter, height: avatarDiameter))
                     if item.isSideListCompactPeerRow {
-                        // Inline before the title, where a topic's icon sits in the inline list, centred on the title's
-                        // first line (the title sits at `contentRect.origin.y + UIScreenPixel`), whatever the text size.
+                        // Inline before the title, where a topic's icon sits in the inline list.
                         let titleLineHeight = ceil(titleFont.lineHeight)
-                        avatarFrame = CGRect(origin: CGPoint(x: contentRect.origin.x, y: contentRect.origin.y + UIScreenPixel + floorToScreenPixels((titleLineHeight - avatarDiameter) / 2.0)), size: CGSize(width: avatarDiameter, height: avatarDiameter))
+                        avatarFrame = CGRect(origin: CGPoint(x: contentRect.origin.x, y: titleOriginY + floorToScreenPixels((titleLineHeight - avatarDiameter) / 2.0)), size: CGSize(width: avatarDiameter, height: avatarDiameter))
                     }
                     var avatarScaleOffset: CGFloat = 0.0
                     var avatarScale: CGFloat = 1.0
@@ -5033,7 +5148,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         if item.interaction.isInlineMode {
                             // Centred on the title's first line, as the compact side-list avatar, whatever the text size.
                             let titleLineHeight = ceil(titleFont.lineHeight)
-                            avatarIconFrame = CGRect(origin: CGPoint(x: contentRect.origin.x, y: contentRect.origin.y + UIScreenPixel + floorToScreenPixels((titleLineHeight - iconSize.height) / 2.0)), size: iconSize)
+                            avatarIconFrame = CGRect(origin: CGPoint(x: contentRect.origin.x, y: titleOriginY + floorToScreenPixels((titleLineHeight - iconSize.height) / 2.0)), size: iconSize) // MARK: NAGRAM
                         } else {
                             avatarIconFrame = CGRect(origin: CGPoint(x: editingOffset + params.leftInset + floor((leftInset - params.leftInset - iconSize.width) / 2.0) + revealOffset, y: contentRect.origin.y + 2.0), size: iconSize)
                         }
@@ -5264,15 +5379,23 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     strongSelf.statusNode.applyTint(item.tintsText && statusIsChecks ? item.presentationData.theme.chatList.checkmarkColor : nil, transition: tintTransition)
                     
-                    let rightAccessoryVerticalOffset: CGFloat = nagramCompactChatList ? 0.0 : floorToScreenPixels(-4.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0)) // MARK: NAGRAM
-                    let rightAccessoryY: (CGFloat) -> CGFloat = { height in // MARK: NAGRAM
-                        var y = contentRect.maxY - height + rightAccessoryVerticalOffset
-                        if nagramCompactChatList {
-                            let minY = dateFrame.maxY + floorToScreenPixels(2.0 * min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0))
-                            let maxY = max(0.0, itemHeight - height - UIScreenPixel)
-                            y = min(max(y, minY), maxY)
+                    // MARK: NAGRAM — Fit badges and the Mini App button between the date and the row bottom.
+                    let accessoryFontScale = min(1.0, item.presentationData.fontSize.itemListBaseFontSize / 17.0)
+                    func accessoryY(height: CGFloat, standardY: CGFloat) -> CGFloat {
+                        if rowSize == .standard {
+                            return standardY
                         }
-                        return y
+                        let y = rowSize.interpolate(from: standardY, to: contentRect.maxY - height)
+                        let minY = dateFrame.maxY + floorToScreenPixels(2.0 * accessoryFontScale)
+                        let maxY = max(0.0, itemHeight - height - UIScreenPixel)
+                        return min(max(y, minY), maxY)
+                    }
+                    func rightAccessoryY(_ height: CGFloat) -> CGFloat {
+                        if isSideListRow { // MARK: NAGRAM — Align the badge with the bottom of the centered content.
+                            return floorToScreenPixels(itemHeight - contentTopInset - height)
+                        }
+                        let standardY = contentRect.maxY - height + floorToScreenPixels(-4.0 * accessoryFontScale)
+                        return accessoryY(height: height, standardY: standardY)
                     }
                     var nextBadgeX: CGFloat = contentRect.maxX
                     if let _ = currentBadgeBackgroundImage {
@@ -5315,16 +5438,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     if let (actionButtonTitleNodeLayout, apply) = actionButtonTitleNodeLayoutAndApply {
                         let actionButtonSideInset = floor(item.presentationData.fontSize.itemListBaseFontSize * 12.0 / 17.0)
-                        let actionButtonTopInset = floor(item.presentationData.fontSize.itemListBaseFontSize * (nagramCompactChatList ? 2.0 : 5.0) / 17.0) // MARK: NAGRAM
-                        let actionButtonBottomInset = floor(item.presentationData.fontSize.itemListBaseFontSize * (nagramCompactChatList ? 2.0 : 4.0) / 17.0) // MARK: NAGRAM
+                        let actionButtonTopInset = floor(item.presentationData.fontSize.itemListBaseFontSize * rowSize.interpolate(from: 5.0, to: 2.0) / 17.0) // MARK: NAGRAM
+                        let actionButtonBottomInset = floor(item.presentationData.fontSize.itemListBaseFontSize * rowSize.interpolate(from: 4.0, to: 2.0) / 17.0) // MARK: NAGRAM
                         
                         let actionButtonSize = CGSize(width: actionButtonTitleNodeLayout.size.width + actionButtonSideInset * 2.0, height: actionButtonTitleNodeLayout.size.height + actionButtonTopInset + actionButtonBottomInset)
                         var actionButtonFrame = CGRect(x: nextBadgeX - actionButtonSize.width, y: contentRect.minY + floor((contentRect.height - actionButtonSize.height) * 0.5), width: actionButtonSize.width, height: actionButtonSize.height)
                         actionButtonFrame.origin.y = max(actionButtonFrame.origin.y, dateFrame.maxY + floor(item.presentationData.fontSize.itemListBaseFontSize * 4.0 / 17.0))
                         actionButtonFrame.origin.y += 4.0
-                        if nagramCompactChatList { // MARK: NAGRAM — Keep the Mini App button inside the compact row.
-                            actionButtonFrame.origin.y = rightAccessoryY(actionButtonSize.height)
-                        }
+                        actionButtonFrame.origin.y = accessoryY(height: actionButtonSize.height, standardY: actionButtonFrame.minY) // MARK: NAGRAM
                         
                         let actionButtonNode: HighlightableButtonNode
                         var animateActionButtonIn = false
@@ -5411,22 +5532,20 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             strongSelf.secretIconNode = iconNode
                         }
                         iconNode.image = currentSecretIconImage
-                        transition.updateFrame(node: iconNode, frame: CGRect(origin: CGPoint(x: contentRect.origin.x + titleLeftOffset, y: contentRect.origin.y + floor((titleLayout.size.height - currentSecretIconImage.size.height) / 2.0)), size: currentSecretIconImage.size))
+                        transition.updateFrame(node: iconNode, frame: CGRect(origin: CGPoint(x: contentRect.origin.x + titleLeftOffset, y: titleOriginY - UIScreenPixel + floor((titleLayout.size.height - currentSecretIconImage.size.height) / 2.0)), size: currentSecretIconImage.size)) // MARK: NAGRAM
                         titleOffset += currentSecretIconImage.size.width + 3.0
                     } else if let secretIconNode = strongSelf.secretIconNode {
                         strongSelf.secretIconNode = nil
                         secretIconNode.removeFromSupernode()
                     }
                     
-                    let contentDelta = CGPoint(x: contentRect.origin.x - (strongSelf.titleNode.frame.minX - titleOffset), y: contentRect.origin.y - (strongSelf.titleNode.frame.minY - UIScreenPixel))
-                    let nagramTwoLineVerticalOffset = nagramTwoLineMessagePreview && !nagramCompactChatList && authorLayout.height.isZero ? floorToScreenPixels(6.0 * item.presentationData.fontSize.itemListBaseFontSize / 17.0) : 0.0 // MARK: NAGRAM
-                    let nagramTwoLineTextSpacing = nagramTwoLineMessagePreview && !nagramCompactChatList ? floorToScreenPixels(6.0 * item.presentationData.fontSize.itemListBaseFontSize / 17.0) : 0.0 // MARK: NAGRAM
-                    let titleFrame = CGRect(origin: CGPoint(x: contentRect.origin.x + titleOffset, y: contentRect.origin.y + UIScreenPixel + nagramTwoLineVerticalOffset), size: titleLayout.size)
+                    let titleFrame = CGRect(origin: CGPoint(x: contentRect.origin.x + titleOffset, y: titleOriginY), size: titleLayout.size) // MARK: NAGRAM
+                    let contentDelta = CGPoint(x: titleFrame.minX - strongSelf.titleNode.frame.minX, y: titleFrame.minY - strongSelf.titleNode.frame.minY)
                     strongSelf.titleNode.frame = titleFrame
                     
-                    let authorNodeFrame = CGRect(origin: CGPoint(x: contentRect.origin.x - 1.0, y: contentRect.minY + titleLayout.size.height - 2.0 + nagramTwoLineVerticalOffset + nagramTwoLineTextSpacing), size: authorLayout)
+                    let authorNodeFrame = CGRect(origin: CGPoint(x: contentRect.origin.x - 1.0, y: contentRect.minY + authorOffsetY), size: authorLayout)
                     strongSelf.authorNode.frame = authorNodeFrame
-                    let textNodeFrame = CGRect(origin: CGPoint(x: contentRect.origin.x - 1.0, y: contentRect.minY + titleLayout.size.height - 2.0 + (authorLayout.height.isZero ? 0.0 : (authorLayout.height - 3.0)) + nagramTwoLineVerticalOffset + nagramTwoLineTextSpacing), size: textLayout.size)
+                    let textNodeFrame = CGRect(origin: CGPoint(x: contentRect.origin.x - 1.0, y: contentRect.minY + textOffsetY), size: textLayout.size)
                     
                     if let topForumTopicRect, !isSearching {
                         let compoundHighlightingNode: LinkHighlightingNode
@@ -5578,21 +5697,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         transition.updatePosition(layer: currentTextSnapshotView.layer, position: textSuperview.convert(strongSelf.textNode.textNode.frame.origin, to: snapshotSuperview))
                     }
                     
-                    if let trailingTextBadgeLayoutAndApply {
-                        let badgeSize = CGSize(width: trailingTextBadgeLayoutAndApply.0.size.width + trailingTextBadgeInsets.left + trailingTextBadgeInsets.right, height: trailingTextBadgeLayoutAndApply.0.size.height + trailingTextBadgeInsets.top + trailingTextBadgeInsets.bottom - UIScreenPixel)
-                        
-                        var badgeFrame: CGRect
-                        if textLayout.numberOfLines > 1 {
-                            badgeFrame = CGRect(origin: CGPoint(x: textLayout.trailingLineWidth + 4.0, y: textNodeFrame.height - 3.0 - badgeSize.height), size: badgeSize)
-                        } else {
-                            let firstLineFrame = textLayout.linesRects().first ?? CGRect(origin: CGPoint(), size: textNodeFrame.size)
-                            badgeFrame = CGRect(origin: CGPoint(x: 0.0, y: firstLineFrame.height + 5.0), size: badgeSize)
-                        }
-                            
-                        if badgeFrame.origin.x + badgeFrame.width >= textNodeFrame.width - 2.0 - 10.0 {
-                            badgeFrame.origin.x = textNodeFrame.width - 2.0 - badgeFrame.width
-                        }
-                        
+                    if let trailingTextBadgeLayoutAndApply, let badgeFrame = trailingBadgeFrame { // MARK: NAGRAM
                         let trailingTextBadgeBackground: UIImageView
                         if let current = strongSelf.trailingTextBadgeBackground {
                             trailingTextBadgeBackground = current
@@ -5628,10 +5733,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                     }
                     
-                    if !itemTags.isEmpty && !nagramTwoLineMessagePreview { // MARK: NAGRAM
-                        let sizeFactor = item.presentationData.fontSize.itemListBaseFontSize / 17.0
-                        
-                        let itemTagListFrame = CGRect(origin: CGPoint(x: contentRect.minX, y: contentRect.minY + measureLayout.size.height * 2.0 + floorToScreenPixels(2.0 * sizeFactor)), size: CGSize(width: contentRect.width, height: floorToScreenPixels(20.0 * sizeFactor)))
+                    if let tagFrame { // MARK: NAGRAM
+                        let itemTagListFrame = tagFrame.offsetBy(dx: contentRect.minX, dy: contentRect.minY)
                         
                         var itemTagListTransition = transition
                         let itemTagList: ComponentView<Empty>
@@ -5648,7 +5751,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                 context: item.context,
                                 tags: itemTags,
                                 theme: item.presentationData.theme,
-                                sizeFactor: sizeFactor
+                                sizeFactor: tagSizeFactor
                             )),
                             environment: {},
                             containerSize: itemTagListFrame.size
@@ -6303,8 +6406,21 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         shapes.append(.roundedRectLine(startPoint: CGPoint(x: titleFrame.minX, y: titleFrame.minY + floor((titleFrame.height - lineDiameter) / 2.0)), width: titleLineWidth, diameter: lineDiameter))
                         
                         let textFrame = strongSelf.textNode.textNode.frame
-                        shapes.append(.roundedRectLine(startPoint: CGPoint(x: textFrame.minX, y: textFrame.minY + 7.0), width: textFirstLineWidth, diameter: lineDiameter))
-                        shapes.append(.roundedRectLine(startPoint: CGPoint(x: textFrame.minX, y: textFrame.minY + 7.0 + lineDiameter + 9.0), width: textSecondLineWidth, diameter: lineDiameter))
+                        // MARK: NAGRAM — Match the full-list skeleton for the selected preview style.
+                        let firstLineY: CGFloat
+                        let secondLineY: CGFloat?
+                        if nagramTwoLineMessagePreview {
+                            firstLineY = floor(textFrame.midY - lineDiameter / 2.0)
+                            secondLineY = nil
+                        } else {
+                            let positions = ChatListItemNode.threeLineShimmerPositions(rowHeight: layout.contentSize.height, titleCenterY: titleFrame.midY, diameter: lineDiameter)
+                            firstLineY = positions.middle
+                            secondLineY = positions.bottom
+                        }
+                        shapes.append(.roundedRectLine(startPoint: CGPoint(x: textFrame.minX, y: firstLineY), width: textFirstLineWidth, diameter: lineDiameter))
+                        if let secondLineY {
+                            shapes.append(.roundedRectLine(startPoint: CGPoint(x: textFrame.minX, y: secondLineY), width: textSecondLineWidth, diameter: lineDiameter))
+                        }
                         
                         let dateFrame = strongSelf.dateNode.frame
                         shapes.append(.roundedRectLine(startPoint: CGPoint(x: dateFrame.maxX - dateLineWidth, y: dateFrame.minY + 3.0), width: dateLineWidth, diameter: lineDiameter))

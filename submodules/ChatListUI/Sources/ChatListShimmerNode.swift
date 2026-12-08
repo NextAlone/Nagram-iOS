@@ -7,6 +7,7 @@ import AccountContext
 import AnimationCache
 import MultiAnimationRenderer
 import TelegramCore
+import NagramSettingsSignal // MARK: NAGRAM
 
 private final class ShimmerEffectNode: ASDisplayNode {
     private var currentBackgroundColor: UIColor?
@@ -124,13 +125,49 @@ private final class ShimmerEffectNode: ASDisplayNode {
     }
 }
 
+// MARK: NAGRAM — Share the measured message geometry with search and profile loading rows.
+extension ChatListItemNode {
+    var shimmerAvatarFrame: CGRect? {
+        if let topicIcon = self.avatarIconView {
+            return topicIcon.convert(topicIcon.bounds, to: self.view)
+        }
+        guard !self.avatarContainerNode.isHidden, !self.avatarNode.isHidden else {
+            return nil
+        }
+        return self.avatarNode.view.convert(self.avatarNode.bounds, to: self.view)
+    }
+
+    static func threeLineShimmerPositions(rowHeight: CGFloat, titleCenterY: CGFloat, diameter: CGFloat) -> (middle: CGFloat, bottom: CGFloat) {
+        return (floor((rowHeight - diameter) / 2.0), rowHeight - floor(titleCenterY - diameter / 2.0) - diameter)
+    }
+
+    public func drawShimmerPreview(rowTop: CGFloat, placeholderHeight: CGFloat, twoLineRow: Bool, fill: (CGPoint, CGFloat) -> Void) {
+        let textFrame = self.textNode.textNode.frame
+        let lineY: CGFloat
+        if twoLineRow {
+            lineY = floor(textFrame.midY - placeholderHeight / 2.0)
+        } else {
+            let positions = Self.threeLineShimmerPositions(rowHeight: self.contentSize.height, titleCenterY: self.titleNode.frame.midY, diameter: placeholderHeight)
+            fill(CGPoint(x: textFrame.minX, y: rowTop + positions.bottom), 60.0)
+            lineY = positions.middle
+        }
+        fill(CGPoint(x: textFrame.minX, y: rowTop + lineY), 120.0)
+        fill(CGPoint(x: textFrame.minX + 130.0, y: rowTop + lineY), 60.0)
+    }
+}
+
 public final class ChatListShimmerNode: ASDisplayNode {
+    // MARK: NAGRAM — Side-list rows measure their inline avatar and message differently.
+    private let location: ChatListControllerLocation
+    private let isSideList: Bool
     private let backgroundColorNode: ASDisplayNode
     private let effectNode: ShimmerEffectNode
     private let maskNode: ASImageNode
-    private var currentParams: (size: CGSize, presentationData: PresentationData)?
+    private var currentParams: (size: CGSize, presentationData: PresentationData, isInlineMode: Bool, rowLayout: NagramChatListRowLayout)? // MARK: NAGRAM
     
-    override public init() {
+    public init(location: ChatListControllerLocation = .chatList(groupId: .root), isSideList: Bool = false) {
+        self.location = location
+        self.isSideList = isSideList
         self.backgroundColorNode = ASDisplayNode()
         self.effectNode = ShimmerEffectNode()
         self.maskNode = ASImageNode()
@@ -145,10 +182,11 @@ public final class ChatListShimmerNode: ASDisplayNode {
     }
     
     public func update(context: AccountContext, animationCache: AnimationCache, animationRenderer: MultiAnimationRenderer, size: CGSize, isInlineMode: Bool, presentationData: PresentationData, transition: ContainedViewLayoutTransition) {
-        if self.currentParams?.size != size || self.currentParams?.presentationData !== presentationData {
-            self.currentParams = (size, presentationData)
+        let rowLayout = NagramChatListRowLayout() // MARK: NAGRAM
+        if self.currentParams?.size != size || self.currentParams?.presentationData !== presentationData || self.currentParams?.isInlineMode != isInlineMode || self.currentParams?.rowLayout != rowLayout {
+            self.currentParams = (size, presentationData, isInlineMode, rowLayout)
                         
-            let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.chatFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
+            let chatListPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.listsFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
             
             let peer1: EnginePeer = .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(0)), accessHash: nil, firstName: "FirstName", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
             let timestamp1: Int32 = 100000
@@ -165,6 +203,7 @@ public final class ChatListShimmerNode: ASDisplayNode {
             }, openUrl: { _ in
             })
             interaction.isInlineMode = isInlineMode
+            interaction.isSideListMode = self.isSideList // MARK: NAGRAM
             
             let items = (0 ..< 2).map { _ -> ChatListItem in
                 let message = EngineMessage(
@@ -195,10 +234,20 @@ public final class ChatListShimmerNode: ASDisplayNode {
                 )
                 let readState = EnginePeerReadCounters()
 
-                return ChatListItem(presentationData: chatListPresentationData, context: context, chatListLocation: .chatList(groupId: .root), filterData: nil, index: .chatList(EngineChatList.Item.Index.ChatList(pinningIndex: 0, messageIndex: EngineMessage.Index(id: EngineMessage.Id(peerId: peer1.id, namespace: 0, id: 0), timestamp: timestamp1))), content: .peer(ChatListItemContent.PeerData(
+                // MARK: NAGRAM — Measure a topic row with its own icon in full-screen and inline forums.
+                let index: EngineChatList.Item.Index
+                let threadInfo: ChatListItemContent.ThreadInfo?
+                if case .forum = self.location {
+                    threadInfo = ChatListItemContent.ThreadInfo(id: 1, info: .init(title: "Topic", icon: nil, iconColor: 0), isOwnedByMe: false, isClosed: false, isHidden: false, threadPeer: nil)
+                    index = .forum(pinnedIndex: .none, timestamp: timestamp1, threadId: 1, namespace: message.id.namespace, id: message.id.id)
+                } else {
+                    threadInfo = nil
+                    index = .chatList(.init(pinningIndex: 0, messageIndex: message.index))
+                }
+                return ChatListItem(presentationData: chatListPresentationData, context: context, chatListLocation: self.location, filterData: nil, index: index, content: .peer(ChatListItemContent.PeerData(
                     messages: [message],
                     peer: EngineRenderedPeer(peer: peer1),
-                    threadInfo: nil,
+                    threadInfo: threadInfo,
                     combinedReadState: readState,
                     isRemovedFromTotalUnreadCount: false,
                     presence: nil,
@@ -256,10 +305,9 @@ public final class ChatListShimmerNode: ASDisplayNode {
                     context.setBlendMode(.copy)
                     context.setFillColor(UIColor.clear.cgColor)
                     
-                    if !isInlineMode {
-                        if !itemNodes[sampleIndex].avatarNode.isHidden {
-                            context.fillEllipse(in: itemNodes[sampleIndex].avatarNode.view.convert(itemNodes[sampleIndex].avatarNode.bounds, to: itemNodes[sampleIndex].view).offsetBy(dx: 0.0, dy: currentY))
-                        }
+                    // MARK: NAGRAM — Draw the visible topic icon or peer avatar at its measured size.
+                    if let avatarFrame = itemNodes[sampleIndex].shimmerAvatarFrame {
+                        context.fillEllipse(in: avatarFrame.offsetBy(dx: 0.0, dy: currentY))
                     }
                     
                     let titleFrame = itemNodes[sampleIndex].titleNode.frame.offsetBy(dx: 0.0, dy: currentY)
@@ -269,16 +317,7 @@ public final class ChatListShimmerNode: ASDisplayNode {
                         fillLabelPlaceholderRect(origin: CGPoint(x: titleFrame.minX, y: floor(titleFrame.midY - fakeLabelPlaceholderHeight / 2.0)), width: 60.0)
                     }
                     
-                    let textFrame = itemNodes[sampleIndex].textNode.textNode.frame.offsetBy(dx: 0.0, dy: currentY)
-                    
-                    if isInlineMode {
-                        context.fillEllipse(in: CGRect(origin: CGPoint(x: textFrame.minX, y: titleFrame.minY + 2.0), size: CGSize(width: 16.0, height: 16.0)))
-                    }
-                    
-                    fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX, y: currentY + itemHeight - floor(itemNodes[sampleIndex].titleNode.frame.midY - fakeLabelPlaceholderHeight / 2.0) - fakeLabelPlaceholderHeight), width: 60.0)
-                    
-                    fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX, y: currentY + floor((itemHeight - fakeLabelPlaceholderHeight) / 2.0)), width: 120.0)
-                    fillLabelPlaceholderRect(origin: CGPoint(x: textFrame.minX + 120.0 + 10.0, y: currentY + floor((itemHeight - fakeLabelPlaceholderHeight) / 2.0)), width: 60.0)
+                    itemNodes[sampleIndex].drawShimmerPreview(rowTop: currentY, placeholderHeight: fakeLabelPlaceholderHeight, twoLineRow: rowLayout.previewStyle == .two, fill: fillLabelPlaceholderRect) // MARK: NAGRAM
                     
                     let dateFrame = itemNodes[sampleIndex].dateNode.frame.offsetBy(dx: 0.0, dy: currentY)
                     fillLabelPlaceholderRect(origin: CGPoint(x: dateFrame.maxX - 30.0, y: dateFrame.minY), width: 30.0)

@@ -13,6 +13,7 @@ import PresentationDataUtils
 import WallpaperBackgroundNode
 import AnimationCache
 import MultiAnimationRenderer
+import NagramSettingsSignal // MARK: NAGRAM
 import WallpaperGalleryScreen
 
 private func generateMaskImage(color: UIColor) -> UIImage? {
@@ -213,6 +214,7 @@ final class ThemeAccentColorControllerNode: ASDisplayNode, ASScrollViewDelegate 
     var dismissed = false
     
     private var validLayout: (ContainerViewLayout, CGFloat, CGFloat)?
+    private var rowLayoutDisposable: Disposable? // MARK: NAGRAM
     
     var requiresWallpaperChange: Bool {
         switch self.wallpaper {
@@ -604,6 +606,14 @@ final class ThemeAccentColorControllerNode: ASDisplayNode, ASScrollViewDelegate 
             }
         })
                 
+        // MARK: NAGRAM — Remeasure the preview rows when their size or message layout changes.
+        self.rowLayoutDisposable = (nagramChatListRowLayoutSignal()
+        |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
+            if let self, let (layout, topInset, _) = self.validLayout {
+                self.updateChatsLayout(layout: layout, topInset: topInset, transition: .immediate)
+            }
+        })
+
         self.serviceColorDisposable = (((self.themePromise.get()
         |> mapToSignal { theme -> Signal<UIColor, NoError> in
             return chatServiceBackgroundColor(wallpaper: wallpaper, mediaBox: context.account.postbox.mediaBox)
@@ -618,6 +628,7 @@ final class ThemeAccentColorControllerNode: ASDisplayNode, ASScrollViewDelegate 
     }
     
     deinit {
+        self.rowLayoutDisposable?.dispose() // MARK: NAGRAM
         self.stateDisposable?.dispose()
         self.serviceColorDisposable?.dispose()
         self.wallpaperDisposable.dispose()

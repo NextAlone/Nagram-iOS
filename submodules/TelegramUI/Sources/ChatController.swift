@@ -6893,9 +6893,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             if let strongSelf = self {
                 let (chatThemePreview, darkAppearancePreview) = chatThemeAndDarkAppearance
 
-                let previousTheme = strongSelf.presentationData.theme
-                let previousStrings = strongSelf.presentationData.strings
-                let previousChatWallpaper = strongSelf.presentationData.chatWallpaper
+                let previousPresentationData = strongSelf.presentationData // MARK: NAGRAM
 
                 // The chat's look: one rule with the profile's chat tabs (`resolveChatLook`), or its host's.
                 let resolution = externalLook.flatMap { ChatLookResolution(look: $0, chatTheme: nil, useDarkAppearance: $0.theme.overallDarkAppearance) } ?? resolveChatLook(ChatLookInputs(
@@ -6922,7 +6920,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 
                 let previousChatTheme = currentChatTheme.swap((chatTheme, useDarkAppearance))
                 
-                if isFirstTime || previousTheme != presentationData.theme || previousStrings !== presentationData.strings || presentationData.chatWallpaper != previousChatWallpaper {
+                // MARK: NAGRAM — Compare the previous presentation before refreshing the inline search rows.
+                if isFirstTime || previousPresentationData.theme != presentationData.theme || previousPresentationData.strings !== presentationData.strings || previousPresentationData.chatWallpaper != presentationData.chatWallpaper {
                     strongSelf.themeAndStringsUpdated()
                     
                     controllerInteraction.updatedPresentationData = strongSelf.updatedPresentationData
@@ -6931,6 +6930,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     if !isFirstTime && (previousChatTheme?.0 != chatTheme || previousChatTheme?.1 != useDarkAppearance) {
                         strongSelf.presentCrossfadeSnapshot()
                     }
+                } else if strongSelf.isNodeLoaded, strongSelf.chatDisplayNode.inlineSearchResults != nil,
+                    previousPresentationData.listsFontSize != presentationData.listsFontSize
+                        || previousPresentationData.dateTimeFormat != presentationData.dateTimeFormat
+                        || previousPresentationData.nameSortOrder != presentationData.nameSortOrder
+                        || previousPresentationData.nameDisplayOrder != presentationData.nameDisplayOrder {
+                    // MARK: NAGRAM — These list settings can change while the chat's theme and search stay the same.
+                    strongSelf.requestLayout(transition: .immediate)
                 }
                 strongSelf.presentationReady.set(.single(true))
             }

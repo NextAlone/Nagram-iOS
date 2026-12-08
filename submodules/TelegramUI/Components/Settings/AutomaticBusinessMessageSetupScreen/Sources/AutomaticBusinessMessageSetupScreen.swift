@@ -4,6 +4,7 @@ import Photos
 import Display
 import AsyncDisplayKit
 import SwiftSignalKit
+import NagramSettingsSignal // MARK: NAGRAM
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -134,6 +135,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
         private var isOn: Bool = false
         private var accountPeer: EnginePeer?
         private var currentShortcut: ShortcutMessageList.Item?
+        private var rowLayout = NagramChatListRowLayout() // MARK: NAGRAM
         private var currentShortcutDisposable: Disposable?
         
         private var schedule: Schedule = .always
@@ -667,14 +669,16 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                 
                 self.currentShortcut = component.initialData.shortcutMessageList.items.first(where: { $0.shortcut == shortcutName })
                 
-                self.currentShortcutDisposable = (component.context.engine.accountData.shortcutMessageList(onlyRemote: false)
-                |> deliverOnMainQueue).start(next: { [weak self] shortcutMessageList in
+                // MARK: NAGRAM — A displayed greeting or away message follows the active row layout.
+                self.currentShortcutDisposable = (combineLatest(component.context.engine.accountData.shortcutMessageList(onlyRemote: false), nagramChatListRowLayoutSignal())
+                |> deliverOnMainQueue).start(next: { [weak self] shortcutMessageList, rowLayout in
                     guard let self else {
                         return
                     }
                     let shortcut = shortcutMessageList.items.first(where: { $0.shortcut == shortcutName })
-                    if shortcut != self.currentShortcut {
+                    if shortcut != self.currentShortcut || self.rowLayout != rowLayout {
                         self.currentShortcut = shortcut
+                        self.rowLayout = rowLayout
                         self.state?.updated(transition: .immediate)
                     }
                 })
@@ -851,6 +855,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                         strings: environment.strings,
                         accountPeer: accountPeer,
                         message: currentShortcut.topMessage,
+                        rowLayout: self.rowLayout, // MARK: NAGRAM
                         count: currentShortcut.totalCount,
                         action: { [weak self] in
                             guard let self else {

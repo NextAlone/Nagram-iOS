@@ -2,6 +2,7 @@ import Display
 import UIKit
 import AsyncDisplayKit
 import ComponentFlow
+import NagramSettingsSignal // MARK: NAGRAM
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
@@ -234,10 +235,16 @@ final class HashtagSearchControllerNode: ASDisplayNode, ASGestureRecognizerDeleg
             }
         })
         
-        self.isSearchingDisposable = (self.isSearching.get()
-        |> deliverOnMainQueue).start(next: { [weak self] isSearching in
+        // MARK: NAGRAM — Keep the visible search placeholder in sync with the message rows.
+        self.isSearchingDisposable = (combineLatest(self.isSearching.get(), nagramChatListRowLayoutSignal())
+        |> deliverOnMainQueue).start(next: { [weak self] isSearching, _ in
             if let self {
-                self.searchContentNode.isSearching = isSearching
+                if self.searchContentNode.isSearching != isSearching {
+                    self.searchContentNode.isSearching = isSearching
+                }
+                if isSearching {
+                    self.updateShimmer(transition: .immediate)
+                }
                 let transition: ContainedViewLayoutTransition = isSearching ? .immediate : .animated(duration: 0.2, curve: .easeInOut)
                 transition.updateAlpha(node: self.shimmerNode, alpha: isSearching ? 1.0 : 0.0)
             }
@@ -480,6 +487,14 @@ final class HashtagSearchControllerNode: ASDisplayNode, ASGestureRecognizerDeleg
         }
     }
     
+    // MARK: NAGRAM — The first layout supplies the size if loading starts before the node is laid out.
+    private func updateShimmer(transition: ContainedViewLayoutTransition) {
+        guard self.shimmerNode.supernode != nil, !self.shimmerNode.bounds.isEmpty else {
+            return
+        }
+        self.shimmerNode.update(context: self.context, size: self.shimmerNode.bounds.size, presentationData: self.context.sharedContext.currentPresentationData.with { $0 }, animationCache: self.context.animationCache, animationRenderer: self.context.animationRenderer, key: .chats, hasSelection: false, transition: transition)
+    }
+
     func requestUpdate(transition: ContainedViewLayoutTransition) {
         if let (layout, navigationHeight) = self.containerLayout {
             let _ = self.containerLayoutUpdated(layout, navigationBarHeight: navigationHeight, transition: transition)
@@ -716,7 +731,7 @@ final class HashtagSearchControllerNode: ASDisplayNode, ASGestureRecognizerDeleg
         let overflowInset: CGFloat = 0.0
         let topInset = navigationBarHeight
         self.shimmerNode.frame = CGRect(origin: CGPoint(x: overflowInset, y: topInset), size: CGSize(width: layout.size.width - overflowInset * 2.0, height: layout.size.height))
-        self.shimmerNode.update(context: self.context, size: CGSize(width: layout.size.width - overflowInset * 2.0, height: layout.size.height), presentationData: self.context.sharedContext.currentPresentationData.with { $0 }, animationCache: self.context.animationCache, animationRenderer: self.context.animationRenderer, key: .chats, hasSelection: false, transition: transition)
+        self.updateShimmer(transition: transition) // MARK: NAGRAM
         
         if isFirstTime {
             if self.shimmerNode.supernode != nil {

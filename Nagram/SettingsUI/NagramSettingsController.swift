@@ -176,8 +176,8 @@ private func nagramRowDeepLinkAliases(titleKey: String) -> [String] {
         return ["StayAtLatestMessageAfterRefresh", "KeepLatestMessageAfterRefresh", "ChatRefreshPosition"]
     case "Nagram.ChatListMessagePreviewStyle":
         return ["ChatListLines", "CompactMessagePreview", "MessagePreviewStyle"]
-    case "Nagram.ChatListCompact":
-        return ["CompactChatList", "CompactChatListLayout"]
+    case "Nagram.ChatListRowSize":
+        return ["ChatListCompact", "Nagram.ChatListCompact", "CompactChatList", "CompactChatListLayout"]
     case "Nagram.PanguOnReceiving":
         return ["PanguOnReceiving", "PanguOnRecv", "PanguReceiving"]
     case "Nagram.PanguOnSending":
@@ -470,9 +470,6 @@ private func nagramGroups(
     let sensitiveContentCanAdjust: () -> Bool = {
         return sensitiveContentConfiguration()?.canAdjustSensitiveContent ?? false
     }
-    if NagramSettings.shared.chatListCompact && NagramSettings.shared.chatListMessagePreviewStyle != NagramChatListMessagePreviewStyle.two.rawValue {
-        NagramSettings.shared.chatListMessagePreviewStyle = NagramChatListMessagePreviewStyle.two.rawValue
-    }
     return [
         // 界面
         NagramGroup(tab: .interface, headerKey: "Nagram.Section.Appearance", footerKeys: ["Nagram.GlassTransparency.Footer", "Nagram.HighRefreshRateScrolling.Footer", "Nagram.IgnoreChatThemesAndWallpapers.Footer"], rows: [
@@ -505,16 +502,12 @@ private func nagramGroups(
         // 会话
         NagramGroup(tab: .chats, headerKey: "Nagram.Section.ChatList", footerKeys: [], rows: [
             .choice(titleKey: "Nagram.ChatListMessagePreviewStyle", prefix: "Nagram.ChatListMessagePreviewStyle", options: ["three", "two"], current: { NagramSettings.shared.chatListMessagePreviewStyleMode.rawValue }, set: { value in
-                if NagramSettings.shared.chatListCompact && value == NagramChatListMessagePreviewStyle.three.rawValue {
-                    return
-                }
+                guard NagramSettings.shared.chatListRowSize.allowsThreeLinePreview else { return }
                 NagramSettings.shared.chatListMessagePreviewStyle = value
             }),
-            .toggle(titleKey: "Nagram.ChatListCompact", get: { NagramSettings.shared.chatListCompact }, set: { value in
-                NagramSettings.shared.chatListCompact = value
-                if value {
-                    NagramSettings.shared.chatListMessagePreviewStyle = NagramChatListMessagePreviewStyle.two.rawValue
-                }
+            .choice(titleKey: "Nagram.ChatListRowSize", prefix: "Nagram.ChatListRowSize", options: NagramChatListRowSize.allCases.map(\.rawValue), current: { NagramSettings.shared.chatListRowSize.rawValue }, set: { value in
+                guard let size = NagramChatListRowSize(rawValue: value) else { return }
+                NagramSettings.shared.chatListRowSize = size
             }),
             .toggle(titleKey: "Nagram.HideSavedAndArchivedMessagesInList", get: { NagramSettings.shared.hideSavedAndArchivedMessagesInList }, set: { NagramSettings.shared.hideSavedAndArchivedMessagesInList = $0 }),
             .toggle(titleKey: "Nagram.KeepNewChatsVisibleAtTop", get: { NagramSettings.shared.keepNewChatsVisibleAtTop }, set: { NagramSettings.shared.keepNewChatsVisibleAtTop = $0 }),
@@ -818,11 +811,20 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
             }
 
             // 另外带上 Android 侧的别名。
-            let alternate = nagramSearchAlternates(titleKey: titleKey, title: title, key: key) + nagramRowDeepLinkAliases(titleKey: titleKey)
+            var alternate = nagramSearchAlternates(titleKey: titleKey, title: title, key: key) + nagramRowDeepLinkAliases(titleKey: titleKey)
+            var searchKey = key
+            if titleKey == "Nagram.ChatListRowSize" {
+                // Keep the ID stored in recent settings searches before row sizes were added.
+                searchKey = "ChatListCompact"
+                alternate.append(ngI18n("Nagram.ChatListCompact", lang))
+                if lang != nagramFallbackLocale {
+                    alternate.append(ngI18n("Nagram.ChatListCompact", nagramFallbackLocale))
+                }
+            }
             let deepLinkPath = "\(group.tab.deepLinkSection)?r=\(key)"
 
             entries.append(NagramSettingsSearchEntry(
-                id: "nagram/\(group.tab.deepLinkSection)/\(key)",
+                id: "nagram/\(group.tab.deepLinkSection)/\(searchKey)",
                 title: title,
                 alternate: alternate,
                 breadcrumbs: breadcrumbs,
@@ -1159,7 +1161,7 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
                 actionSheet?.dismissAnimated()
             }
             var items: [ActionSheetItem] = [ActionSheetTextItem(title: ngI18n(titleKey, lang))]
-            let effectiveOptions = titleKey == "Nagram.ChatListMessagePreviewStyle" && NagramSettings.shared.chatListCompact ? ["two"] : options
+            let effectiveOptions = titleKey == "Nagram.ChatListMessagePreviewStyle" && !NagramSettings.shared.chatListRowSize.allowsThreeLinePreview ? ["two"] : options
             for option in effectiveOptions {
                 items.append(ActionSheetButtonItem(title: ngI18n("\(prefix).\(option)", lang), color: .accent, action: {
                     dismissAction()
@@ -1260,7 +1262,7 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
         tabPromise.get(),
-        combineLatest(updatePromise.get(), nagramCoreMLModelChanges(), detectionSettings.get()),
+        combineLatest(updatePromise.get(), nagramCoreMLModelChanges(), detectionSettings.get(), nagramChatListRowLayoutSignal()),
         contentSettingsConfigurationPromise.get(),
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -1313,8 +1315,7 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
                     case let .toggleWithEnabled(titleKey, get, _, enabled, enableInteractiveChanges):
                         entries.append(.toggle(stableId: rowStableId, section: sectionId, title: ngI18n(titleKey, lang), value: get(), enabled: enabled(), enableInteractiveChanges: enableInteractiveChanges, index: rowIndex))
                     case let .choice(titleKey, prefix, _, current, _):
-                        let currentValue = titleKey == "Nagram.ChatListMessagePreviewStyle" && NagramSettings.shared.chatListCompact ? NagramChatListMessagePreviewStyle.two.rawValue : current()
-                        entries.append(.disclosure(stableId: rowStableId, section: sectionId, title: ngI18n(titleKey, lang), label: ngI18n("\(prefix).\(currentValue)", lang), index: rowIndex))
+                        entries.append(.disclosure(stableId: rowStableId, section: sectionId, title: ngI18n(titleKey, lang), label: ngI18n("\(prefix).\(current())", lang), index: rowIndex))
                     case let .input(titleKey, placeholderKey, get, _, isSecret, isVisible):
                         if isVisible() {
                             entries.append(.input(stableId: rowStableId, section: sectionId, title: ngI18n(titleKey, lang), text: get(), placeholder: ngI18n(placeholderKey, lang), isSecret: isSecret, index: rowIndex))
