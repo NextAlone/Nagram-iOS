@@ -6530,6 +6530,11 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         }
         return self.chatListDisplayNode.tabBarSwipeAllowedDirections(at: point)
     }
+
+    // MARK: NAGRAM
+    override public var tabBarSwipeSharesCenterWithRowActions: Bool {
+        return NagramSettings.shared.chatListSwipeActionMode == .both
+    }
     
     private var playedSignUpCompletedAnimation = false
     public func playSignUpCompletedAnimation() {

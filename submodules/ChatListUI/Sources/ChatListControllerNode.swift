@@ -640,12 +640,14 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 guard self.availableFilters.count > 1, self.canBeginHorizontalSwipe else {
                     return []
                 }
-                var directions: InteractiveTransitionGestureRecognizerDirections = [.leftCenter, .rightCenter]
+                // MARK: NAGRAM
+                let nagramWraps = NagramSettings.shared.chatListFolderSwipeWraps
+                var directions: InteractiveTransitionGestureRecognizerDirections = swipeMode.allowsQuickActions ? [.leftCenter, .rightCenter] : [.left, .right]
                 if self.availableFilters.first?.id == self.selectedId {
-                    directions.remove(.rightCenter)
+                    directions.remove(.right)
                 }
-                if self.availableFilters.last?.id == self.selectedId {
-                    directions.remove(.leftCenter)
+                if !nagramWraps && self.availableFilters.last?.id == self.selectedId {
+                    directions.remove(.left)
                 }
                 return directions
             }
@@ -670,7 +672,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 if self.availableFilters.count <= 1 {
                     return []
                 } else if self.availableFilters.first?.id == self.selectedId {
-                    return [.leftCenter]
+                    return swipeMode.allowsQuickActions ? [.leftCenter] : [.left] // MARK: NAGRAM
                 }
             }
             if self.availableFilters.count > 1 {
@@ -735,17 +737,22 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     /// folder a free account may switch to, with locked ones after it, the swipe left stays the pager's: it shows the
     /// folders limit.
     var tabBarSwipeAllowedDirections: InteractiveTransitionGestureRecognizerDirections {
+        // MARK: NAGRAM
+        guard NagramSettings.shared.chatListSwipeActionMode.allowsFolderSwitch else {
+            return []
+        }
         if !self.transitionFraction.isZero || self.isSwitchingCurrentItemFilterByDragging || !self.canBeginHorizontalSwipe {
             return []
         }
         if self.availableFilters.count <= 1 {
             return [.leftCenter, .rightCenter]
         }
+        let nagramWraps = NagramSettings.shared.chatListFolderSwipeWraps // MARK: NAGRAM
         var directions: InteractiveTransitionGestureRecognizerDirections = []
         if self.availableFilters.first?.id == self.selectedId {
             directions.insert(.rightCenter)
         }
-        if self.availableFilters.last?.id == self.selectedId {
+        if !nagramWraps && self.availableFilters.last?.id == self.selectedId { // MARK: NAGRAM
             directions.insert(.leftCenter)
         }
         return directions

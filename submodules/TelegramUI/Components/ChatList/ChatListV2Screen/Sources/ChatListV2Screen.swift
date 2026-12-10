@@ -181,6 +181,11 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         return componentView.tabBarSwipeAllowedDirections(at: self.view.convert(point, to: componentView))
     }
 
+    // MARK: NAGRAM
+    override public var tabBarSwipeSharesCenterWithRowActions: Bool {
+        return NagramSettings.shared.chatListSwipeActionMode == .both
+    }
+
     /// The Chats tab icon's long-press menu, ChatListUI's, as on the old screen: Edit Folders, All Chats while a folder is
     /// open, and the folders with their unread counts.
     override public func tabBarItemContextAction(sourceView: ContextExtractedContentContainingView, gesture: ContextGesture) {

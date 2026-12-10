@@ -1073,22 +1073,19 @@ final class ChatListV2ScreenComponent: Component {
                 // outward swipes are the tab bar's; anywhere else as before, the story camera included.
                 leavesOutwardSwipesToTabs: (self.environment?.controller()?.parent as? TabBarController)?.takesSwipesBetweenTabs ?? false
             )
-            if directions == .both && !mode.allowsQuickActions {
-                return [.left, .right]
-            }
-            return ChatListV2ScreenComponent.View.recognizerDirections(directions)
+            return ChatListV2ScreenComponent.View.recognizerDirections(directions, includeEdges: !mode.allowsQuickActions) // MARK: NAGRAM
         }
 
-        private static func recognizerDirections(_ directions: ChatListV2PagerDirections) -> InteractiveTransitionGestureRecognizerDirections {
+        private static func recognizerDirections(_ directions: ChatListV2PagerDirections, includeEdges: Bool = false) -> InteractiveTransitionGestureRecognizerDirections { // MARK: NAGRAM
             switch directions {
             case .none:
                 return []
             case .both:
-                return [.leftCenter, .rightCenter]
+                return includeEdges ? [.left, .right] : [.leftCenter, .rightCenter]
             case .towardsNext:
-                return [.leftCenter]
+                return includeEdges ? [.left] : [.leftCenter]
             case .towardsPrevious:
-                return [.rightCenter]
+                return includeEdges ? [.right] : [.rightCenter]
             case .rightFromLeftEdge:
                 return [.rightEdge]
             }
@@ -1102,6 +1099,10 @@ final class ChatListV2ScreenComponent: Component {
         /// the outward swipes already, and a refusal here would leave them to the row under the finger.
         func tabBarSwipeAllowedDirections(at point: CGPoint) -> InteractiveTransitionGestureRecognizerDirections {
             guard let component = self.component, let page = self.page, self.inlinePage == nil, self.activeSearch == nil else {
+                return []
+            }
+            // MARK: NAGRAM
+            guard NagramSettings.shared.chatListSwipeActionMode.allowsFolderSwitch else {
                 return []
             }
             guard let hitView = self.hitTest(point, with: nil), hitView.isDescendant(of: self.pagesContainer) else {
@@ -1122,7 +1123,7 @@ final class ChatListV2ScreenComponent: Component {
                 offset: page.listView.offset,
                 storiesInset: page.listView.storiesInset,
                 firstFolderSelected: order.first == component.shared.selectedFolder,
-                lastFolderSelected: order.last == component.shared.selectedFolder && !(order.count > 1 && NagramSettings.shared.chatListFolderSwipeWraps && NagramSettings.shared.chatListSwipeActionMode.allowsFolderSwitch), // MARK: NAGRAM
+                lastFolderSelected: order.last == component.shared.selectedFolder && !(order.count > 1 && NagramSettings.shared.chatListFolderSwipeWraps), // MARK: NAGRAM
                 isEditing: page.data.interactionHost.currentState.editing,
                 isPagerMoving: isPagerMoving
             ))

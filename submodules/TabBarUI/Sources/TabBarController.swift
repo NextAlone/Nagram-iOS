@@ -378,7 +378,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                 return []
             }
             return self.tabSwipeAllowedDirections(at: point)
-        }, edgeWidth: .widthMultiplier(factor: 1.0 / 6.0, min: 22.0, max: 80.0))
+        }, edgeWidth: .widthMultiplier(factor: 1.0 / 6.0, min: 22.0, max: 80.0), requiresClearHorizontalIntent: true) // MARK: NAGRAM
         tabSwipeRecognizer.delegate = self.tabSwipeRecognizerDelegate
         tabSwipeRecognizer.delaysTouchesBegan = false
         tabSwipeRecognizer.cancelsTouchesInView = true
@@ -563,13 +563,18 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         guard let hitView = self.view.hitTest(point, with: nil), hitView.isDescendant(of: currentController.view) else {
             return []
         }
+        var sharesSwipeWithRowActions = currentController.tabBarSwipeSharesCenterWithRowActions // MARK: NAGRAM
         var nextView: UIView? = hitView
         while let view = nextView, view !== self.view {
             if tabSwipeIsRefused(by: view, at: self.view.convert(point, to: view)) {
                 return []
             }
+            if view.disablesInteractiveTransitionGestureRecognizer { // MARK: NAGRAM
+                sharesSwipeWithRowActions = true
+            }
             nextView = view.superview
         }
+        self.tabSwipeRecognizer?.sharesCenterSwipesWithRowActions = sharesSwipeWithRowActions // MARK: NAGRAM
         return directions
     }
     

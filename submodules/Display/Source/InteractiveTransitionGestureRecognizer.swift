@@ -152,6 +152,33 @@ public class InteractiveTransitionGestureRecognizer: UIPanGestureRecognizer {
     }
 
     // MARK: NAGRAM
+    static func allowsHorizontalTranslation(
+        _ translationX: CGFloat,
+        firstLocationX: CGFloat,
+        width: CGFloat,
+        edgeWidth: CGFloat,
+        allowedDirections: InteractiveTransitionGestureRecognizerDirections
+    ) -> Bool {
+        let isInLeftEdge = firstLocationX < edgeWidth && allowedDirections.contains(.rightEdge)
+        let isInRightEdge = firstLocationX > width - edgeWidth && allowedDirections.contains(.leftEdge)
+        if isInLeftEdge || isInRightEdge {
+            if translationX < 0.0 {
+                return isInRightEdge
+            }
+            if translationX > 0.0 {
+                return isInLeftEdge
+            }
+            return true
+        }
+        if translationX < 0.0 {
+            return allowedDirections.contains(.leftCenter)
+        }
+        if translationX > 0.0 {
+            return allowedDirections.contains(.rightCenter)
+        }
+        return true
+    }
+
     static func horizontalIntentState(absTranslationX: CGFloat, absTranslationY: CGFloat, sharesSwipeWithRowActions: Bool) -> UIGestureRecognizer.State {
         if absTranslationX > 8.0 && absTranslationX > absTranslationY * 2.5 {
             return .began
@@ -249,15 +276,15 @@ public class InteractiveTransitionGestureRecognizer: UIPanGestureRecognizer {
                 let isInEdgeZone = (self.currentAllowedDirections.contains(.rightEdge) && self.firstLocation.x < edgeWidth) || (self.currentAllowedDirections.contains(.leftEdge) && self.firstLocation.x > size.width - edgeWidth)
                 if self.requiresClearHorizontalIntent {
                     // MARK: NAGRAM
-                    if !isInEdgeZone {
-                        if !self.currentAllowedDirections.contains(.leftCenter) && translation.x < 0.0 {
-                            self.state = .failed
-                            return
-                        }
-                        if !self.currentAllowedDirections.contains(.rightCenter) && translation.x > 0.0 {
-                            self.state = .failed
-                            return
-                        }
+                    if !Self.allowsHorizontalTranslation(
+                        translation.x,
+                        firstLocationX: self.firstLocation.x,
+                        width: size.width,
+                        edgeWidth: edgeWidth,
+                        allowedDirections: self.currentAllowedDirections
+                    ) {
+                        self.state = .failed
+                        return
                     }
                     let intent = Self.horizontalIntentState(absTranslationX: absTranslationX, absTranslationY: absTranslationY, sharesSwipeWithRowActions: !isInEdgeZone && self.sharesCenterSwipesWithRowActions)
                     if intent == .began {

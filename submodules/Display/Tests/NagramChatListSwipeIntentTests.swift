@@ -34,4 +34,15 @@ final class NagramChatListSwipeIntentTests: XCTestCase {
         XCTAssertEqual(self.intent(7, 6, sharedWithRow: false), .failed)
         XCTAssertEqual(self.intent(14, 8, sharedWithRow: false), .failed)
     }
+
+    func testEdgeDirectionsMatchSwipeDirection() {
+        XCTAssertTrue(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(-12, firstLocationX: 360, width: 390, edgeWidth: 65, allowedDirections: [.left]))
+        XCTAssertFalse(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(12, firstLocationX: 360, width: 390, edgeWidth: 65, allowedDirections: [.left]))
+        XCTAssertTrue(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(12, firstLocationX: 20, width: 390, edgeWidth: 65, allowedDirections: [.right]))
+        XCTAssertFalse(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(-12, firstLocationX: 20, width: 390, edgeWidth: 65, allowedDirections: [.right]))
+        XCTAssertTrue(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(12, firstLocationX: 20, width: 390, edgeWidth: 65, allowedDirections: [.rightEdge]))
+        XCTAssertFalse(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(-12, firstLocationX: 20, width: 390, edgeWidth: 65, allowedDirections: [.rightEdge]))
+        XCTAssertTrue(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(-12, firstLocationX: 200, width: 390, edgeWidth: 65, allowedDirections: [.leftCenter]))
+        XCTAssertFalse(InteractiveTransitionGestureRecognizer.allowsHorizontalTranslation(12, firstLocationX: 200, width: 390, edgeWidth: 65, allowedDirections: [.leftCenter]))
+    }
 }
