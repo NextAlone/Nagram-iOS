@@ -32,6 +32,10 @@ public func nagramShowFoldersInShareSheetSignal() -> Signal<Bool, NoError> {
     } |> distinctUntilChanged
 }
 
+public func nagramShowAppBadgeSignal() -> Signal<Bool, NoError> {
+    return nagramObservedSetting { NagramSettings.shared.showAppBadge }
+}
+
 public func nagramStringSignal(_ key: String, defaultValue: String) -> Signal<String, NoError> {
     let initial = Signal<String, NoError>.single(NagramDemoMode.userDefaults.string(forKey: key) ?? defaultValue)
     let changes = Signal<String, NoError> { subscriber in

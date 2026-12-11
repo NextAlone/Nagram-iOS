@@ -236,6 +236,8 @@ private func nagramRowDeepLinkAliases(titleKey: String) -> [String] {
         return ["ShowProfileId", "ShowId", "ShowIdAndDc"]
     case "Nagram.ShowDC":
         return ["ShowDC", "ShowDataCenter", "ShowIdAndDc"]
+    case "Nagram.ShowAppBadge":
+        return ["App Badge", "Dynamic Island", "灵动岛", "動態島", "ダイナミックアイランド"]
     case "Nagram.ControlHighlight":
         return ["ControlHighlight", "GlassHighlight", "LiquidGlassHighlight"]
     case "Nagram.HighRefreshRateScrolling":
@@ -476,6 +478,7 @@ private func nagramGroups(
         NagramGroup(tab: .interface, headerKey: "Nagram.Section.Appearance", footerKeys: ["Nagram.GlassTransparency.Footer", "Nagram.HighRefreshRateScrolling.Footer", "Nagram.IgnoreChatThemesAndWallpapers.Footer"], rows: [
             .navigation(titleKey: "Nagram.BottomBarLayout", action: bottomBarLayoutAction),
             .navigation(titleKey: "Nagram.SettingsPageItems", action: settingsPageItemsAction),
+            .toggle(titleKey: "Nagram.ShowAppBadge", get: { NagramSettings.shared.showAppBadge }, set: { NagramSettings.shared.showAppBadge = $0 }),
             .toggle(titleKey: "Nagram.HideTabBarPermissionWarnings", get: { NagramSettings.shared.hideTabBarPermissionWarnings }, set: { NagramSettings.shared.hideTabBarPermissionWarnings = $0 }),
             .toggle(titleKey: "Nagram.HideContactsLimitedAccessBanner", get: { NagramSettings.shared.hideContactsLimitedAccessBanner }, set: { NagramSettings.shared.hideContactsLimitedAccessBanner = $0 }),
             .choice(titleKey: "Nagram.GlassTransparency", prefix: "Nagram.GlassTransparency", options: ["system", "custom"], current: { NagramSettings.shared.glassTransparencyModeValue.rawValue }, set: { NagramSettings.shared.glassTransparencyMode = $0 }),

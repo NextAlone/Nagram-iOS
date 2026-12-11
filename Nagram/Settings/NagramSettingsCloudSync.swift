@@ -41,6 +41,7 @@ enum NagramSettingsSyncKeys {
         "nagram.memberAdminActionsOnUsername",
         "nagram.memberAdminActionsOnMemberList",
         "nagram.showDC",
+        NagramSettings.showAppBadgeKey,
         "nagram.controlHighlightEnabled",
         "nagram.glassTransparencyMode",
         "nagram.glassTransparencyPercent",

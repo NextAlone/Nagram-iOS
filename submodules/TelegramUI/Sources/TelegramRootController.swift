@@ -177,10 +177,15 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         })
         
         if context.sharedContext.applicationBindings.isMainApp {
-            self.applicationInFocusDisposable = (context.sharedContext.applicationBindings.applicationIsActive
+            // MARK: NAGRAM — Show the status bar badge only while the app is active and the setting is on.
+            self.applicationInFocusDisposable = (combineLatest(
+                context.sharedContext.applicationBindings.applicationIsActive,
+                nagramShowAppBadgeSignal()
+            )
+            |> map { isActive, showBadge in isActive && showBadge }
             |> distinctUntilChanged
-            |> deliverOn(Queue.mainQueue())).startStrict(next: { value in
-                context.sharedContext.mainWindow?.setForceBadgeHidden(!value)
+            |> deliverOnMainQueue).startStrict(next: { isVisible in
+                context.sharedContext.mainWindow?.setForceBadgeHidden(!isVisible)
             })
             
             self.storyUploadEventsDisposable = (context.engine.messages.allStoriesUploadEvents()

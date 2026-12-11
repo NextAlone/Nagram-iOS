@@ -221,6 +221,7 @@ public final class NagramSettings {
     public static let chineseScriptModeKey = "nagram.chineseScriptMode"
     public static let chatListRowSizeKey = "nagram.chatListRowSize"
     public static let legacyChatListCompactKey = "nagram.chatListCompact"
+    public static let showAppBadgeKey = "nagram.showAppBadge"
     public static let chatListMessagePreviewStyleKey = "nagram.chatListMessagePreviewStyle"
 
     public static func isICloudSyncEnabled(defaults: UserDefaults = NagramDemoMode.userDefaults) -> Bool {
@@ -788,6 +789,10 @@ public final class NagramSettings {
     public var disableChatAvatarStoriesEffective: Bool {
         return self.hideStories || self.disableChatAvatarStories
     }
+
+    @NagramDefault(NagramSettings.showAppBadgeKey, true)
+    public var showAppBadge: Bool
+
     /// 隐藏标签栏上的权限警告
     @NagramDefault("nagram.hideTabBarPermissionWarnings", false)
     public var hideTabBarPermissionWarnings: Bool

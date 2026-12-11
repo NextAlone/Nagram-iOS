@@ -450,6 +450,7 @@
 "Nagram.PrivateNewContactDefaults" = "新增联系人时默认关闭分享和同步";
 "Nagram.PrivateNewContactDefaults.Footer" = "添加联系人时，分享自己的手机号和保存到手机通讯录这两个选项默认关闭。你可以为当前联系人单独开启任一选项。";
 "Nagram.ConfirmCalls" = "通话前确认";
+"Nagram.ShowAppBadge" = "显示状态栏 Nagram 徽标";
 "Nagram.HideTabBarPermissionWarnings" = "隐藏标签栏权限警告";
 "Nagram.HideContactsLimitedAccessBanner" = "隐藏通讯录受限访问提示";
 "Nagram.HideStories" = "隐藏动态";
