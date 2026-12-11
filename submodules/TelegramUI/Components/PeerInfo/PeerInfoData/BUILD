@@ -11,6 +11,7 @@ swift_library(
     ],
     deps = [
         "//Nagram/Settings:NagramSettings", # MARK: NAGRAM
+        "//Nagram/SettingsSignal:NagramSettingsSignal", # MARK: NAGRAM
         "//submodules/SSignalKit/SwiftSignalKit",
         "//submodules/TelegramCore",
         "//submodules/AccountContext",

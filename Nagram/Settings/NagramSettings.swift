@@ -793,7 +793,7 @@ public final class NagramSettings {
     @NagramDefault(NagramSettings.showAppBadgeKey, true)
     public var showAppBadge: Bool
 
-    /// 隐藏标签栏上的权限警告
+    /// 隐藏标签栏和设置列表中的通知、联系人权限警告角标
     @NagramDefault("nagram.hideTabBarPermissionWarnings", false)
     public var hideTabBarPermissionWarnings: Bool
     /// 隐藏联系人页「已限制访问通讯录」提示条（默认关 = 保持原生）

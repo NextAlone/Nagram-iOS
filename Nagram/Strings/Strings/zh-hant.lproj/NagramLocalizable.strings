@@ -451,7 +451,7 @@
 "Nagram.PrivateNewContactDefaults.Footer" = "新增聯絡人時，分享自己的手機號碼及儲存到手機通訊錄這兩個選項預設關閉。你可以為這位聯絡人個別開啟任一選項。";
 "Nagram.ConfirmCalls" = "通話前確認";
 "Nagram.ShowAppBadge" = "顯示狀態列 Nagram 徽標";
-"Nagram.HideTabBarPermissionWarnings" = "隱藏標籤列權限警告";
+"Nagram.HideTabBarPermissionWarnings" = "隱藏權限警告標記";
 "Nagram.HideContactsLimitedAccessBanner" = "隱藏通訊錄受限存取提示";
 "Nagram.HideStories" = "隱藏動態";
 "Nagram.Section.Stories" = "動態";

@@ -17,6 +17,7 @@ import PeerInfoPaneNode
 import WebUI
 import WalletContext
 import NagramSettings // MARK: NAGRAM
+import NagramSettingsSignal // MARK: NAGRAM
 
 public enum PeerInfoUpdatingAvatar {
     case none
@@ -285,8 +286,7 @@ public final class TelegramGlobalSettings {
     public let webSessionsContext: WebSessionsContext?
     public let otherSessionsCount: Int?
     public let proxySettings: ProxySettings
-    public let notificationAuthorizationStatus: AccessType
-    public let notificationWarningSuppressed: Bool
+    public let notificationsWarning: Bool // MARK: NAGRAM
     public let notificationExceptions: NotificationExceptionsList?
     public let contactsWarning: Bool
     public let inAppNotificationSettings: InAppNotificationSettings
@@ -310,8 +310,7 @@ public final class TelegramGlobalSettings {
         webSessionsContext: WebSessionsContext?,
         otherSessionsCount: Int?,
         proxySettings: ProxySettings,
-        notificationAuthorizationStatus: AccessType,
-        notificationWarningSuppressed: Bool,
+        notificationsWarning: Bool, // MARK: NAGRAM
         notificationExceptions: NotificationExceptionsList?,
         contactsWarning: Bool,
         inAppNotificationSettings: InAppNotificationSettings,
@@ -334,8 +333,7 @@ public final class TelegramGlobalSettings {
         self.webSessionsContext = webSessionsContext
         self.otherSessionsCount = otherSessionsCount
         self.proxySettings = proxySettings
-        self.notificationAuthorizationStatus = notificationAuthorizationStatus
-        self.notificationWarningSuppressed = notificationWarningSuppressed
+        self.notificationsWarning = notificationsWarning // MARK: NAGRAM
         self.notificationExceptions = notificationExceptions
         self.contactsWarning = contactsWarning
         self.inAppNotificationSettings = inAppNotificationSettings
@@ -886,15 +884,36 @@ private func peerInfoPersonalOrLinkedChannel(context: AccountContext, peerId: En
     |> distinctUntilChanged
 }
 
+// MARK: NAGRAM
+public func settingsNotificationsPermissionWarning(context: AccountContext) -> Signal<Bool, NoError> {
+    let authorizationStatus: Signal<AccessType, NoError> = .single(.allowed)
+    |> then(DeviceAccess.authorizationStatus(applicationInForeground: context.sharedContext.applicationBindings.applicationInForeground, subject: .notifications))
+
+    let warningSuppressed: Signal<Bool, NoError> = .single(true)
+    |> then(context.sharedContext.accountManager.noticeEntry(key: ApplicationSpecificNotice.permissionWarningKey(permission: .notifications)!)
+        |> map { noticeView -> Bool in
+            let timestamp = noticeView.value.flatMap({ ApplicationSpecificNotice.getTimestampValue($0) })
+            return (timestamp ?? 0) > 0
+        }
+    )
+
+    return combineLatest(queue: .mainQueue(), authorizationStatus, warningSuppressed, nagramBoolSignal("nagram.hideTabBarPermissionWarnings", defaultValue: false))
+    |> map { status, suppressed, hidePermissionWarnings in
+        return !hidePermissionWarnings && shouldDisplayNotificationsPermissionWarning(status: status, suppressed: suppressed)
+    }
+    |> distinctUntilChanged
+}
+
 private func contactsPermissionWarning(context: AccountContext) -> Signal<Bool, NoError> {
     return combineLatest(
         DeviceAccess.authorizationStatus(subject: .contacts),
         context.sharedContext.accountManager.noticeEntry(key: ApplicationSpecificNotice.permissionWarningKey(permission: .contacts)!),
-        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.contactsSettings))
+        context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.contactsSettings)),
+        nagramBoolSignal("nagram.hideTabBarPermissionWarnings", defaultValue: false) // MARK: NAGRAM
     )
-    |> map { status, noticeView, preferences -> Bool in
+    |> map { status, noticeView, preferences, hidePermissionWarnings -> Bool in
         let settings: ContactsSettings = preferences?.get(ContactsSettings.self) ?? ContactsSettings.defaultSettings
-        if !settings.synchronizeContacts {
+        if hidePermissionWarnings || !settings.synchronizeContacts {
             return false
         }
         if let timestamp = noticeView.value.flatMap({ ApplicationSpecificNotice.getTimestampValue($0) }), timestamp > 0 {
@@ -912,31 +931,8 @@ public func peerInfoScreenSettingsData(context: AccountContext, peerId: EnginePe
         ApplicationSpecificSharedDataKeys.experimentalUISettings
     ])
     
-    let notificationsAuthorizationStatus = Promise<AccessType>(.allowed)
-    if #available(iOSApplicationExtension 10.0, iOS 10.0, *) {
-        notificationsAuthorizationStatus.set(
-            .single(.allowed)
-                |> then(DeviceAccess.authorizationStatus(applicationInForeground: context.sharedContext.applicationBindings.applicationInForeground, subject: .notifications)
-            )
-        )
-    }
-    
-    let notificationsWarningSuppressed = Promise<Bool>(true)
-    if #available(iOSApplicationExtension 10.0, iOS 10.0, *) {
-        notificationsWarningSuppressed.set(
-            .single(true)
-                |> then(context.sharedContext.accountManager.noticeEntry(key: ApplicationSpecificNotice.permissionWarningKey(permission: .notifications)!)
-                    |> map { noticeView -> Bool in
-                        let timestamp = noticeView.value.flatMap({ ApplicationSpecificNotice.getTimestampValue($0) })
-                        if let timestamp = timestamp, timestamp > 0 {
-                            return true
-                        } else {
-                            return false
-                        }
-                    }
-            )
-        )
-    }
+    // MARK: NAGRAM
+    let notificationsWarning = settingsNotificationsPermissionWarning(context: context)
     
     let hasPassword: Signal<Bool?, NoError> = .single(nil) |> then(
         context.engine.auth.twoStepVerificationConfiguration()
@@ -1047,7 +1043,7 @@ public func peerInfoScreenSettingsData(context: AccountContext, peerId: EnginePe
         activeSessionsContextAndCount,
         privacySettings,
         preferences,
-        combineLatest(notificationExceptions, notificationsAuthorizationStatus.get(), notificationsWarningSuppressed.get(), contactsPermissionWarning(context: context)),
+        combineLatest(notificationExceptions, notificationsWarning, contactsPermissionWarning(context: context)), // MARK: NAGRAM
         combineLatest(context.account.viewTracker.featuredStickerPacks(), archivedStickerPacks),
         hasPassport,
         context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.appConfiguration)),
@@ -1071,7 +1067,7 @@ public func peerInfoScreenSettingsData(context: AccountContext, peerId: EnginePe
         walletBalance
     )
     |> map { peerView, accountsAndPeers, accountSessions, privacySettings, sharedPreferences, notifications, stickerPacks, hasPassport, accountPreferences, suggestions, limits, hasPassword, isPowerSavingEnabled, hasStories, bots, personalChannel, starsState, tonState, businessConnectedBot, walletBalance -> PeerInfoScreenData in
-        let (notificationExceptions, notificationsAuthorizationStatus, notificationsWarningSuppressed, contactsWarning) = notifications
+        let (notificationExceptions, notificationsWarning, contactsWarning) = notifications // MARK: NAGRAM
         let (featuredStickerPacks, archivedStickerPacks) = stickerPacks
         
         let proxySettings: ProxySettings = sharedPreferences.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
@@ -1103,8 +1099,7 @@ public func peerInfoScreenSettingsData(context: AccountContext, peerId: EnginePe
             webSessionsContext: accountSessions?.2,
             otherSessionsCount: accountSessions?.1,
             proxySettings: proxySettings,
-            notificationAuthorizationStatus: notificationsAuthorizationStatus,
-            notificationWarningSuppressed: notificationsWarningSuppressed,
+            notificationsWarning: notificationsWarning, // MARK: NAGRAM
             notificationExceptions: notificationExceptions,
             contactsWarning: contactsWarning,
             inAppNotificationSettings: inAppNotificationSettings,
@@ -1764,8 +1759,7 @@ public func peerInfoScreenData(
                         webSessionsContext: nil,
                         otherSessionsCount: nil,
                         proxySettings: ProxySettings(enabled: false, servers: [], activeServer: nil, useForCalls: false),
-                        notificationAuthorizationStatus: .notDetermined,
-                        notificationWarningSuppressed: false,
+                        notificationsWarning: false, // MARK: NAGRAM
                         notificationExceptions: nil,
                         contactsWarning: false,
                         inAppNotificationSettings: InAppNotificationSettings(playSounds: false, vibrate: false, displayPreviews: false, totalUnreadCountDisplayStyle: .filtered, totalUnreadCountDisplayCategory: .chats, totalUnreadCountIncludeTags: .all, displayNameOnLockscreen: false, displayNotificationsFromAllAccounts: false, customSound: nil),

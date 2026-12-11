@@ -451,7 +451,7 @@
 "Nagram.PrivateNewContactDefaults.Footer" = "When you add a contact, “Share My Phone Number” and “Sync Contact to Phone” start turned off. You can turn either option on for that contact.";
 "Nagram.ConfirmCalls" = "Confirm Before Calling";
 "Nagram.ShowAppBadge" = "Show Nagram Badge in Status Bar";
-"Nagram.HideTabBarPermissionWarnings" = "Hide Tab Bar Permission Warnings";
+"Nagram.HideTabBarPermissionWarnings" = "Hide Permission Warning Badges";
 "Nagram.HideContactsLimitedAccessBanner" = "Hide Limited Contacts Access Banner";
 "Nagram.HideStories" = "Hide Stories";
 "Nagram.Section.Stories" = "Stories";

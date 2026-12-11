@@ -7277,37 +7277,8 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 return true
             })
             
-            let notificationsAuthorizationStatus = Promise<AccessType>(.allowed)
-            if #available(iOSApplicationExtension 10.0, iOS 10.0, *) {
-                notificationsAuthorizationStatus.set(
-                    .single(.allowed)
-                    |> then(DeviceAccess.authorizationStatus(applicationInForeground: context.sharedContext.applicationBindings.applicationInForeground, subject: .notifications)
-                    )
-                )
-            }
-            
-            let notificationsWarningSuppressed = Promise<Bool>(true)
-            if #available(iOSApplicationExtension 10.0, iOS 10.0, *) {
-                notificationsWarningSuppressed.set(
-                    .single(true)
-                    |> then(context.sharedContext.accountManager.noticeEntry(key: ApplicationSpecificNotice.permissionWarningKey(permission: .notifications)!)
-                        |> map { noticeView -> Bool in
-                            let timestamp = noticeView.value.flatMap({ ApplicationSpecificNotice.getTimestampValue($0) })
-                            if let timestamp = timestamp, timestamp > 0 {
-                                return true
-                            } else {
-                                return false
-                            }
-                        }
-                    )
-                )
-            }
-            
             // MARK: NAGRAM
-            let effectiveNotificationsWarningSuppressed = combineLatest(notificationsWarningSuppressed.get(), nagramBoolSignal("nagram.hideTabBarPermissionWarnings", defaultValue: false))
-            |> map { notificationsWarningSuppressed, hidePermissionWarnings in
-                return notificationsWarningSuppressed || hidePermissionWarnings
-            }
+            let showNotificationsWarning = settingsNotificationsPermissionWarning(context: context)
 
             let icon: UIImage?
             if useSpecialTabBarIcons() {
@@ -7316,9 +7287,8 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                 icon = UIImage(bundleImageName: "Chat List/Tabs/IconSettings")
             }
             
-            let tabBarItem: Signal<(String, UIImage?, UIImage?, String?, String?, Bool, Bool), NoError> = combineLatest(queue: .mainQueue(), self.context.sharedContext.presentationData, notificationsAuthorizationStatus.get(), effectiveNotificationsWarningSuppressed, context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge) // MARK: NAGRAM
-            |> map { presentationData, notificationsAuthorizationStatus, notificationsWarningSuppressed, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> (String, UIImage?, UIImage?, String?, String?, Bool, Bool) in
-                let notificationsWarning = shouldDisplayNotificationsPermissionWarning(status: notificationsAuthorizationStatus, suppressed:  notificationsWarningSuppressed)
+            let tabBarItem: Signal<(String, UIImage?, UIImage?, String?, String?, Bool, Bool), NoError> = combineLatest(queue: .mainQueue(), self.context.sharedContext.presentationData, showNotificationsWarning, context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge) // MARK: NAGRAM
+            |> map { presentationData, notificationsWarning, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> (String, UIImage?, UIImage?, String?, String?, Bool, Bool) in
                 let phoneNumberWarning = suggestions.contains(.validatePhoneNumber)
                 let passwordWarning = suggestions.contains(.validatePassword)
                 var otherAccountsBadge: String?

@@ -302,7 +302,7 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> Setting
         f.contactsWarning = settings.contactsWarning
         f.otherSessionsCount = settings.otherSessionsCount
         f.qrLoginEnabled = settings.enableQRLogin
-        f.notificationsWarning = shouldDisplayNotificationsPermissionWarning(status: settings.notificationAuthorizationStatus, suppressed: settings.notificationWarningSuppressed)
+        f.notificationsWarning = settings.notificationsWarning // MARK: NAGRAM
         f.hasPassport = settings.hasPassport
         f.hasWatchApp = settings.hasWatchApp
     }

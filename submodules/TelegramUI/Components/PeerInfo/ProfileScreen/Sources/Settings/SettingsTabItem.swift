@@ -1,5 +1,5 @@
 import Foundation
-import NagramSettingsSignal // MARK: NAGRAM
+import PeerInfoData // MARK: NAGRAM
 import UIKit
 import Display
 import SwiftSignalKit
@@ -141,25 +141,8 @@ func settingsTabItemSignal(context: AccountContext, accountsAndPeers: Signal<((A
         return (lhs == nil) == (rhs == nil)
     })
 
-    let notificationsAuthorizationStatus: Signal<AccessType, NoError> = .single(.allowed)
-    |> then(DeviceAccess.authorizationStatus(applicationInForeground: context.sharedContext.applicationBindings.applicationInForeground, subject: .notifications))
-
-    let notificationsWarningSuppressed: Signal<Bool, NoError> = .single(true)
-    |> then(context.sharedContext.accountManager.noticeEntry(key: ApplicationSpecificNotice.permissionWarningKey(permission: .notifications)!)
-        |> map { noticeView -> Bool in
-            let timestamp = noticeView.value.flatMap({ ApplicationSpecificNotice.getTimestampValue($0) })
-            if let timestamp, timestamp > 0 {
-                return true
-            } else {
-                return false
-            }
-        }
-    )
-
     // MARK: NAGRAM
-    let suppressPermissionWarning = combineLatest(notificationsWarningSuppressed, nagramBoolSignal("nagram.hideTabBarPermissionWarnings", defaultValue: false))
-    |> map { $0 || $1 }
-    |> distinctUntilChanged
+    let showNotificationsWarning = settingsNotificationsPermissionWarning(context: context)
 
     let icon: UIImage?
     if useSpecialTabBarIcons() {
@@ -168,10 +151,10 @@ func settingsTabItemSignal(context: AccountContext, accountsAndPeers: Signal<((A
         icon = UIImage(bundleImageName: "Chat List/Tabs/IconSettings")
     }
 
-    return combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, notificationsAuthorizationStatus, suppressPermissionWarning, context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge)
-    |> map { presentationData, notificationsAuthorizationStatus, notificationsWarningSuppressed, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> SettingsTabItemValue in
+    return combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showNotificationsWarning, context.engine.notices.getServerProvidedSuggestions(), accountTabBarAvatar, accountTabBarAvatarBadge)
+    |> map { presentationData, notificationsWarning, suggestions, accountTabBarAvatar, accountTabBarAvatarBadge -> SettingsTabItemValue in
         let badge = settingsTabBadge(
-            notificationsWarning: shouldDisplayNotificationsPermissionWarning(status: notificationsAuthorizationStatus, suppressed: notificationsWarningSuppressed),
+            notificationsWarning: notificationsWarning,
             validatePhone: suggestions.contains(.validatePhoneNumber),
             validatePassword: suggestions.contains(.validatePassword),
             otherAccountsUnread: accountTabBarAvatarBadge
