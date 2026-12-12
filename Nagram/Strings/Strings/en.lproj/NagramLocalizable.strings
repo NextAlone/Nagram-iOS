@@ -183,6 +183,8 @@
 "Nagram.PanguOnSending" = "Enable Pangu on Sending";
 "Nagram.PanguOnEditing" = "Enable Pangu on Editing";
 "Nagram.HideRecordingButton" = "Hide Voice Recording Button";
+"Nagram.MicDictationOnly" = "Microphone for Dictation Only";
+"Nagram.MicDictationOnly.Footer" = "Holding the microphone writes what you say as text and never sends a voice message. The microphone button is hidden when dictation isn't available.";
 "Nagram.HideGroupCommandButton" = "Hide Command Button in Groups";
 "Nagram.HidePrivateChatGiftButton" = "Hide Gift Button in Private Chats";
 "Nagram.UploadSpeedBoost" = "Upload Boost";

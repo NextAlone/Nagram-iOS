@@ -783,6 +783,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// A long press on the greyed mic in a chat that doesn't accept voice messages asked for a recording: it is pinned
     /// as soon as its recorder is up, also when the finger has already lifted (the user, 2026-11-26).
     private var locksRecordingOnStart = false
+    private var nagramHidesMicForDictationOnly = false // MARK: NAGRAM
     public var audioRecordingTimeNode: ChatTextInputAudioRecordingTimeNode?
     public var audioRecordingCancelIndicator: ChatTextInputAudioRecordingCancelIndicator?
     
@@ -1578,6 +1579,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         self.mediaActionButtons.micButton.recordingDisabled = { [weak self] in
             if let strongSelf = self {
+                if NagramSettings.shared.micDictationOnly, strongSelf.presentationInterfaceState?.voiceMessagesAvailable == true { // MARK: NAGRAM
+                    return
+                }
                 if strongSelf.presentationInterfaceState?.voiceMessagesAvailable == false {
                     self?.interfaceInteraction?.displayRestrictedInfo(.premiumVoiceMessages, .tooltip)
                 } else {
@@ -1588,7 +1592,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         self.mediaActionButtons.micButton.beginRecording = { [weak self] in
             if let strongSelf = self, let presentationInterfaceState = strongSelf.presentationInterfaceState, let interfaceInteraction = strongSelf.interfaceInteraction {
-                if !presentationInterfaceState.voiceMessagesAvailable {
+                if !strongSelf.nagramVoiceMessagesAvailable(presentationInterfaceState) { // MARK: NAGRAM
                     // Only a long press where the composer can dictate gets here (`restrictsToDictation`): audio, whatever
                     // the button's mode, pinned once its recorder is up, for its words.
                     strongSelf.locksRecordingOnStart = true
@@ -1608,7 +1612,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         self.mediaActionButtons.micButton.endRecording = { [weak self] sendMedia in
             if let strongSelf = self, let interfaceState = strongSelf.presentationInterfaceState, let interfaceInteraction = strongSelf.interfaceInteraction {
-                if let _ = interfaceState.inputTextPanelState.mediaRecordingState, sendMedia, !interfaceState.voiceMessagesAvailable {
+                if let _ = interfaceState.inputTextPanelState.mediaRecordingState, sendMedia, !strongSelf.nagramVoiceMessagesAvailable(interfaceState) { // MARK: NAGRAM
                     // Never voice in a chat that doesn't accept it: the card's text is sent (the user, 2026-11-26).
                     strongSelf.dictation.forbiddenVoiceRecordingEnded(.send)
                 } else if let _ = interfaceState.inputTextPanelState.mediaRecordingState {
@@ -1643,7 +1647,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         self.mediaActionButtons.micButton.stopRecording = { [weak self] in
             if let strongSelf = self, let interfaceInteraction = strongSelf.interfaceInteraction {
-                if let interfaceState = strongSelf.presentationInterfaceState, !interfaceState.voiceMessagesAvailable, interfaceState.inputTextPanelState.mediaRecordingState != nil {
+                if let interfaceState = strongSelf.presentationInterfaceState, !strongSelf.nagramVoiceMessagesAvailable(interfaceState), interfaceState.inputTextPanelState.mediaRecordingState != nil { // MARK: NAGRAM
                     // No voice draft in a chat that doesn't accept voice: the card's text goes into the field and the
                     // audio is thrown away (the user, 2026-11-26).
                     strongSelf.dictation.forbiddenVoiceRecordingEnded(.stop)
@@ -2819,6 +2823,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // A drag from the microphone up and to the left turns a voice recording into dictation.
         let couldDictate = !sendingTextDisabled && self.dictation.canDictate(interfaceState: interfaceState)
         let canDictate = couldDictate && ChatInputDictationModels.isAvailable
+        self.nagramHidesMicForDictationOnly = NagramSettings.shared.micDictationOnly && !canDictate // MARK: NAGRAM
         self.dictationStorage?.chatLocationUpdated(interfaceState.chatLocation)
         if canDictate {
             if self.mediaActionButtons.micButton.dictate == nil {
@@ -3736,7 +3741,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         // The field as it is over a voice draft (`voiceDraftTextWidthDelta`).
         var voiceDraftFieldInsets = textFieldInsets
-        if NagramSettings.shared.hideRecordingButton || inputHasText || self.extendedSearchLayout || hasMediaDraft || hasForward || hasSlowmodeButton || isEditingMedia { // MARK: NAGRAM
+        if NagramSettings.shared.hideRecordingButton || self.nagramHidesMicForDictationOnly || inputHasText || self.extendedSearchLayout || hasMediaDraft || hasForward || hasSlowmodeButton || isEditingMedia { // MARK: NAGRAM
         } else {
             if let customRightAction = self.customRightAction, case .empty = customRightAction {
                 textFieldInsets.right = 8.0
@@ -5014,7 +5019,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
                 
         let mediaInputDisabled: Bool
-        if !interfaceState.voiceMessagesAvailable {
+        if !self.nagramVoiceMessagesAvailable(interfaceState) { // MARK: NAGRAM
             // Greyed, a tap saying why, unless the composer can dictate: then it looks enabled (the user, 2026-11-26), a
             // long press records for a text and a tap still says why (`restrictsToDictation`).
             mediaInputDisabled = !chatInputDictationRecordsWhileVoiceForbidden(voiceMessagesAvailable: false, canDictate: canDictate)
@@ -5032,7 +5037,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             self.mediaActionButtons.micButton.fadeDisabled = mediaInputDisabled
             self.mediaActionButtons.updateAccessibility()
         }
-        self.mediaActionButtons.micButton.restrictsToDictation = chatInputDictationRecordsWhileVoiceForbidden(voiceMessagesAvailable: interfaceState.voiceMessagesAvailable, canDictate: canDictate)
+        self.mediaActionButtons.micButton.restrictsToDictation = chatInputDictationRecordsWhileVoiceForbidden(voiceMessagesAvailable: self.nagramVoiceMessagesAvailable(interfaceState), canDictate: canDictate) // MARK: NAGRAM
         
         var viewOnceIsVisible = false
         var recordMoreIsVisible = false
@@ -6399,13 +6404,20 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         self.updateTextHeight(animated: animated)
     }
     
+    // MARK: NAGRAM
+    /// "Microphone for Dictation Only" makes every chat record the way a chat that refuses voice does: the mic only
+    /// dictates, and nothing that ends a recording sends or keeps the voice.
+    func nagramVoiceMessagesAvailable(_ interfaceState: ChatPresentationInterfaceState) -> Bool {
+        return interfaceState.voiceMessagesAvailable && !NagramSettings.shared.micDictationOnly
+    }
+
     private func updateActionButtons(hasText: Bool, sendButtonIsLaidOut: Bool, transition: ContainedViewLayoutTransition) {
         let alphaTransition: ContainedViewLayoutTransition = transition.isAnimated ? .animated(duration: 0.2, curve: .easeInOut) : .immediate
         let blurTransitionIn: ComponentTransition = transition.isAnimated ? .easeInOut(duration: 0.18) : .immediate
         let blurTransitionOut: ComponentTransition = transition.isAnimated ? .easeInOut(duration: 0.18) : .immediate
         let sendButtonBlurOut: CGFloat = 4.0
         
-        let nagramHideRecordingButton = NagramSettings.shared.hideRecordingButton // MARK: NAGRAM
+        let nagramHideRecordingButton = NagramSettings.shared.hideRecordingButton || self.nagramHidesMicForDictationOnly // MARK: NAGRAM
         var hideMicButton = nagramHideRecordingButton // MARK: NAGRAM
         var hideMicButtonBackground = nagramHideRecordingButton // MARK: NAGRAM
         

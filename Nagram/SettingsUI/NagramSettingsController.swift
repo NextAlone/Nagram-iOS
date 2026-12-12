@@ -210,6 +210,8 @@ private func nagramRowDeepLinkAliases(titleKey: String) -> [String] {
         return ["SendWithReturnKey", "ReturnKeySend"]
     case "Nagram.HideRecordingButton":
         return ["HideRecordingButton", "HideRecordButton"]
+    case "Nagram.MicDictationOnly":
+        return ["MicDictationOnly", "DictationOnly"]
     case "Nagram.RecentChats":
         return ["RecentChats", "recent_dialogs", "ShowRecentChatsInSidebar"]
     case "Nagram.ChatListSwipeAction":
@@ -572,7 +574,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.HideChannelForwardButton", get: { NagramSettings.shared.wideChannelPosts }, set: { NagramSettings.shared.wideChannelPosts = $0 }),
             .toggle(titleKey: "Nagram.ShowChannelForwardCount", get: { NagramSettings.shared.showChannelForwardCount }, set: { NagramSettings.shared.showChannelForwardCount = $0 }),
         ]),
-        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Sending", footerKeys: ["Nagram.ForwardHideSenderNamesByDefault.Footer"], rows: [
+        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Sending", footerKeys: ["Nagram.ForwardHideSenderNamesByDefault.Footer", "Nagram.MicDictationOnly.Footer"], rows: [
             .toggle(titleKey: "Nagram.DisableSendAsButton", get: { NagramSettings.shared.disableSendAsButton }, set: { NagramSettings.shared.disableSendAsButton = $0 }),
             .toggle(titleKey: "Nagram.ShowAccountAvatarInInput", get: { NagramSettings.shared.showAccountAvatarInInput }, set: { NagramSettings.shared.showAccountAvatarInInput = $0 }),
             .toggle(titleKey: "Nagram.ShowAccountAvatarInInputOnlyWithMultipleAccounts", get: { NagramSettings.shared.showAccountAvatarInInputOnlyWithMultipleAccounts }, set: { NagramSettings.shared.showAccountAvatarInInputOnlyWithMultipleAccounts = $0 }, isVisible: { NagramSettings.shared.showAccountAvatarInInput }),
@@ -581,6 +583,7 @@ private func nagramGroups(
             .navigation(titleKey: "Nagram.TextStyleToolbar", action: textStyleToolbarAction),
             .navigation(titleKey: "Nagram.TextStyleMenu", action: textStyleMenuAction),
             .toggle(titleKey: "Nagram.HideRecordingButton", get: { NagramSettings.shared.hideRecordingButton }, set: { NagramSettings.shared.hideRecordingButton = $0 }),
+            .toggle(titleKey: "Nagram.MicDictationOnly", get: { NagramSettings.shared.micDictationOnly }, set: { NagramSettings.shared.micDictationOnly = $0 }, isVisible: { !NagramSettings.shared.hideRecordingButton }),
             .toggle(titleKey: "Nagram.HideGroupCommandButton", get: { NagramSettings.shared.hideGroupCommandButton }, set: { NagramSettings.shared.hideGroupCommandButton = $0 }),
             .toggle(titleKey: "Nagram.HidePrivateChatGiftButton", get: { NagramSettings.shared.hidePrivateChatGiftButton }, set: { NagramSettings.shared.hidePrivateChatGiftButton = $0 }),
         ]),
