@@ -1070,6 +1070,8 @@ private final class NotificationServiceHandler {
             } else {
                 voiceCallSettings = VoiceCallSettings.defaultSettings
             }
+            // MARK: NAGRAM — keep the ordinary notification when the app cannot report a CallKit call.
+            let useCallKit = voiceCallSettings.enableSystemIntegration && VoiceCallSettings.isSystemIntegrationAvailable
 
             guard let strongSelf = self, let recordId = recordId else {
                 Logger.shared.log("NotificationService \(episode)", "Couldn't find a matching decryption key")
@@ -1547,7 +1549,7 @@ private final class NotificationServiceHandler {
                                         voipPayload["phoneNumber"] = phoneNumber
                                     }
 
-                                    if #available(iOS 14.5, *), voiceCallSettings.enableSystemIntegration {
+                                    if #available(iOS 14.5, *), useCallKit { // MARK: NAGRAM
                                         Logger.shared.log("NotificationService \(episode)", "Will report voip notification")
                                         let content = NotificationContent(isLockedMessage: nil)
                                         updateCurrentContent(content)
@@ -1593,7 +1595,7 @@ private final class NotificationServiceHandler {
                                         voipPayload["phoneNumber"] = phoneNumber
                                     }
 
-                                    if #available(iOS 14.5, *), voiceCallSettings.enableSystemIntegration {
+                                    if #available(iOS 14.5, *), useCallKit { // MARK: NAGRAM
                                         Logger.shared.log("NotificationService \(episode)", "Will report voip notification")
                                         let content = NotificationContent(isLockedMessage: nil)
                                         updateCurrentContent(content)

@@ -10,6 +10,15 @@ public enum VoiceCallDataSaving: Int32 {
 }
 
 public struct VoiceCallSettings: Codable, Equatable {
+    // MARK: NAGRAM — the notification extension must use the same CallKit policy as the app.
+    public static var isSystemIntegrationAvailable: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return Locale.current.regionCode?.lowercased() != "cn"
+        #endif
+    }
+
     /// The removed "Use Less Data for Calls" setting (no call engine read it): nothing shows or reads it now. Kept, and
     /// written back as read, because older builds decode `"ds"` unconditionally.
     public var dataSaving: VoiceCallDataSaving

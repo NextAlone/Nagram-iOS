@@ -8,6 +8,7 @@ import SwiftSignalKit
 import AppBundle
 import AccountContext
 import TelegramAudio
+import TelegramUIPreferences // MARK: NAGRAM
 import TelegramVoip
 
 private let sharedProviderDelegate: CallKitProviderDelegate? = {
@@ -16,15 +17,8 @@ private let sharedProviderDelegate: CallKitProviderDelegate? = {
 
 public final class CallKitIntegration {
     public static var isAvailable: Bool {
-        #if targetEnvironment(simulator)
-        return false
-        #else
-        if #available(iOSApplicationExtension 10.0, iOS 10.0, *) {
-            return Locale.current.regionCode?.lowercased() != "cn"
-        } else {
-            return false
-        }
-        #endif
+        // MARK: NAGRAM
+        return VoiceCallSettings.isSystemIntegrationAvailable
     }
     
     private let audioSessionActivePromise = ValuePromise<Bool>(false, ignoreRepeated: true)

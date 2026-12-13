@@ -1193,14 +1193,20 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             return true
         }
 
-        // MARK: NAGRAM — a demo session does not register for VoIP pushes.
+        // MARK: NAGRAM — only subscribe to pushes that the app can report to CallKit.
         if !isDemo {
             let pushRegistry = PKPushRegistry(queue: .main)
-            if #available(iOS 9.0, *) {
-                pushRegistry.desiredPushTypes = Set([.voIP])
-            }
             self.pushRegistry = pushRegistry
             pushRegistry.delegate = self
+            if CallKitIntegration.shared != nil {
+                pushRegistry.desiredPushTypes = [.voIP]
+            } else {
+                // Pass any cached token to the account manager for unregistration before opting out.
+                if let token = pushRegistry.pushToken(for: .voIP) {
+                    self.voipTokenPromise.set(.single(token))
+                }
+                pushRegistry.desiredPushTypes = []
+            }
         }
 
         self.accountManagerState = extractAccountManagerState(records: accountManager._internalAccountRecordsSync())
