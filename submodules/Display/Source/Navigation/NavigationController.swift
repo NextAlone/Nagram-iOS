@@ -794,14 +794,13 @@ open class NavigationController: UINavigationController, ContainableController, 
                 let controllerStatusBarStyle = overlayContainer.controller.statusBar.statusBarStyle
                 switch controllerStatusBarStyle {
                 case .Black, .White, .Hide:
-                    // MARK: NAGRAM
                     if topVisibleOverlayContainerWithStatusBar == nil {
                         topVisibleOverlayContainerWithStatusBar = overlayContainer
-                        if case .Hide = controllerStatusBarStyle {
-                            statusBarHidden = true
-                        } else {
-                            statusBarHidden = overlayContainer.controller.statusBar.alpha.isZero
-                        }
+                    }
+                    if case .Hide = controllerStatusBarStyle {
+                        statusBarHidden = true
+                    } else {
+                        statusBarHidden = overlayContainer.controller.statusBar.alpha.isZero
                     }
                 case .Ignore:
                     break
@@ -848,14 +847,13 @@ open class NavigationController: UINavigationController, ContainableController, 
                 let controllerStatusBarStyle = overlayContainer.controller.statusBar.statusBarStyle
                 switch controllerStatusBarStyle {
                 case .Black, .White, .Hide:
-                    // MARK: NAGRAM
                     if topVisibleOverlayContainerWithStatusBar == nil {
                         topVisibleOverlayContainerWithStatusBar = overlayContainer
-                        if case .Hide = controllerStatusBarStyle {
-                            statusBarHidden = true
-                        } else {
-                            statusBarHidden = overlayContainer.controller.statusBar.alpha.isZero
-                        }
+                    }
+                    if case .Hide = controllerStatusBarStyle {
+                        statusBarHidden = true
+                    } else {
+                        statusBarHidden = overlayContainer.controller.statusBar.alpha.isZero
                     }
                 case .Ignore:
                     break
@@ -970,13 +968,10 @@ open class NavigationController: UINavigationController, ContainableController, 
                             if topVisibleModalContainerWithStatusBar == nil {
                                 topVisibleModalContainerWithStatusBar = modalContainer
                             }
-                            // MARK: NAGRAM
-                            if topVisibleOverlayContainerWithStatusBar == nil {
-                                if case .Hide = controllerStatusBarStyle {
-                                    statusBarHidden = true
-                                } else {
-                                    statusBarHidden = false
-                                }
+                            if case .Hide = controllerStatusBarStyle {
+                                statusBarHidden = true
+                            } else {
+                                statusBarHidden = false
                             }
                         case .Ignore:
                             break
@@ -1346,13 +1341,12 @@ open class NavigationController: UINavigationController, ContainableController, 
             statusBarStyle = .White
         }
         
-        // MARK: NAGRAM
-        if let topVisibleModalContainerWithStatusBar = topVisibleModalContainerWithStatusBar {
-            statusBarStyle = topVisibleModalContainerWithStatusBar.container.statusBarStyle
-        }
-        
         if let topVisibleOverlayContainerWithStatusBar = topVisibleOverlayContainerWithStatusBar {
             statusBarStyle = topVisibleOverlayContainerWithStatusBar.controller.statusBar.statusBarStyle
+        }
+        
+        if let topVisibleModalContainerWithStatusBar = topVisibleModalContainerWithStatusBar {
+            statusBarStyle = topVisibleModalContainerWithStatusBar.container.statusBarStyle
         }
         
         if self.currentStatusBarExternalHidden {
