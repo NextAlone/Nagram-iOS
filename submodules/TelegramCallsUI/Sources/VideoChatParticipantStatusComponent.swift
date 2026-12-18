@@ -11,17 +11,21 @@ final class VideoChatParticipantStatusComponent: Component {
     let muteState: GroupCallParticipantsContext.Participant.MuteState?
     let hasRaiseHand: Bool
     let isSpeaking: Bool
+    // MARK: NAGRAM
+    let isLocallyMuted: Bool
     let theme: PresentationTheme
 
     init(
         muteState: GroupCallParticipantsContext.Participant.MuteState?,
         hasRaiseHand: Bool,
         isSpeaking: Bool,
+        isLocallyMuted: Bool = false,
         theme: PresentationTheme
     ) {
         self.muteState = muteState
         self.hasRaiseHand = hasRaiseHand
         self.isSpeaking = isSpeaking
+        self.isLocallyMuted = isLocallyMuted
         self.theme = theme
     }
 
@@ -33,6 +37,9 @@ final class VideoChatParticipantStatusComponent: Component {
             return false
         }
         if lhs.isSpeaking != rhs.isSpeaking {
+            return false
+        }
+        if lhs.isLocallyMuted != rhs.isLocallyMuted {
             return false
         }
         if lhs.theme !== rhs.theme {
@@ -100,7 +107,8 @@ final class VideoChatParticipantStatusComponent: Component {
                     transition: muteStatusTransition,
                     component: AnyComponent(VideoChatMuteIconComponent(
                         color: .white,
-                        content: .mute(isFilled: false, isMuted: component.muteState != nil && !component.isSpeaking)
+                        // MARK: NAGRAM
+                        content: .mute(isFilled: false, isMuted: (component.muteState != nil || component.isLocallyMuted) && !component.isSpeaking)
                     )),
                     environment: {},
                     containerSize: CGSize(width: 36.0, height: 36.0)
@@ -124,6 +132,9 @@ final class VideoChatParticipantStatusComponent: Component {
                         let iconTintColor: UIColor
                         if component.isSpeaking {
                             iconTintColor = UIColor(rgb: 0x33C758)
+                        } else if component.isLocallyMuted {
+                            // MARK: NAGRAM
+                            iconTintColor = UIColor(rgb: 0xFF3B30)
                         } else {
                             if let muteState = component.muteState {
                                 if muteState.canUnmute {

@@ -14,6 +14,7 @@ import PresentationDataUtils
 import DeviceAccess
 import UniversalMediaPlayer
 import AccountContext
+import NagramCalls // MARK: NAGRAM
 import DeviceProximity
 import UndoUI
 import TemporaryCachedPeerDataManager
@@ -600,6 +601,11 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     /// The volume last sent to the engine for each ssrc, so that a change is logged once (participant updates re-apply
     /// every stored volume on each update).
     private var appliedParticipantVolumes: [UInt32: Double] = [:]
+    // MARK: NAGRAM
+    private var localVolumeSessionValue = GroupCallLocalVolumeSession(localOnly: true)
+    private let localVolumeRevisionPromise = ValuePromise<Int>(0, ignoreRepeated: false)
+    private var localVolumeRevisionValue: Int = 0
+    private var localVolumeParticipantsByPeerId: [PeerId: GroupCallParticipantsContext.Participant] = [:]
     
     private var requestedVideoChannels: [OngoingGroupCallContext.VideoChannel] = []
     private var suspendVideoChannelRequests: Bool = false
@@ -668,7 +674,14 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     private let speakingParticipantsContext = SpeakingParticipantsContext()
     private var speakingParticipantsReportTimestamp: [EnginePeer.Id: Double] = [:]
     public var audioLevels: Signal<[(EnginePeer.Id, UInt32, Float, Bool)], NoError> {
-        return self.speakingParticipantsContext.getAudioLevels()
+        // MARK: NAGRAM
+        return combineLatest(self.speakingParticipantsContext.getAudioLevels(), self.localVolumeRevisionPromise.get())
+        |> map { [weak self] levels, _ in
+            guard let self else {
+                return levels
+            }
+            return levels.filter { !self.isLocallyMuted(peerId: $0.0) }
+        }
     }
     
     private var participantsContextStateDisposable = MetaDisposable()
@@ -2565,11 +2578,13 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                     myPeer,
                     chatPeer,
                     peerView,
-                    self.isReconnectingAsSpeakerPromise.get()
-                ).start(next: { [weak self] state, activeSpeakers, speakingParticipants, adminIds, myPeerAndCachedData, chatPeer, view, isReconnectingAsSpeaker in
+                    // MARK: NAGRAM
+                    combineLatest(self.isReconnectingAsSpeakerPromise.get(), self.localVolumeRevisionPromise.get())
+                ).start(next: { [weak self] state, activeSpeakers, speakingParticipants, adminIds, myPeerAndCachedData, chatPeer, view, reconnectingAndLocalVolume in
                     guard let self else {
                         return
                     }
+                    let (isReconnectingAsSpeaker, localVolumeRevision) = reconnectingAndLocalVolume
                     let appConfiguration = self.accountContext.currentAppConfiguration.with({ $0 })
                     let configuration = VoiceChatConfiguration.with(appConfiguration: appConfiguration)
                     
@@ -2603,9 +2618,11 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                     
                     var members = PresentationGroupCallMembers(
                         participants: [],
-                        speakingParticipants: Set(speakingParticipants.keys),
+                        // MARK: NAGRAM
+                        speakingParticipants: Set(speakingParticipants.keys.filter { !self.isLocallyMuted(peerId: $0) }),
                         totalCount: 0,
-                        loadMoreToken: nil
+                        loadMoreToken: nil,
+                        localVolumeRevision: localVolumeRevision
                     )
                     
                     var updatedInvitedPeers = self.invitedPeersValue
@@ -2656,6 +2673,15 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
 
                     var otherParticipantsWithVideo = 0
                     var videoWatchingParticipants = 0
+                    
+                    // MARK: NAGRAM
+                    var participantsByPeerId: [PeerId: GroupCallParticipantsContext.Participant] = [:]
+                    for participant in participants {
+                        if let participantPeer = participant.peer {
+                            participantsByPeerId[participantPeer.id] = participant
+                        }
+                    }
+                    self.localVolumeParticipantsByPeerId = participantsByPeerId
                     
                     for participant in participants {
                         var participant = participant
@@ -2765,20 +2791,8 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
                                 videoWatchingParticipants += 1
                             }
                         } else {
-                            if let ssrc = participant.ssrc {
-                                if let volume = participant.volume {
-                                    self.applyParticipantVolume(ssrc: ssrc, volume: Double(volume) / 10000.0)
-                                } else if participant.muteState?.mutedByYou == true {
-                                    self.applyParticipantVolume(ssrc: ssrc, volume: 0.0)
-                                }
-                            }
-                            if let presentationSsrc = participant.presentationDescription?.audioSsrc {
-                                if let volume = participant.volume {
-                                    self.applyParticipantVolume(ssrc: presentationSsrc, volume: Double(volume) / 10000.0)
-                                } else if participant.muteState?.mutedByYou == true {
-                                    self.applyParticipantVolume(ssrc: presentationSsrc, volume: 0.0)
-                                }
-                            }
+                            // MARK: NAGRAM
+                            self.applyEffectiveVolume(for: participant)
 
                             if participant.videoDescription != nil || participant.presentationDescription != nil {
                                 otherParticipantsWithVideo += 1
@@ -3118,6 +3132,10 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
             if let localSsrc = self.currentLocalSsrc {
                 self.ignorePreviousJoinAsPeerId = (previousPeerId, localSsrc)
             }
+            // MARK: NAGRAM
+            self.localVolumeSessionValue = GroupCallLocalVolumeSession(localOnly: self.localVolumeSessionValue.localOnly)
+            self.reapplyAllParticipantVolumes()
+            self.bumpLocalVolumeRevision()
             self.joinAsPeerId = peerId
             
             if self.stateValue.scheduleTimestamp != nil {
@@ -3664,7 +3682,131 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
         self.genericCallContext?.setVolume(ssrc: ssrc, volume: volume)
     }
     
+    // MARK: NAGRAM
+    public var localVolumeSession: GroupCallLocalVolumeSession? {
+        guard self.peerId != nil, !self.isConference, !self.isStream, !self.isRtmpStream, self.stateValue.scheduleTimestamp == nil else {
+            return nil
+        }
+        return self.localVolumeSessionValue
+    }
+
+    private func bumpLocalVolumeRevision() {
+        self.localVolumeRevisionValue += 1
+        self.localVolumeRevisionPromise.set(self.localVolumeRevisionValue)
+    }
+
+    public func toggleLocalVolume() {
+        guard self.localVolumeSession != nil else {
+            return
+        }
+        self.localVolumeSessionValue = GroupCallLocalVolumeSession(localOnly: !self.localVolumeSessionValue.localOnly)
+        self.reapplyAllParticipantVolumes()
+        self.bumpLocalVolumeRevision()
+    }
+
+    public func isLocallyMuted(peerId: EnginePeer.Id) -> Bool {
+        if peerId == self.joinAsPeerId {
+            return false
+        }
+        guard let session = self.localVolumeSession, session.localOnly else {
+            return false
+        }
+        return session.isMuted(peerId)
+    }
+
+    public func playbackVolume(for participant: GroupCallParticipantsContext.Participant) -> Int32 {
+        if participant.muteState?.mutedByYou == true {
+            return 0
+        }
+        let serverVolume = participant.volume ?? 10000
+        guard let session = self.localVolumeSession, let peerId = participant.peer?.id, peerId != self.joinAsPeerId else {
+            return serverVolume
+        }
+        return session.volume(for: peerId, serverVolume: serverVolume)
+    }
+
+    private func localVolumeTarget(session: GroupCallLocalVolumeSession, peerId: PeerId) -> GroupCallParticipantsContext.Participant? {
+        guard session === self.localVolumeSession, session.localOnly, peerId != self.joinAsPeerId else {
+            return nil
+        }
+        guard let participant = self.localVolumeParticipantsByPeerId[peerId] else {
+            return nil
+        }
+        if let muteState = participant.muteState, !muteState.canUnmute || muteState.mutedByYou {
+            return nil
+        }
+        return participant
+    }
+
+    private func applyEffectiveVolume(for participant: GroupCallParticipantsContext.Participant, overrideVolume: Int32? = nil) {
+        let effectiveVolume = overrideVolume ?? self.playbackVolume(for: participant)
+        let gain = Double(effectiveVolume) / 10000.0
+        let hasOverride = overrideVolume != nil || (participant.peer.map { self.localVolumeSession?.hasOverride(for: $0.id) ?? false } ?? false)
+        if let ssrc = participant.ssrc {
+            if effectiveVolume != 10000 || self.appliedParticipantVolumes[ssrc] != nil || hasOverride {
+                self.applyParticipantVolume(ssrc: ssrc, volume: gain)
+            }
+        }
+        if let presentationSsrc = participant.presentationDescription?.audioSsrc {
+            if effectiveVolume != 10000 || self.appliedParticipantVolumes[presentationSsrc] != nil || hasOverride {
+                self.applyParticipantVolume(ssrc: presentationSsrc, volume: gain)
+            }
+        }
+    }
+
+    private func reapplyAllParticipantVolumes() {
+        for (peerId, participant) in self.localVolumeParticipantsByPeerId where peerId != self.joinAsPeerId {
+            if let muteState = participant.muteState, !muteState.canUnmute {
+                continue
+            }
+            self.applyEffectiveVolume(for: participant)
+        }
+    }
+
+    public func previewLocalVolume(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id, volume: Int32) {
+        guard let participant = self.localVolumeTarget(session: session, peerId: peerId) else {
+            return
+        }
+        let clamped = max(0, min(20000, volume))
+        self.applyEffectiveVolume(for: participant, overrideVolume: clamped)
+    }
+
+    public func setLocalVolume(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id, volume: Int32) {
+        guard let participant = self.localVolumeTarget(session: session, peerId: peerId) else {
+            return
+        }
+        let clamped = max(0, min(20000, volume))
+        session.set(peerId: peerId, volume: clamped)
+        self.applyEffectiveVolume(for: participant)
+        self.bumpLocalVolumeRevision()
+    }
+
+    public func restoreLocalVolume(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id, reset: Bool) {
+        guard let participant = self.localVolumeTarget(session: session, peerId: peerId) else {
+            return
+        }
+        if reset {
+            session.reset(peerId)
+        } else {
+            session.unmute(peerId)
+        }
+        self.applyEffectiveVolume(for: participant)
+        self.bumpLocalVolumeRevision()
+    }
+
+    public func cancelLocalVolumePreview(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id) {
+        guard let participant = self.localVolumeTarget(session: session, peerId: peerId) else {
+            return
+        }
+        self.applyEffectiveVolume(for: participant)
+    }
+
     public func setVolume(peerId: PeerId, volume: Int32, sync: Bool) {
+        // MARK: NAGRAM
+        let isSelf = peerId == self.joinAsPeerId || peerId == self.accountContext.account.peerId
+        if sync, let session = self.localVolumeSession, session.blocksEdit(isSelf: isSelf, mute: nil, volume: volume) {
+            return
+        }
         var ssrcs: [UInt32] = []
         for (ssrc, mapping) in self.ssrcMapping {
             if mapping.peerId == peerId {
@@ -3809,6 +3951,11 @@ public final class PresentationGroupCallImpl: PresentationGroupCall {
     }
     
     public func updateMuteState(peerId: PeerId, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState? {
+        // MARK: NAGRAM
+        let isSelf = peerId == self.joinAsPeerId || peerId == self.accountContext.account.peerId
+        if let session = self.localVolumeSession, session.blocksEdit(isSelf: isSelf, mute: isMuted, volume: nil) {
+            return self.localVolumeParticipantsByPeerId[peerId]?.muteState
+        }
         let canThenUnmute: Bool
         if isMuted {
             var mutedByYou = false

@@ -1,4 +1,5 @@
 import Foundation
+import NagramCalls // MARK: NAGRAM
 import UIKit
 import AsyncDisplayKit
 import TelegramCore
@@ -328,17 +329,21 @@ public struct PresentationGroupCallMembers: Equatable {
     public var speakingParticipants: Set<EnginePeer.Id>
     public var totalCount: Int
     public var loadMoreToken: String?
+    // MARK: NAGRAM
+    public var localVolumeRevision: Int
     
     public init(
         participants: [GroupCallParticipantsContext.Participant],
         speakingParticipants: Set<EnginePeer.Id>,
         totalCount: Int,
-        loadMoreToken: String?
+        loadMoreToken: String?,
+        localVolumeRevision: Int = 0
     ) {
         self.participants = participants
         self.speakingParticipants = speakingParticipants
         self.totalCount = totalCount
         self.loadMoreToken = loadMoreToken
+        self.localVolumeRevision = localVolumeRevision
     }
 }
 
@@ -535,6 +540,16 @@ public protocol PresentationGroupCall: AnyObject {
     func makeOutgoingVideoView(requestClone: Bool, completion: @escaping (PresentationCallVideoView?, PresentationCallVideoView?) -> Void)
     
     func loadMoreMembers(token: String)
+    
+    // MARK: NAGRAM
+    var localVolumeSession: GroupCallLocalVolumeSession? { get }
+    func toggleLocalVolume()
+    func isLocallyMuted(peerId: EnginePeer.Id) -> Bool
+    func playbackVolume(for participant: GroupCallParticipantsContext.Participant) -> Int32
+    func previewLocalVolume(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id, volume: Int32)
+    func setLocalVolume(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id, volume: Int32)
+    func restoreLocalVolume(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id, reset: Bool)
+    func cancelLocalVolumePreview(session: GroupCallLocalVolumeSession, peerId: EnginePeer.Id)
 }
 
 public enum VideoChatCall: Equatable {

@@ -2265,7 +2265,8 @@ final class VideoChatScreenComponent: Component {
                     participants: members.participants,
                     totalCount: members.totalCount,
                     loadMoreToken: members.loadMoreToken,
-                    inviteOptions: inviteOptions
+                    inviteOptions: inviteOptions,
+                    localVolumeRevision: members.localVolumeRevision // MARK: NAGRAM
                 )
             }
             

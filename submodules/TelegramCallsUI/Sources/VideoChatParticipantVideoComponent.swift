@@ -45,6 +45,8 @@ final class VideoChatParticipantVideoComponent: Component {
     let isMyPeer: Bool
     let isPresentation: Bool
     let isSpeaking: Bool
+    // MARK: NAGRAM
+    let isLocallyMuted: Bool
     let maxVideoQuality: Int
     let isExpanded: Bool
     let isUIHidden: Bool
@@ -65,6 +67,7 @@ final class VideoChatParticipantVideoComponent: Component {
         isMyPeer: Bool,
         isPresentation: Bool,
         isSpeaking: Bool,
+        isLocallyMuted: Bool = false,
         maxVideoQuality: Int,
         isExpanded: Bool,
         isUIHidden: Bool,
@@ -84,6 +87,7 @@ final class VideoChatParticipantVideoComponent: Component {
         self.isMyPeer = isMyPeer
         self.isPresentation = isPresentation
         self.isSpeaking = isSpeaking
+        self.isLocallyMuted = isLocallyMuted
         self.maxVideoQuality = maxVideoQuality
         self.isExpanded = isExpanded
         self.isUIHidden = isUIHidden
@@ -111,6 +115,9 @@ final class VideoChatParticipantVideoComponent: Component {
             return false
         }
         if lhs.isSpeaking != rhs.isSpeaking {
+            return false
+        }
+        if lhs.isLocallyMuted != rhs.isLocallyMuted {
             return false
         }
         if lhs.maxVideoQuality != rhs.maxVideoQuality {
@@ -384,7 +391,8 @@ final class VideoChatParticipantVideoComponent: Component {
                 transition: transition,
                 component: AnyComponent(VideoChatMuteIconComponent(
                     color: .white,
-                    content: component.isPresentation ? .screenshare : .mute(isFilled: true, isMuted: component.participant.muteState != nil && !component.isSpeaking),
+                    // MARK: NAGRAM
+                    content: component.isPresentation ? .screenshare : .mute(isFilled: true, isMuted: (component.participant.muteState != nil || component.isLocallyMuted) && !component.isSpeaking),
                     shadowColor: UIColor(white: 0.0, alpha: 0.7),
                     shadowBlur: 8.0
                 )),

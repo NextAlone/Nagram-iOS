@@ -10,15 +10,86 @@ final class VoiceChatVolumeContextItem: ContextMenuCustomItem {
     private let minValue: CGFloat
     private let value: CGFloat
     private let valueChanged: (CGFloat, Bool) -> Void
+    // MARK: NAGRAM
+    private let onCancel: (() -> Void)?
     
-    init(minValue: CGFloat, value: CGFloat, valueChanged: @escaping (CGFloat, Bool) -> Void) {
+    init(minValue: CGFloat, value: CGFloat, valueChanged: @escaping (CGFloat, Bool) -> Void, onCancel: (() -> Void)? = nil) {
         self.minValue = minValue
         self.value = value
         self.valueChanged = valueChanged
+        self.onCancel = onCancel
     }
     
     func node(presentationData: PresentationData, getController: @escaping () -> ContextControllerProtocol?, actionSelected: @escaping (ContextMenuActionResult) -> Void) -> ContextMenuCustomNode {
-        return VoiceChatVolumeContextItemNode(presentationData: presentationData, getController: getController, minValue: self.minValue, value: self.value, valueChanged: self.valueChanged)
+        return VoiceChatVolumeContextItemNode(presentationData: presentationData, getController: getController, minValue: self.minValue, value: self.value, valueChanged: self.valueChanged, onCancel: self.onCancel)
+    }
+}
+
+// MARK: NAGRAM
+final class VoiceChatVolumeHintContextItem: ContextMenuCustomItem {
+    private let text: String
+
+    init(text: String) {
+        self.text = text
+    }
+
+    func node(presentationData: PresentationData, getController: @escaping () -> ContextControllerProtocol?, actionSelected: @escaping (ContextMenuActionResult) -> Void) -> ContextMenuCustomNode {
+        return VoiceChatVolumeHintContextItemNode(presentationData: presentationData, text: self.text)
+    }
+}
+
+private final class VoiceChatVolumeHintContextItemNode: ASDisplayNode, ContextMenuCustomNode {
+    private let textNode: ImmediateTextNode
+    private let text: String
+    let needsPadding: Bool = false
+
+    init(presentationData: PresentationData, text: String) {
+        self.text = text
+        self.textNode = ImmediateTextNode()
+        self.textNode.isAccessibilityElement = false
+        self.textNode.isUserInteractionEnabled = false
+        self.textNode.displaysAsynchronously = false
+        self.textNode.textAlignment = .center
+        self.textNode.maximumNumberOfLines = 2
+        self.textNode.attributedText = NSAttributedString(
+            string: text,
+            font: Font.regular(12.0),
+            textColor: presentationData.theme.contextMenu.secondaryColor
+        )
+        super.init()
+        self.isUserInteractionEnabled = false
+        self.addSubnode(self.textNode)
+    }
+
+    func updateTheme(presentationData: PresentationData) {
+        self.textNode.attributedText = NSAttributedString(
+            string: self.text,
+            font: Font.regular(12.0),
+            textColor: presentationData.theme.contextMenu.secondaryColor
+        )
+    }
+
+    func updateLayout(constrainedWidth: CGFloat, constrainedHeight: CGFloat) -> (CGSize, (CGSize, ContainedViewLayoutTransition) -> Void) {
+        let sideInset: CGFloat = 14.0
+        let verticalInset: CGFloat = 7.0
+        let textSize = self.textNode.updateLayout(CGSize(width: max(1.0, constrainedWidth - sideInset * 2.0), height: .greatestFiniteMagnitude))
+        return (CGSize(width: textSize.width + sideInset * 2.0, height: textSize.height + verticalInset * 2.0), { size, transition in
+            let textFrame = CGRect(
+                origin: CGPoint(x: floor((size.width - textSize.width) * 0.5), y: floor((size.height - textSize.height) * 0.5)),
+                size: textSize
+            )
+            transition.updateFrameAdditive(node: self.textNode, frame: textFrame)
+        })
+    }
+
+    func canBeHighlighted() -> Bool {
+        return false
+    }
+
+    func updateIsHighlighted(isHighlighted: Bool) {
+    }
+
+    func performAction() {
     }
 }
 
@@ -44,14 +115,18 @@ private final class VoiceChatVolumeContextItemNode: ASDisplayNode, ContextMenuCu
     let needsPadding: Bool = false
     
     private let valueChanged: (CGFloat, Bool) -> Void
+    // MARK: NAGRAM
+    private let onCancel: (() -> Void)?
+    private var isDragging: Bool = false
     
     private let hapticFeedback = HapticFeedback()
 
-    init(presentationData: PresentationData, getController: @escaping () -> ContextControllerProtocol?, minValue: CGFloat, value: CGFloat, valueChanged: @escaping (CGFloat, Bool) -> Void) {
+    init(presentationData: PresentationData, getController: @escaping () -> ContextControllerProtocol?, minValue: CGFloat, value: CGFloat, valueChanged: @escaping (CGFloat, Bool) -> Void, onCancel: (() -> Void)? = nil) {
         self.presentationData = presentationData
         self.minValue = minValue
         self.value = value
         self.valueChanged = valueChanged
+        self.onCancel = onCancel
         
         self.backgroundIconNode = VoiceChatSpeakerNode()
         
@@ -94,6 +169,15 @@ private final class VoiceChatVolumeContextItemNode: ASDisplayNode, ContextMenuCu
         
         let tapGestureRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
         self.view.addGestureRecognizer(tapGestureRecognizer)
+    }
+    
+    // MARK: NAGRAM
+    override func didExitHierarchy() {
+        if self.isDragging {
+            self.isDragging = false
+            self.onCancel?()
+        }
+        super.didExitHierarchy()
     }
     
     func updateTheme(presentationData: PresentationData) {
@@ -154,8 +238,10 @@ private final class VoiceChatVolumeContextItemNode: ASDisplayNode, ContextMenuCu
     @objc private func panGesture(_ gestureRecognizer: UIPanGestureRecognizer) {
         switch gestureRecognizer.state {
             case .began:
-                break
+                // MARK: NAGRAM
+                self.isDragging = true
             case .changed:
+                self.isDragging = true
                 let previousValue = self.value
                 
                 let translation: CGFloat = gestureRecognizer.translation(in: gestureRecognizer.view).x
@@ -182,10 +268,17 @@ private final class VoiceChatVolumeContextItemNode: ASDisplayNode, ContextMenuCu
                     self.valueChanged(self.value, false)
                 }
             case .ended:
+                self.isDragging = false
                 let translation: CGFloat = gestureRecognizer.translation(in: gestureRecognizer.view).x
                 let delta = translation / self.bounds.width * 2.0
                 self.value = max(self.minValue, min(2.0, self.value + delta))
                 self.valueChanged(self.value, true)
+            case .cancelled, .failed:
+                // MARK: NAGRAM
+                if self.isDragging {
+                    self.isDragging = false
+                    self.onCancel?()
+                }
             default:
                 break
         }

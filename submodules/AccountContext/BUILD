@@ -10,6 +10,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//Nagram/Calls:NagramCalls", # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings", # MARK: NAGRAM
         "//submodules/TelegramUI/Components/CoreList:CoreList",
         "//submodules/TelegramAudio:TelegramAudio",

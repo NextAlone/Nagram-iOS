@@ -788,3 +788,8 @@
 "Nagram.ContactOriginalName.BotConfirm.Title" = "透過 %@ 查詢？";
 "Nagram.ContactOriginalName.BotConfirm.Text" = "將使用目前帳號向 %1$@ 傳送「/info %2$@」以查詢該使用者的 Telegram 原始暱稱。請確認已先與 %1$@ 對話（/start）。";
 "Nagram.ContactOriginalName.BotConfirm.Action" = "查詢";
+"Nagram.Voip.LocalVolume" = "僅在本機調音";
+"Nagram.Voip.LocalVolumeHint" = "調音和靜音僅在本機生效";
+"Nagram.Voip.AdminVolumeHint" = "調音和靜音可能影響其他成員";
+"Nagram.Voip.SyncedVolumeHint" = "調音和靜音將回報 Telegram";
+"Nagram.Voip.ResetVolume" = "恢復跟隨";

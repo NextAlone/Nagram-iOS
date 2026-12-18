@@ -13,6 +13,7 @@ import LegacyMediaPickerUI
 import AvatarNode
 import PresentationDataUtils
 import AccountContext
+import NagramStrings // MARK: NAGRAM
 import CallsEmoji
 import AlertComponent
 import TelegramPresentationData
@@ -304,6 +305,29 @@ extension VideoChatScreenComponent.View {
                     AVCaptureDevice.showSystemUserInterface(.microphoneModes)
                 })))
             }
+        }
+        
+        // MARK: NAGRAM
+        if case let .group(groupCall) = currentCall, let volumeSession = groupCall.localVolumeSession {
+            let isLocalOnly = volumeSession.localOnly
+            items.append(.action(ContextMenuActionItem(
+                text: ngI18n("Nagram.Voip.LocalVolume", environment.strings.baseLanguageCode),
+                textColor: .primary,
+                icon: { theme in
+                    if isLocalOnly {
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: theme.actionSheet.primaryTextColor)
+                    } else {
+                        return UIImage()
+                    }
+                },
+                action: { [weak self] _, f in
+                    f(.default)
+                    guard let self, case let .group(groupCall) = self.currentCall else {
+                        return
+                    }
+                    groupCall.toggleLocalVolume()
+                }
+            )))
         }
         
         if let members = self.members, members.participants.contains(where: { $0.videoDescription != nil || $0.presentationDescription != nil }) {

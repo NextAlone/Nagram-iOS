@@ -4,6 +4,8 @@ import Display
 import SSignalKit
 import SwiftSignalKit
 import AccountContext
+import NagramCalls // MARK: NAGRAM
+import NagramStrings // MARK: NAGRAM
 import TelegramCore
 import ContextUI
 import DeleteChatPeerActionSheetItem
@@ -31,10 +33,22 @@ extension VideoChatScreenComponent.View {
             return
         }
         
-        let muteStatePromise = Promise<GroupCallParticipantsContext.Participant.MuteState?>(participant.muteState)
+        // MARK: NAGRAM
+        let volumeSession: GroupCallLocalVolumeSession?
+        if case let .group(groupCall) = currentCall {
+            volumeSession = groupCall.localVolumeSession
+        } else {
+            volumeSession = nil
+        }
+        let localOnly = volumeSession?.localOnly ?? false
+        let initialCallState = self.callState
+        let canManageAtOpen = initialCallState?.canManageCall ?? false
+        let isAdminAtOpen = initialCallState?.adminIds.contains(currentCall.accountContext.account.peerId) ?? false
+        
+        let menuStatePromise = Promise<(GroupCallParticipantsContext.Participant.MuteState?, Bool)>((participant.muteState, volumeSession?.isMuted(id) ?? false))
         let contentSource = ParticipantExtractedContentSource(contentView: sourceView, participantsView: self.participants.view as? VideoChatParticipantsComponent.View)
            
-        let itemsForEntry: (GroupCallParticipantsContext.Participant.MuteState?) -> [ContextMenuItem] = { [weak self] muteState in
+        let itemsForEntry: (GroupCallParticipantsContext.Participant.MuteState?, Bool) -> [ContextMenuItem] = { [weak self] muteState, isLocallyMuted in
             guard let self, let environment = self.environment, let currentCall = self.currentCall else {
                 return []
             }
@@ -48,6 +62,9 @@ extension VideoChatScreenComponent.View {
             
             var items: [ContextMenuItem] = []
             var hasVolumeSlider = false
+            let isOtherParticipant = peer.id != callState.myPeerId
+            let isLocalVolumeTarget = localOnly && isOtherParticipant
+            let lang = environment.strings.baseLanguageCode
             
             if let muteState = muteState, !muteState.canUnmute || muteState.mutedByYou {
             } else {
@@ -55,23 +72,67 @@ extension VideoChatScreenComponent.View {
                     hasVolumeSlider = true
                     
                     let minValue: CGFloat
-                    if callState.canManageCall && callState.adminIds.contains(peer.id) && muteState != nil {
+                    if !isLocalVolumeTarget && callState.canManageCall && callState.adminIds.contains(peer.id) && muteState != nil {
                         minValue = 0.01
                     } else {
                         minValue = 0.0
                     }
-                    items.append(.custom(VoiceChatVolumeContextItem(minValue: minValue, value: participant.volume.flatMap { CGFloat($0) / 10000.0 } ?? 1.0, valueChanged: { [weak self] newValue, finished in
+                    let initialVolume: CGFloat
+                    if case let .group(groupCall) = currentCall, isOtherParticipant {
+                        initialVolume = CGFloat(groupCall.playbackVolume(for: participant)) / 10000.0
+                    } else {
+                        initialVolume = participant.volume.flatMap { CGFloat($0) / 10000.0 } ?? 1.0
+                    }
+                    items.append(.custom(VoiceChatVolumeContextItem(minValue: minValue, value: initialVolume, valueChanged: { [weak self] newValue, finished in
                         guard let self, case let .group(groupCall) = self.currentCall else {
                             return
                         }
-                        
+                        if isLocalVolumeTarget, let volumeSession {
+                            let intVolume = Int32((newValue * 10000.0).rounded())
+                            if finished {
+                                let wasMuted = volumeSession.isMuted(peer.id)
+                                groupCall.setLocalVolume(session: volumeSession, peerId: peer.id, volume: intVolume)
+                                let nowMuted = volumeSession.isMuted(peer.id)
+                                if nowMuted != wasMuted {
+                                    menuStatePromise.set(.single((muteState, nowMuted)))
+                                }
+                            } else {
+                                groupCall.previewLocalVolume(session: volumeSession, peerId: peer.id, volume: intVolume)
+                            }
+                            return
+                        }
+                        if let volumeSession {
+                            guard volumeSession === groupCall.localVolumeSession,
+                                  let latestCallState = self.callState,
+                                  latestCallState.canManageCall == canManageAtOpen,
+                                  latestCallState.adminIds.contains(groupCall.accountContext.account.peerId) == isAdminAtOpen else {
+                                return
+                            }
+                        }
                         if finished && newValue.isZero {
                             let updatedMuteState = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
-                            muteStatePromise.set(.single(updatedMuteState))
+                            menuStatePromise.set(.single((updatedMuteState, false)))
                         } else {
                             groupCall.setVolume(peerId: peer.id, volume: Int32(newValue * 10000), sync: finished)
                         }
+                    }, onCancel: { [weak self] in
+                        guard let self, isLocalVolumeTarget, let volumeSession, case let .group(groupCall) = self.currentCall else {
+                            return
+                        }
+                        groupCall.cancelLocalVolumePreview(session: volumeSession, peerId: peer.id)
                     }), true))
+                    if volumeSession != nil && isOtherParticipant {
+                        let hintKey: String
+                        if localOnly {
+                            hintKey = "Nagram.Voip.LocalVolumeHint"
+                        } else if canManageAtOpen || isAdminAtOpen {
+                            hintKey = "Nagram.Voip.AdminVolumeHint"
+                        } else {
+                            hintKey = "Nagram.Voip.SyncedVolumeHint"
+                        }
+                        items.append(.custom(VoiceChatVolumeHintContextItem(text: ngI18n(hintKey, lang)), false))
+                        items.append(.separator)
+                    }
                 }
             }
             
@@ -167,7 +228,46 @@ extension VideoChatScreenComponent.View {
                     })))
                 }
             } else {
-                if (callState.canManageCall || callState.adminIds.contains(currentCall.accountContext.account.peerId)) {
+                // MARK: NAGRAM
+                if isLocalVolumeTarget && hasVolumeSlider, let volumeSession {
+                    items.append(.action(ContextMenuActionItem(
+                        text: isLocallyMuted ? environment.strings.VoiceChat_UnmuteForMe : environment.strings.VoiceChat_MuteForMe,
+                        icon: { theme in
+                            return generateTintedImage(image: UIImage(bundleImageName: isLocallyMuted ? "Call/Context Menu/Unmute" : "Call/Context Menu/Mute"), color: theme.actionSheet.primaryTextColor)
+                        },
+                        action: { [weak self] _, f in
+                            guard let self, case let .group(groupCall) = self.currentCall else {
+                                f(.default)
+                                return
+                            }
+                            if volumeSession === groupCall.localVolumeSession {
+                                if volumeSession.isMuted(peer.id) {
+                                    groupCall.restoreLocalVolume(session: volumeSession, peerId: peer.id, reset: false)
+                                } else {
+                                    groupCall.setLocalVolume(session: volumeSession, peerId: peer.id, volume: 0)
+                                }
+                            }
+                            f(.default)
+                        }
+                    )))
+                    items.append(.action(ContextMenuActionItem(
+                        text: ngI18n("Nagram.Voip.ResetVolume", lang),
+                        icon: { theme in
+                            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Reload"), color: theme.actionSheet.primaryTextColor)
+                        },
+                        action: { [weak self] _, f in
+                            guard let self, case let .group(groupCall) = self.currentCall else {
+                                f(.default)
+                                return
+                            }
+                            if volumeSession === groupCall.localVolumeSession {
+                                groupCall.restoreLocalVolume(session: volumeSession, peerId: peer.id, reset: true)
+                            }
+                            f(.default)
+                        }
+                    )))
+                }
+                if !localOnly && (canManageAtOpen || isAdminAtOpen) {
                     if callState.adminIds.contains(peer.id) {
                         if let _ = muteState {
                         } else {
@@ -177,8 +277,9 @@ extension VideoChatScreenComponent.View {
                                 guard let self, case let .group(groupCall) = self.currentCall else {
                                     return
                                 }
-                                
-                                let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
+                                if volumeSession == nil || (volumeSession === groupCall.localVolumeSession && self.callState?.canManageCall == canManageAtOpen && self.callState?.adminIds.contains(groupCall.accountContext.account.peerId) == isAdminAtOpen) {
+                                    let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
+                                }
                                 f(.default)
                             })))
                         }
@@ -190,14 +291,14 @@ extension VideoChatScreenComponent.View {
                                 guard let self, let environment = self.environment, case let .group(groupCall) = self.currentCall else {
                                     return
                                 }
-                                
-                                let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: false)
-                                f(.default)
-                                
-                                if let participantPeer = participant.peer {
-                                    let text = environment.strings.VoiceChat_UserCanNowSpeak(participantPeer.displayTitle(strings: environment.strings, displayOrder: groupCall.accountContext.sharedContext.currentPresentationData.with({ $0 }).nameDisplayOrder)).string
-                                    self.presentToast(icon: .animation("anim_vcspeak"), text: text, duration: 3)
+                                if volumeSession == nil || (volumeSession === groupCall.localVolumeSession && self.callState?.canManageCall == canManageAtOpen && self.callState?.adminIds.contains(groupCall.accountContext.account.peerId) == isAdminAtOpen) {
+                                    let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: false)
+                                    if let participantPeer = participant.peer {
+                                        let text = environment.strings.VoiceChat_UserCanNowSpeak(participantPeer.displayTitle(strings: environment.strings, displayOrder: groupCall.accountContext.sharedContext.currentPresentationData.with({ $0 }).nameDisplayOrder)).string
+                                        self.presentToast(icon: .animation("anim_vcspeak"), text: text, duration: 3)
+                                    }
                                 }
+                                f(.default)
                             })))
                         } else {
                             items.append(.action(ContextMenuActionItem(text: environment.strings.VoiceChat_MutePeer, icon: { theme in
@@ -206,13 +307,14 @@ extension VideoChatScreenComponent.View {
                                 guard let self, case let .group(groupCall) = self.currentCall else {
                                     return
                                 }
-                                
-                                let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
+                                if volumeSession == nil || (volumeSession === groupCall.localVolumeSession && self.callState?.canManageCall == canManageAtOpen && self.callState?.adminIds.contains(groupCall.accountContext.account.peerId) == isAdminAtOpen) {
+                                    let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
+                                }
                                 f(.default)
                             })))
                         }
                     }
-                } else {
+                } else if !localOnly {
                     if let muteState = muteState, muteState.mutedByYou {
                         items.append(.action(ContextMenuActionItem(text: environment.strings.VoiceChat_UnmuteForMe, icon: { theme in
                             return generateTintedImage(image: UIImage(bundleImageName: "Call/Context Menu/Unmute"), color: theme.actionSheet.primaryTextColor)
@@ -220,7 +322,9 @@ extension VideoChatScreenComponent.View {
                             guard let self, case let .group(groupCall) = self.currentCall else {
                                 return
                             }
-                            let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: false)
+                            if volumeSession == nil || (volumeSession === groupCall.localVolumeSession && self.callState?.canManageCall == canManageAtOpen && self.callState?.adminIds.contains(groupCall.accountContext.account.peerId) == isAdminAtOpen) {
+                                let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: false)
+                            }
                             f(.default)
                         })))
                     } else {
@@ -230,8 +334,9 @@ extension VideoChatScreenComponent.View {
                             guard let self, case let .group(groupCall) = self.currentCall else {
                                 return
                             }
-                            
-                            let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
+                            if volumeSession == nil || (volumeSession === groupCall.localVolumeSession && self.callState?.canManageCall == canManageAtOpen && self.callState?.adminIds.contains(groupCall.accountContext.account.peerId) == isAdminAtOpen) {
+                                let _ = groupCall.updateMuteState(peerId: peer.id, isMuted: true)
+                            }
                             f(.default)
                         })))
                     }
@@ -377,9 +482,9 @@ extension VideoChatScreenComponent.View {
             return items
         }
         
-        let items = muteStatePromise.get()
-        |> map { muteState -> [ContextMenuItem] in
-            return itemsForEntry(muteState)
+        let items = menuStatePromise.get()
+        |> map { muteState, isLocallyMuted -> [ContextMenuItem] in
+            return itemsForEntry(muteState, isLocallyMuted)
         }
         
         let presentationData = currentCall.accountContext.sharedContext.currentPresentationData.with({ $0 }).withUpdated(theme: environment.theme)

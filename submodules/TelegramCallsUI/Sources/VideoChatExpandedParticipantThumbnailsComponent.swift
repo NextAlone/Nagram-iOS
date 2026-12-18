@@ -20,6 +20,8 @@ final class VideoChatParticipantThumbnailComponent: Component {
     let isPresentation: Bool
     let isSelected: Bool
     let isSpeaking: Bool
+    // MARK: NAGRAM
+    let isLocallyMuted: Bool
     let displayVideo: Bool
     let interfaceOrientation: UIInterfaceOrientation
     let action: (() -> Void)?
@@ -32,6 +34,7 @@ final class VideoChatParticipantThumbnailComponent: Component {
         isPresentation: Bool,
         isSelected: Bool,
         isSpeaking: Bool,
+        isLocallyMuted: Bool = false,
         displayVideo: Bool,
         interfaceOrientation: UIInterfaceOrientation,
         action: (() -> Void)?,
@@ -43,6 +46,7 @@ final class VideoChatParticipantThumbnailComponent: Component {
         self.isPresentation = isPresentation
         self.isSelected = isSelected
         self.isSpeaking = isSpeaking
+        self.isLocallyMuted = isLocallyMuted
         self.displayVideo = displayVideo
         self.interfaceOrientation = interfaceOrientation
         self.action = action
@@ -66,6 +70,9 @@ final class VideoChatParticipantThumbnailComponent: Component {
             return false
         }
         if lhs.isSpeaking != rhs.isSpeaking {
+            return false
+        }
+        if lhs.isLocallyMuted != rhs.isLocallyMuted {
             return false
         }
         if lhs.displayVideo != rhs.displayVideo {
@@ -225,7 +232,8 @@ final class VideoChatParticipantThumbnailComponent: Component {
                 transition: transition,
                 component: AnyComponent(VideoChatMuteIconComponent(
                     color: .white,
-                    content: component.isPresentation ? .screenshare : .mute(isFilled: true, isMuted: component.participant.muteState != nil && !component.isSpeaking)
+                    // MARK: NAGRAM
+                    content: component.isPresentation ? .screenshare : .mute(isFilled: true, isMuted: (component.participant.muteState != nil || component.isLocallyMuted) && !component.isSpeaking)
                 )),
                 environment: {},
                 containerSize: CGSize(width: 36.0, height: 36.0)
@@ -482,6 +490,8 @@ final class VideoChatExpandedParticipantThumbnailsComponent: Component {
     let participants: [Participant]
     let selectedParticipant: Participant.Key?
     let speakingParticipants: Set<EnginePeer.Id>
+    // MARK: NAGRAM
+    let localVolumeRevision: Int
     let interfaceOrientation: UIInterfaceOrientation
     let updateSelectedParticipant: (Participant.Key) -> Void
     let contextAction: ((EnginePeer, ContextExtractedContentContainingView, ContextGesture) -> Void)?
@@ -493,6 +503,7 @@ final class VideoChatExpandedParticipantThumbnailsComponent: Component {
         participants: [Participant],
         selectedParticipant: Participant.Key?,
         speakingParticipants: Set<EnginePeer.Id>,
+        localVolumeRevision: Int = 0,
         interfaceOrientation: UIInterfaceOrientation,
         updateSelectedParticipant: @escaping (Participant.Key) -> Void,
         contextAction: ((EnginePeer, ContextExtractedContentContainingView, ContextGesture) -> Void)?
@@ -503,6 +514,7 @@ final class VideoChatExpandedParticipantThumbnailsComponent: Component {
         self.participants = participants
         self.selectedParticipant = selectedParticipant
         self.speakingParticipants = speakingParticipants
+        self.localVolumeRevision = localVolumeRevision
         self.interfaceOrientation = interfaceOrientation
         self.updateSelectedParticipant = updateSelectedParticipant
         self.contextAction = contextAction
@@ -525,6 +537,9 @@ final class VideoChatExpandedParticipantThumbnailsComponent: Component {
             return false
         }
         if lhs.speakingParticipants != rhs.speakingParticipants {
+            return false
+        }
+        if lhs.localVolumeRevision != rhs.localVolumeRevision {
             return false
         }
         if lhs.interfaceOrientation != rhs.interfaceOrientation {
@@ -660,8 +675,13 @@ final class VideoChatExpandedParticipantThumbnailsComponent: Component {
                     let participantKey = participant.key
                     
                     var isSpeaking = false
+                    var isLocallyMuted = false
                     if let participantPeer = participant.participant.peer {
                         isSpeaking = component.speakingParticipants.contains(participantPeer.id)
+                        // MARK: NAGRAM
+                        if case let .group(groupCall) = component.call {
+                            isLocallyMuted = groupCall.isLocallyMuted(peerId: participantPeer.id)
+                        }
                     }
                     
                     let _ = itemView.view.update(
@@ -673,6 +693,7 @@ final class VideoChatExpandedParticipantThumbnailsComponent: Component {
                             isPresentation: participant.isPresentation,
                             isSelected: component.selectedParticipant == participant.key,
                             isSpeaking: isSpeaking,
+                            isLocallyMuted: isLocallyMuted,
                             displayVideo: component.displayVideo,
                             interfaceOrientation: component.interfaceOrientation,
                             action: { [weak self] in

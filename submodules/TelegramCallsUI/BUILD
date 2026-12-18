@@ -61,6 +61,8 @@ swift_library(
         ":TelegramCallsUIBundle",
     ],
     deps = [
+        "//Nagram/Calls:NagramCalls", # MARK: NAGRAM
+        "//Nagram/Strings:NagramStrings", # MARK: NAGRAM
         "//submodules/SSignalKit/SSignalKit",
         "//submodules/Postbox:Postbox",
     	"//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
@@ -159,6 +161,7 @@ swift_library(
     ]),
     deps = [
         ":TelegramCallsUI",
+        "//Nagram/Calls:NagramCalls", # MARK: NAGRAM
         "//submodules/AccountContext:AccountContext",
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",
         "//submodules/ChatTitleActivityNode:ChatTitleActivityNode",

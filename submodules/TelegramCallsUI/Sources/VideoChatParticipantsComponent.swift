@@ -62,13 +62,16 @@ final class VideoChatParticipantsComponent: Component {
         let totalCount: Int
         let loadMoreToken: String?
         let inviteOptions: [InviteOption]
+        // MARK: NAGRAM
+        let localVolumeRevision: Int
         
-        init(myPeerId: EnginePeer.Id, participants: [GroupCallParticipantsContext.Participant], totalCount: Int, loadMoreToken: String?, inviteOptions: [InviteOption]) {
+        init(myPeerId: EnginePeer.Id, participants: [GroupCallParticipantsContext.Participant], totalCount: Int, loadMoreToken: String?, inviteOptions: [InviteOption], localVolumeRevision: Int = 0) {
             self.myPeerId = myPeerId
             self.participants = participants
             self.totalCount = totalCount
             self.loadMoreToken = loadMoreToken
             self.inviteOptions = inviteOptions
+            self.localVolumeRevision = localVolumeRevision
         }
         
         static func ==(lhs: Participants, rhs: Participants) -> Bool {
@@ -88,6 +91,9 @@ final class VideoChatParticipantsComponent: Component {
                 return false
             }
             if lhs.inviteOptions != rhs.inviteOptions {
+                return false
+            }
+            if lhs.localVolumeRevision != rhs.localVolumeRevision {
                 return false
             }
             return true
@@ -1104,8 +1110,13 @@ final class VideoChatParticipantsComponent: Component {
                 }
 
                 var isSpeaking = false
+                var isLocallyMuted = false
                 if let participantPeer = videoParticipant.participant.peer {
                     isSpeaking = component.speakingParticipants.contains(participantPeer.id)
+                    // MARK: NAGRAM
+                    if case let .group(groupCall) = component.call {
+                        isLocallyMuted = groupCall.isLocallyMuted(peerId: participantPeer.id)
+                    }
                 }
                 
                 let _ = itemView.view.update(
@@ -1118,6 +1129,7 @@ final class VideoChatParticipantsComponent: Component {
                         isMyPeer: videoParticipant.participant.peer?.id == component.participants?.myPeerId,
                         isPresentation: videoParticipant.isPresentation,
                         isSpeaking: isSpeaking,
+                        isLocallyMuted: isLocallyMuted,
                         maxVideoQuality: component.maxVideoQuality,
                         isExpanded: isItemExpanded,
                         isUIHidden: isItemUIHidden || self.isPinchToZoomActive,
@@ -1282,8 +1294,16 @@ final class VideoChatParticipantsComponent: Component {
                         if participant.id == .peer(component.call.accountContext.account.peerId) {
                             subtitle = PeerListItemComponent.Subtitle(text: component.strings.VoiceChat_You, color: .accent)
                         } else if let participantPeer = participant.peer, component.speakingParticipants.contains(participantPeer.id) {
-                            if let volume = participant.volume, volume / 100 != 100 {
-                                subtitle = PeerListItemComponent.Subtitle(text: component.strings.VoiceChat_StatusSpeakingVolume("\(volume / 100)%").string, color: .constructive)
+                            // MARK: NAGRAM
+                            let effectiveVolume: Int32?
+                            if case let .group(groupCall) = component.call {
+                                effectiveVolume = groupCall.playbackVolume(for: participant)
+                            } else {
+                                effectiveVolume = participant.volume
+                            }
+                            if let volume = effectiveVolume, volume / 100 != 100 {
+                                let percent = volume > 0 ? max(volume / 100, 1) : 0
+                                subtitle = PeerListItemComponent.Subtitle(text: component.strings.VoiceChat_StatusSpeakingVolume("\(percent)%").string, color: .constructive)
                             } else {
                                 subtitle = PeerListItemComponent.Subtitle(text: component.strings.VoiceChat_StatusSpeaking, color: .constructive)
                             }
@@ -1294,13 +1314,19 @@ final class VideoChatParticipantsComponent: Component {
                         }
                         
                         var isSpeaking = false
+                        var isLocallyMuted = false
                         if let participantPeer = participant.peer {
                             isSpeaking = component.speakingParticipants.contains(participantPeer.id)
+                            // MARK: NAGRAM
+                            if case let .group(groupCall) = component.call {
+                                isLocallyMuted = groupCall.isLocallyMuted(peerId: participantPeer.id)
+                            }
                         }
                         let rightAccessoryComponent: AnyComponent<Empty> = AnyComponent(VideoChatParticipantStatusComponent(
                             muteState: participant.muteState,
                             hasRaiseHand: participant.hasRaiseHand,
                             isSpeaking: isSpeaking,
+                            isLocallyMuted: isLocallyMuted,
                             theme: component.theme
                         ))
                         
@@ -1549,6 +1575,7 @@ final class VideoChatParticipantsComponent: Component {
                             return VideoChatExpandedParticipantThumbnailsComponent.Participant.Key(id: expandedVideoState.mainParticipant.id, isPresentation: expandedVideoState.mainParticipant.isPresentation)
                         },
                         speakingParticipants: component.speakingParticipants,
+                        localVolumeRevision: component.participants?.localVolumeRevision ?? 0, // MARK: NAGRAM
                         interfaceOrientation: component.interfaceOrientation,
                         updateSelectedParticipant: { [weak self] key in
                             guard let self, let component = self.component else {

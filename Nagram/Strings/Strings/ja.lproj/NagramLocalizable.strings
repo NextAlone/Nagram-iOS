@@ -788,3 +788,8 @@ iCloud キーチェーン同期を有効にすると、バックアップは他�
 "Nagram.ContactOriginalName.BotConfirm.Title" = "%@ で照会しますか？";
 "Nagram.ContactOriginalName.BotConfirm.Text" = "現在のアカウントから %1$@ に「/info %2$@」を送信して Telegram の元の名前を照会します。事前に %1$@ を開始（/start）しておいてください。";
 "Nagram.ContactOriginalName.BotConfirm.Action" = "照会";
+"Nagram.Voip.LocalVolume" = "ローカル音量のみ";
+"Nagram.Voip.LocalVolumeHint" = "音量とミュートはこの端末のみに適用されます";
+"Nagram.Voip.AdminVolumeHint" = "変更は他のメンバーにも影響する場合があります";
+"Nagram.Voip.SyncedVolumeHint" = "変更は Telegram に送信されます";
+"Nagram.Voip.ResetVolume" = "音量をリセット";
