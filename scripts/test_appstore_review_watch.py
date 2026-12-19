@@ -1,0 +1,156 @@
+import importlib.util
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+
+SCRIPT_PATH = os.path.join(os.path.dirname(__file__), "ci-appstore-review-watch.py")
+spec = importlib.util.spec_from_file_location("review_watch", SCRIPT_PATH)
+review_watch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(review_watch)
+
+
+def make_version(
+    vid="v1",
+    version="13.5",
+    build="283672",
+    app_store_state="WAITING_FOR_REVIEW",
+    created_at="2026-12-19T10:00:00Z",
+    submission_state="",
+    submitted_at="",
+):
+    return {
+        "id": vid,
+        "version": version,
+        "build": build,
+        "app_store_state": app_store_state,
+        "created_at": created_at,
+        "submission_id": "sub1" if submission_state or submitted_at else "",
+        "submission_state": submission_state,
+        "submitted_at": submitted_at,
+    }
+
+
+class ReviewWatchTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+
+    def test_cold_start_seeds_terminal_versions_silently(self):
+        versions = [
+            make_version(vid="old1", version="13.2.1", app_store_state="READY_FOR_DISTRIBUTION"),
+            make_version(vid="old2", version="13.2", app_store_state="READY_FOR_SALE"),
+            make_version(vid="old3", version="13.1", app_store_state="REJECTED", submitted_at="2026-12-01T00:00:00Z"),
+        ]
+        events, state = review_watch.evaluate_versions(versions, {}, self.now)
+        self.assertEqual(events, [])
+        self.assertTrue(state["versions"]["old1"]["notified_live"])
+        self.assertTrue(state["versions"]["old2"]["notified_live"])
+        self.assertTrue(state["versions"]["old3"]["notified_rejection_key"])
+
+    def test_cold_start_alerts_stuck_review_once(self):
+        submitted = (self.now - timedelta(hours=73)).isoformat().replace("+00:00", "Z")
+        versions = [
+            make_version(
+                vid="v1",
+                app_store_state="WAITING_FOR_REVIEW",
+                submission_state="WAITING_FOR_REVIEW",
+                submitted_at=submitted,
+            )
+        ]
+        events, state = review_watch.evaluate_versions(versions, {}, self.now, stuck_hours=72)
+        self.assertEqual([e["kind"] for e in events], ["stuck_72h"])
+
+        events2, _ = review_watch.evaluate_versions(versions, state, self.now + timedelta(hours=1), stuck_hours=72)
+        self.assertEqual(events2, [])
+
+    def test_waiting_to_in_review_under_threshold_emits_nothing(self):
+        submitted = (self.now - timedelta(hours=10)).isoformat().replace("+00:00", "Z")
+        v_waiting = [make_version(app_store_state="WAITING_FOR_REVIEW", submitted_at=submitted)]
+        events, state = review_watch.evaluate_versions(v_waiting, {}, self.now)
+        self.assertEqual(events, [])
+
+        v_review = [make_version(app_store_state="IN_REVIEW", submitted_at=submitted)]
+        events2, _ = review_watch.evaluate_versions(v_review, state, self.now + timedelta(hours=2))
+        self.assertEqual(events2, [])
+
+    def test_in_review_to_live_emits_once(self):
+        submitted = (self.now - timedelta(hours=5)).isoformat().replace("+00:00", "Z")
+        _, state = review_watch.evaluate_versions(
+            [make_version(app_store_state="IN_REVIEW", submitted_at=submitted)], {}, self.now
+        )
+        live = [make_version(app_store_state="READY_FOR_DISTRIBUTION", submitted_at=submitted)]
+        events, state = review_watch.evaluate_versions(live, state, self.now + timedelta(hours=1))
+        self.assertEqual([e["kind"] for e in events], ["approved_live"])
+
+        events2, _ = review_watch.evaluate_versions(live, state, self.now + timedelta(hours=2))
+        self.assertEqual(events2, [])
+
+    def test_pending_developer_release_then_live(self):
+        submitted = (self.now - timedelta(hours=5)).isoformat().replace("+00:00", "Z")
+        _, state = review_watch.evaluate_versions(
+            [make_version(app_store_state="IN_REVIEW", submitted_at=submitted)], {}, self.now
+        )
+        pending = [make_version(app_store_state="PENDING_DEVELOPER_RELEASE", submitted_at=submitted)]
+        events, state = review_watch.evaluate_versions(pending, state, self.now + timedelta(hours=1))
+        self.assertEqual([e["kind"] for e in events], ["approved_pending_release"])
+
+        events_dup, state = review_watch.evaluate_versions(pending, state, self.now + timedelta(hours=2))
+        self.assertEqual(events_dup, [])
+
+        live = [make_version(app_store_state="READY_FOR_SALE", submitted_at=submitted)]
+        events_live, state = review_watch.evaluate_versions(live, state, self.now + timedelta(hours=3))
+        self.assertEqual([e["kind"] for e in events_live], ["approved_live"])
+
+    def test_rejections_and_resubmission_reset(self):
+        submitted1 = (self.now - timedelta(hours=4)).isoformat().replace("+00:00", "Z")
+        _, state = review_watch.evaluate_versions(
+            [make_version(app_store_state="IN_REVIEW", submitted_at=submitted1)], {}, self.now
+        )
+        for app_state, sub_state in [
+            ("REJECTED", "UNRESOLVED_ISSUES"),
+            ("METADATA_REJECTED", ""),
+            ("INVALID_BINARY", ""),
+            ("IN_REVIEW", "UNRESOLVED_ISSUES"),
+        ]:
+            events, next_state = review_watch.evaluate_versions(
+                [make_version(app_store_state=app_state, submission_state=sub_state, submitted_at=submitted1)],
+                state,
+                self.now + timedelta(hours=1),
+            )
+            self.assertEqual([e["kind"] for e in events], ["rejected"], f"failed for {(app_state, sub_state)}")
+            dup, _ = review_watch.evaluate_versions(
+                [make_version(app_store_state=app_state, submission_state=sub_state, submitted_at=submitted1)],
+                next_state,
+                self.now + timedelta(hours=2),
+            )
+            self.assertEqual(dup, [])
+
+        rejected = [make_version(app_store_state="REJECTED", submitted_at=submitted1)]
+        _, state = review_watch.evaluate_versions(rejected, state, self.now + timedelta(hours=1))
+
+        submitted2 = (self.now + timedelta(hours=5)).isoformat().replace("+00:00", "Z")
+        resubmitted = [make_version(app_store_state="WAITING_FOR_REVIEW", submitted_at=submitted2)]
+        events_re, state = review_watch.evaluate_versions(resubmitted, state, self.now + timedelta(hours=6))
+        self.assertEqual(events_re, [])
+
+        events_stuck, _ = review_watch.evaluate_versions(resubmitted, state, self.now + timedelta(hours=78))
+        self.assertEqual([e["kind"] for e in events_stuck], ["stuck_72h"])
+
+    def test_brand_new_version_going_live_emits_approved_live(self):
+        _, state = review_watch.evaluate_versions(
+            [make_version(vid="old", version="13.2.1", app_store_state="READY_FOR_DISTRIBUTION")], {}, self.now
+        )
+        new_created = (self.now + timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+        events, _ = review_watch.evaluate_versions(
+            [
+                make_version(vid="old", version="13.2.1", app_store_state="READY_FOR_DISTRIBUTION"),
+                make_version(vid="new", version="13.5", build="283672", app_store_state="READY_FOR_DISTRIBUTION", created_at=new_created),
+            ],
+            state,
+            self.now + timedelta(minutes=30),
+        )
+        self.assertEqual([e["kind"] for e in events], ["approved_live"])
+        self.assertEqual(events[0]["version"], "13.5")
+
+
+if __name__ == "__main__":
+    unittest.main()

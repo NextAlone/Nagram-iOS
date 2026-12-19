@@ -1,0 +1,170 @@
+name: App Store Review Watch (Nagram)
+
+# Polls App Store Connect API every 30 minutes (or on demand):
+#   - Approved & live (READY_FOR_DISTRIBUTION / READY_FOR_SALE): announces to
+#     @nagram_assets and copies to @nagram_channel, plus optional alert to
+#     NAGRAM_REVIEW_ALERT_CHAT_ID.
+#   - Approved pending developer release, rejected / unresolved issues, or
+#     still in review/waiting >= 72h: sends a private alert to
+#     NAGRAM_REVIEW_ALERT_CHAT_ID via NAGRAM_CHANNEL_BOT_TOKEN.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check status only without sending notifications or saving state
+        type: boolean
+        default: false
+      stuck_hours:
+        description: Hours before sending a stuck-review alert
+        type: string
+        default: '72'
+
+concurrency:
+  group: appstore-review-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Check App Store Review
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      APPSTORE_ID: "6781000861"
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      NAGRAM_CHANNEL_BOT_TOKEN: ${{ secrets.NAGRAM_CHANNEL_BOT_TOKEN }}
+      NAGRAM_REVIEW_ALERT_CHAT_ID: ${{ vars.NAGRAM_REVIEW_ALERT_CHAT_ID }}
+      ASSETS_CHAT_ID: ${{ vars.NAGRAM_CHANNEL_ASSETS_CHAT_ID }}
+      OFFICIAL_CHAT_ID: ${{ vars.NAGRAM_CHANNEL_CHAT_ID }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      STUCK_HOURS: ${{ inputs.stuck_hours || '72' }}
+
+    steps:
+      - name: Checkout scripts and release notes
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci-appstore-review-watch.py
+            docs/nagram/releases
+
+      - name: Install cryptography
+        run: python3 -c 'import cryptography' 2>/dev/null || pip install --quiet cryptography
+
+      - name: Write App Store Connect API key
+        env:
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8_BASE64" ]; then
+            echo "::error::ASC_KEY_ID, ASC_ISSUER_ID or ASC_KEY_P8_BASE64 is missing."
+            exit 1
+          fi
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$KEY_DIR"
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 -d > "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Restore monitor state
+        uses: actions/cache/restore@v4
+        with:
+          path: .review-watch-state.json
+          key: appstore-review-watch-${{ github.run_id }}
+          restore-keys: |
+            appstore-review-watch-
+
+      - name: Check App Store Connect review status
+        id: check
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --app-id "$APPSTORE_ID"
+            --state-file .review-watch-state.json
+            --stuck-hours "$STUCK_HOURS"
+            --summary-file "$GITHUB_STEP_SUMMARY"
+            --approved-output "$RUNNER_TEMP/approved.json"
+          )
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 scripts/ci-appstore-review-watch.py "${ARGS[@]}"
+
+      - name: Prepare public announcement for approved release
+        id: publish_meta
+        if: steps.check.outputs.has_approved_live == 'true' && env.DRY_RUN != 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.approved_version }}
+          BUILD: ${{ steps.check.outputs.approved_build }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NAGRAM_CHANNEL_BOT_TOKEN" ] || [ -z "$ASSETS_CHAT_ID$OFFICIAL_CHAT_ID" ]; then
+            echo "::warning::Channel bot token or chat IDs missing; skipping public approval post."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHAT_ID="${ASSETS_CHAT_ID:-$OFFICIAL_CHAT_ID}"
+          COPY_TO=""
+          if [ -n "$ASSETS_CHAT_ID" ] && [ "$OFFICIAL_CHAT_ID" != "$ASSETS_CHAT_ID" ]; then
+            COPY_TO="$OFFICIAL_CHAT_ID"
+          fi
+          SOURCE="docs/nagram/releases/appstore/$VERSION.md"
+          NOTES="$RUNNER_TEMP/approved-notes.md"
+          {
+            echo "**已通过 App Store 审核，现可在 App Store 更新。**"
+            if [ -f "$SOURCE" ]; then
+              echo
+              cat "$SOURCE"
+            fi
+          } > "$NOTES"
+          NOTES_EN=""
+          SOURCE_EN="docs/nagram/releases/appstore/$VERSION.en.md"
+          if [ -f "$SOURCE_EN" ]; then
+            NOTES_EN="$RUNNER_TEMP/approved-notes.en.md"
+            {
+              echo "**Approved by App Store review. The update is now available on the App Store.**"
+              echo
+              cat "$SOURCE_EN"
+            } > "$NOTES_EN"
+          fi
+          {
+            echo "ready=true"
+            echo "chat=$CHAT_ID"
+            echo "copy=$COPY_TO"
+            echo "version=$VERSION"
+            echo "build=$BUILD"
+            echo "notes=$NOTES"
+            echo "notes_en=$NOTES_EN"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Announce approved release to channels
+        if: steps.publish_meta.outputs.ready == 'true'
+        uses: NextAlone/NagramActionRelated/channel-publish@f6be16850f0f7eddbc0fa3db6561bd3abde0a8ea
+        with:
+          bot-token: ${{ secrets.NAGRAM_CHANNEL_BOT_TOKEN }}
+          api-id: ${{ secrets.TELEGRAM_API_ID }}
+          api-hash: ${{ secrets.TELEGRAM_API_HASH }}
+          chat-id: ${{ steps.publish_meta.outputs.chat }}
+          copy-to: ${{ steps.publish_meta.outputs.copy }}
+          title: Nagram iOS
+          version: ${{ steps.publish_meta.outputs.version }}
+          build: ${{ steps.publish_meta.outputs.build }}
+          hashtags: ios release
+          notes-file: ${{ steps.publish_meta.outputs.notes }}
+          notes-en-file: ${{ steps.publish_meta.outputs.notes_en }}
+          buttons: |
+            *App Store=https://apps.apple.com/app/id${{ env.APPSTORE_ID }} | danger:问题反馈=https://t.me/OrIssuesBot
+
+      - name: Save monitor state
+        if: steps.check.outputs.state_changed == 'true' && env.DRY_RUN != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .review-watch-state.json
+          key: appstore-review-watch-${{ github.run_id }}
+
+      - name: Remove App Store Connect API key
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect/private_keys"

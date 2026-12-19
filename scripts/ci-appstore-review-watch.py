@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""Polls App Store Connect API for iOS App Store review state changes and emits
+alerts for approvals, rejections, and reviews stuck beyond a threshold (default
+72 hours).
+
+Public channel announcements for newly live versions are handed off to the
+workflow via --approved-output; private alerts (rejected, pending developer
+release, stuck >= stuck_hours, and optional live confirmation) are sent to
+NAGRAM_REVIEW_ALERT_CHAT_ID via NAGRAM_CHANNEL_BOT_TOKEN.
+"""
+
+import argparse
+import base64
+import html
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+API = "https://api.appstoreconnect.apple.com"
+DEFAULT_APP_ID = "6781000861"
+
+IN_PROGRESS_STATES = {"WAITING_FOR_REVIEW", "IN_REVIEW"}
+APPROVED_LIVE_STATES = {"READY_FOR_DISTRIBUTION", "READY_FOR_SALE"}
+APPROVED_PENDING_RELEASE_STATES = {"PENDING_DEVELOPER_RELEASE"}
+REJECTED_STATES = {"REJECTED", "METADATA_REJECTED", "INVALID_BINARY"}
+SUBMISSION_REJECTED_STATES = {"UNRESOLVED_ISSUES"}
+
+STATE_LABELS = {
+    "WAITING_FOR_REVIEW": "等待审核 (WAITING_FOR_REVIEW)",
+    "IN_REVIEW": "正在审核 (IN_REVIEW)",
+    "PENDING_DEVELOPER_RELEASE": "已过审，待手动发布 (PENDING_DEVELOPER_RELEASE)",
+    "READY_FOR_DISTRIBUTION": "已过审上架 (READY_FOR_DISTRIBUTION)",
+    "READY_FOR_SALE": "已过审上架 (READY_FOR_SALE)",
+    "REJECTED": "已拒审 (REJECTED)",
+    "METADATA_REJECTED": "元数据被拒 (METADATA_REJECTED)",
+    "INVALID_BINARY": "二进制无效 (INVALID_BINARY)",
+    "DEVELOPER_REJECTED": "开发者已撤回 (DEVELOPER_REJECTED)",
+    "PREPARE_FOR_SUBMISSION": "准备提交 (PREPARE_FOR_SUBMISSION)",
+    "PROCESSING_FOR_DISTRIBUTION": "正在处理分发 (PROCESSING_FOR_DISTRIBUTION)",
+    "PENDING_APPLE_RELEASE": "已过审，等待苹果发布 (PENDING_APPLE_RELEASE)",
+    "UNRESOLVED_ISSUES": "存在未解决问题 (UNRESOLVED_ISSUES)",
+}
+
+
+def warn(message):
+    print(f"::warning::{message}", flush=True)
+
+
+def fail(message):
+    print(f"::error::{message}", file=sys.stderr, flush=True)
+    sys.exit(1)
+
+
+def parse_iso(value):
+    if not value:
+        return None
+    normalized = value.strip()
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
+    dt = datetime.fromisoformat(normalized)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def format_duration(hours):
+    total_minutes = max(0, int(round(hours * 60)))
+    days, rem = divmod(total_minutes, 24 * 60)
+    hrs, mins = divmod(rem, 60)
+    parts = []
+    if days:
+        parts.append(f"{days}天")
+    if hrs or days:
+        parts.append(f"{hrs}小时")
+    if not days and mins:
+        parts.append(f"{mins}分钟")
+    return "".join(parts) or "0分钟"
+
+
+class Client:
+    def __init__(self):
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+        self.key_id = os.environ["ASC_KEY_ID"]
+        self.issuer = os.environ["ASC_ISSUER_ID"]
+        key_path = os.environ.get("ASC_KEY_P8_PATH") or os.path.expanduser(
+            f"~/.appstoreconnect/private_keys/AuthKey_{self.key_id}.p8"
+        )
+        with open(key_path, "rb") as file:
+            self.key = load_pem_private_key(file.read(), password=None)
+
+    def token(self):
+        from cryptography.hazmat.primitives.asymmetric.ec import ECDSA
+        from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+        from cryptography.hazmat.primitives.hashes import SHA256
+
+        def encode(data):
+            return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+        now = int(time.time())
+        header = encode(
+            json.dumps({"alg": "ES256", "kid": self.key_id, "typ": "JWT"}).encode()
+        )
+        payload = encode(
+            json.dumps({
+                "iss": self.issuer,
+                "iat": now,
+                "exp": now + 600,
+                "aud": "appstoreconnect-v1",
+            }).encode()
+        )
+        message = header + b"." + payload
+        r, s = decode_dss_signature(self.key.sign(message, ECDSA(SHA256())))
+        signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+        return (message + b"." + encode(signature)).decode()
+
+    def request(self, method, path, query=None):
+        url = API + path
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        request = urllib.request.Request(
+            url,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {self.token()}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                content = response.read()
+                return response.status, json.loads(content) if content else {}
+        except urllib.error.HTTPError as error:
+            return error.code, {"_body": error.read().decode(errors="replace")}
+
+
+def fetch_versions(client, app_id):
+    status, versions_resp = client.request(
+        "GET",
+        f"/v1/apps/{app_id}/appStoreVersions",
+        {
+            "filter[platform]": "IOS",
+            "limit": 5,
+            "include": "build",
+            "fields[appStoreVersions]": "versionString,appStoreState,createdDate,build",
+            "fields[builds]": "version",
+        },
+    )
+    if status != 200:
+        fail(f"Reading appStoreVersions returned {status}: {versions_resp.get('_body', '')}")
+
+    builds_by_id = {}
+    for item in versions_resp.get("included") or []:
+        if item.get("type") == "builds":
+            builds_by_id[item["id"]] = (item.get("attributes") or {}).get("version") or ""
+
+    sub_status, subs_resp = client.request(
+        "GET",
+        f"/v1/apps/{app_id}/reviewSubmissions",
+        {
+            "filter[platform]": "IOS",
+            "limit": 10,
+            "include": "appStoreVersionForReview",
+            "fields[reviewSubmissions]": "state,submittedDate,appStoreVersionForReview",
+        },
+    )
+    if sub_status != 200:
+        warn(f"Reading reviewSubmissions returned {sub_status}: {subs_resp.get('_body', '')}")
+        subs_resp = {}
+
+    submissions_by_version = {}
+    for sub in subs_resp.get("data") or []:
+        attrs = sub.get("attributes") or {}
+        rel = ((sub.get("relationships") or {}).get("appStoreVersionForReview") or {}).get("data")
+        if not rel or not rel.get("id"):
+            continue
+        version_id = rel["id"]
+        submitted_at = attrs.get("submittedDate") or ""
+        candidate = {
+            "submission_id": sub["id"],
+            "submission_state": attrs.get("state") or "",
+            "submitted_at": submitted_at,
+        }
+        existing = submissions_by_version.get(version_id)
+        if existing is None or (parse_iso(submitted_at) or datetime.min.replace(tzinfo=timezone.utc)) >= (
+            parse_iso(existing["submitted_at"]) or datetime.min.replace(tzinfo=timezone.utc)
+        ):
+            submissions_by_version[version_id] = candidate
+
+    results = []
+    for item in versions_resp.get("data") or []:
+        version_id = item["id"]
+        attrs = item.get("attributes") or {}
+        build_rel = ((item.get("relationships") or {}).get("build") or {}).get("data")
+        build_number = builds_by_id.get(build_rel["id"], "") if build_rel and build_rel.get("id") else ""
+        sub = submissions_by_version.get(version_id) or {}
+        results.append({
+            "id": version_id,
+            "version": attrs.get("versionString") or "",
+            "build": build_number,
+            "app_store_state": attrs.get("appStoreState") or "",
+            "created_at": attrs.get("createdDate") or "",
+            "submission_id": sub.get("submission_id") or "",
+            "submission_state": sub.get("submission_state") or "",
+            "submitted_at": sub.get("submitted_at") or "",
+        })
+    return results
+
+
+def _elapsed_hours(record, now):
+    anchor = parse_iso(record.get("submitted_at")) or parse_iso(record.get("created_at"))
+    if anchor is None:
+        return None
+    return max(0.0, (now - anchor).total_seconds() / 3600.0)
+
+
+def _is_rejected(record):
+    return (
+        record.get("app_store_state") in REJECTED_STATES
+        or record.get("submission_state") in SUBMISSION_REJECTED_STATES
+    )
+
+
+def evaluate_versions(versions, prev_state, now, stuck_hours=72.0):
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    else:
+        now = now.astimezone(timezone.utc)
+
+    prev_versions = (prev_state or {}).get("versions") or {}
+    last_checked_at = parse_iso((prev_state or {}).get("last_checked_at"))
+    is_cold_start = not bool(prev_versions)
+
+    next_versions = dict(prev_versions)
+    events = []
+
+    for record in versions:
+        vid = record["id"]
+        app_state = record.get("app_store_state") or ""
+        sub_state = record.get("submission_state") or ""
+        submitted_at = record.get("submitted_at") or ""
+        created_at = record.get("created_at") or ""
+        stuck_key = submitted_at or created_at
+        rejection_key = f"{app_state}|{sub_state}|{submitted_at}"
+
+        prev = dict(prev_versions.get(vid) or {})
+        entry = {
+            "version": record.get("version") or "",
+            "build": record.get("build") or "",
+            "app_store_state": app_state,
+            "submission_state": sub_state,
+            "submitted_at": submitted_at,
+            "created_at": created_at,
+            "notified_live": bool(prev.get("notified_live")),
+            "notified_pending_release": bool(prev.get("notified_pending_release")),
+            "notified_rejection_key": prev.get("notified_rejection_key") or "",
+            "notified_stuck_key": prev.get("notified_stuck_key") or "",
+        }
+
+        elapsed = _elapsed_hours(record, now)
+
+        if is_cold_start:
+            if app_state in APPROVED_LIVE_STATES:
+                entry["notified_live"] = True
+            if app_state in APPROVED_PENDING_RELEASE_STATES:
+                entry["notified_pending_release"] = True
+            if _is_rejected(record):
+                entry["notified_rejection_key"] = rejection_key
+            if app_state in IN_PROGRESS_STATES and elapsed is not None and elapsed >= stuck_hours:
+                entry["notified_stuck_key"] = stuck_key
+                events.append({
+                    "kind": "stuck_72h",
+                    "version": entry["version"],
+                    "build": entry["build"],
+                    "app_store_state": app_state,
+                    "submission_state": sub_state,
+                    "submitted_at": submitted_at or created_at,
+                    "elapsed_hours": round(elapsed, 1),
+                })
+        else:
+            is_new = vid not in prev_versions
+            created_dt = parse_iso(created_at)
+            is_new_after_last_check = bool(
+                is_new and last_checked_at is not None and created_dt is not None and created_dt > last_checked_at
+            )
+            prev_app_state = prev.get("app_store_state") or ""
+
+            if app_state in APPROVED_LIVE_STATES:
+                if not entry["notified_live"] and (not is_new or is_new_after_last_check):
+                    entry["notified_live"] = True
+                    events.append({
+                        "kind": "approved_live",
+                        "version": entry["version"],
+                        "build": entry["build"],
+                        "app_store_state": app_state,
+                        "submission_state": sub_state,
+                        "submitted_at": submitted_at or created_at,
+                        "elapsed_hours": round(elapsed, 1) if elapsed is not None else None,
+                    })
+                elif is_new:
+                    entry["notified_live"] = True
+
+            elif app_state in APPROVED_PENDING_RELEASE_STATES:
+                if not entry["notified_pending_release"] and (not is_new or is_new_after_last_check):
+                    entry["notified_pending_release"] = True
+                    events.append({
+                        "kind": "approved_pending_release",
+                        "version": entry["version"],
+                        "build": entry["build"],
+                        "app_store_state": app_state,
+                        "submission_state": sub_state,
+                        "submitted_at": submitted_at or created_at,
+                        "elapsed_hours": round(elapsed, 1) if elapsed is not None else None,
+                    })
+                elif is_new:
+                    entry["notified_pending_release"] = True
+
+            elif _is_rejected(record):
+                if entry["notified_rejection_key"] != rejection_key and (not is_new or is_new_after_last_check):
+                    entry["notified_rejection_key"] = rejection_key
+                    events.append({
+                        "kind": "rejected",
+                        "version": entry["version"],
+                        "build": entry["build"],
+                        "app_store_state": app_state,
+                        "submission_state": sub_state,
+                        "submitted_at": submitted_at or created_at,
+                        "elapsed_hours": round(elapsed, 1) if elapsed is not None else None,
+                    })
+                elif is_new:
+                    entry["notified_rejection_key"] = rejection_key
+
+            elif app_state in IN_PROGRESS_STATES:
+                if prev_app_state != app_state or prev.get("submitted_at") != submitted_at:
+                    if prev.get("submitted_at") != submitted_at:
+                        entry["notified_rejection_key"] = ""
+                        entry["notified_stuck_key"] = ""
+                if elapsed is not None and elapsed >= stuck_hours and entry["notified_stuck_key"] != stuck_key:
+                    entry["notified_stuck_key"] = stuck_key
+                    events.append({
+                        "kind": "stuck_72h",
+                        "version": entry["version"],
+                        "build": entry["build"],
+                        "app_store_state": app_state,
+                        "submission_state": sub_state,
+                        "submitted_at": submitted_at or created_at,
+                        "elapsed_hours": round(elapsed, 1),
+                    })
+
+        next_versions[vid] = entry
+
+    next_state = {
+        "last_checked_at": now.isoformat(),
+        "versions": next_versions,
+    }
+    return events, next_state
+
+
+def format_alert_html(event, app_id, stuck_hours):
+    version = html.escape(event.get("version") or "unknown")
+    build = html.escape(event.get("build") or "-")
+    state = event.get("app_store_state") or ""
+    sub_state = event.get("submission_state") or ""
+    state_label = html.escape(STATE_LABELS.get(state, state or "未知"))
+    sub_line = f"\n提交状态：{html.escape(STATE_LABELS.get(sub_state, sub_state))}" if sub_state else ""
+    elapsed = event.get("elapsed_hours")
+    elapsed_line = f"\n已耗时：{html.escape(format_duration(elapsed))}" if elapsed is not None else ""
+    submitted = html.escape(event.get("submitted_at") or "-")
+    kind = event["kind"]
+
+    if kind == "approved_live":
+        header = "✅ <b>App Store 已过审上架</b>"
+    elif kind == "approved_pending_release":
+        header = "✅ <b>App Store 已过审（待手动发布）</b>"
+    elif kind == "rejected":
+        header = "❌ <b>App Store 审核被拒 / 有未解决问题</b>"
+    elif kind == "stuck_72h":
+        header = f"⏰ <b>App Store 审核已超过 {int(stuck_hours) if float(stuck_hours).is_integer() else stuck_hours} 小时</b>"
+    else:
+        header = f"ℹ️ <b>App Store 审核状态：{html.escape(kind)}</b>"
+
+    tail = ""
+    if kind == "rejected":
+        tail = "\n\n请前往 App Store Connect Resolution Center 查看拒审原因。"
+    elif kind == "approved_pending_release":
+        tail = "\n\n请前往 App Store Connect 手动点击发布；发布后会自动公告到频道。"
+
+    return (
+        f"{header}\n\n"
+        f"版本：<code>{version} ({build})</code>\n"
+        f"状态：{state_label}{sub_line}\n"
+        f"提交时间：<code>{submitted}</code>{elapsed_line}"
+        f"{tail}"
+    )
+
+
+def send_telegram_alert(bot_token, chat_id, text, app_id):
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": {
+            "inline_keyboard": [[
+                {
+                    "text": "打开 App Store Connect",
+                    "url": f"https://appstoreconnect.apple.com/apps/{app_id}/distribution/ios/version/inflight",
+                }
+            ]]
+        },
+    }
+    request = urllib.request.Request(
+        url,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+        data=json.dumps(payload).encode("utf-8"),
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        body = json.loads(response.read().decode("utf-8"))
+        if not body.get("ok"):
+            fail(f"Telegram sendMessage failed: {body}")
+
+
+def build_summary_markdown(versions, events, now, stuck_hours, dry_run):
+    lines = [
+        f"### App Store 审核监控{'（dry-run）' if dry_run else ''}",
+        "",
+        f"检查时间：`{now.strftime('%Y-%m-%d %H:%M:%S UTC')}` · 超时阈值：`{stuck_hours:g}` 小时",
+        "",
+        "| 版本 | Build | App Store 状态 | 提交状态 | 提交/创建时间 | 已耗时 |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for record in versions:
+        elapsed = _elapsed_hours(record, now)
+        elapsed_text = format_duration(elapsed) if elapsed is not None else "-"
+        ts = record.get("submitted_at") or record.get("created_at") or "-"
+        lines.append(
+            f"| {record.get('version') or '-'} "
+            f"| {record.get('build') or '-'} "
+            f"| `{record.get('app_store_state') or '-'}` "
+            f"| `{record.get('submission_state') or '-'}` "
+            f"| `{ts}` "
+            f"| {elapsed_text} |"
+        )
+    lines.append("")
+    if events:
+        lines.append("#### 触发事件")
+        for event in events:
+            lines.append(f"- `{event['kind']}` — `{event.get('version')} ({event.get('build') or '-'})`")
+    else:
+        lines.append("本次检查无新提醒事件。")
+    return "\n".join(lines) + "\n"
+
+
+def _strip_timestamp(state):
+    return {k: v for k, v in (state or {}).items() if k != "last_checked_at"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app-id", default=DEFAULT_APP_ID)
+    parser.add_argument("--state-file", required=True)
+    parser.add_argument("--stuck-hours", type=float, default=72.0)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--summary-file", default="")
+    parser.add_argument("--approved-output", default="")
+    args = parser.parse_args()
+
+    now = datetime.now(timezone.utc)
+    prev_state = {}
+    if os.path.exists(args.state_file):
+        with open(args.state_file, encoding="utf-8") as file:
+            prev_state = json.load(file)
+
+    client = Client()
+    versions = fetch_versions(client, args.app_id)
+    events, next_state = evaluate_versions(versions, prev_state, now, stuck_hours=args.stuck_hours)
+
+    summary_md = build_summary_markdown(versions, events, now, args.stuck_hours, args.dry_run)
+    print(summary_md, flush=True)
+    if args.summary_file:
+        with open(args.summary_file, "a", encoding="utf-8") as file:
+            file.write(summary_md)
+
+    approved_live = [
+        {"version": e["version"], "build": e["build"]}
+        for e in events
+        if e["kind"] == "approved_live"
+    ]
+    if args.approved_output:
+        with open(args.approved_output, "w", encoding="utf-8") as file:
+            json.dump(approved_live, file, ensure_ascii=False, indent=2)
+
+    state_changed = _strip_timestamp(prev_state) != _strip_timestamp(next_state)
+    gh_output = os.environ.get("GITHUB_OUTPUT")
+    if gh_output:
+        with open(gh_output, "a", encoding="utf-8") as file:
+            file.write(f"state_changed={'true' if state_changed else 'false'}\n")
+            file.write(f"has_approved_live={'true' if approved_live else 'false'}\n")
+            if approved_live:
+                file.write(f"approved_version={approved_live[0]['version']}\n")
+                file.write(f"approved_build={approved_live[0]['build']}\n")
+
+    if args.dry_run:
+        return
+
+    bot_token = os.environ.get("NAGRAM_CHANNEL_BOT_TOKEN") or ""
+    alert_chat_id = os.environ.get("NAGRAM_REVIEW_ALERT_CHAT_ID") or ""
+
+    if events:
+        if not bot_token or not alert_chat_id:
+            warn(
+                "NAGRAM_CHANNEL_BOT_TOKEN or NAGRAM_REVIEW_ALERT_CHAT_ID is not set; "
+                "skipping private Telegram review alerts."
+            )
+        else:
+            for event in events:
+                message = format_alert_html(event, args.app_id, args.stuck_hours)
+                send_telegram_alert(bot_token, alert_chat_id, message, args.app_id)
+                print(f"Sent alert ({event['kind']}) for {event['version']} ({event['build']})", flush=True)
+
+    if state_changed:
+        parent = os.path.dirname(os.path.abspath(args.state_file))
+        os.makedirs(parent, exist_ok=True)
+        with open(args.state_file, "w", encoding="utf-8") as file:
+            json.dump(next_state, file, ensure_ascii=False, indent=2, sort_keys=True)
+
+
+if __name__ == "__main__":
+    main()
