@@ -151,6 +151,18 @@ class ReviewWatchTests(unittest.TestCase):
         self.assertEqual([e["kind"] for e in events], ["approved_live"])
         self.assertEqual(events[0]["version"], "13.5")
 
+    def test_private_alert_events_excludes_approved_live(self):
+        events = [
+            {"kind": "approved_live"},
+            {"kind": "approved_pending_release"},
+            {"kind": "rejected"},
+            {"kind": "stuck_72h"},
+        ]
+        self.assertEqual(
+            [e["kind"] for e in review_watch.private_alert_events(events)],
+            ["approved_pending_release", "rejected", "stuck_72h"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

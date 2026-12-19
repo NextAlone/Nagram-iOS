@@ -2,8 +2,9 @@ name: App Store Review Watch (Nagram)
 
 # Polls App Store Connect API every 30 minutes (or on demand):
 #   - Approved & live (READY_FOR_DISTRIBUTION / READY_FOR_SALE): announces to
-#     @nagram_assets and copies to @nagram_channel, plus optional alert to
-#     NAGRAM_REVIEW_ALERT_CHAT_ID.
+#     @nagram_assets and copies to @nagram_channel (which syncs to the linked
+#     group automatically, so no separate alert is sent to
+#     NAGRAM_REVIEW_ALERT_CHAT_ID).
 #   - Approved pending developer release, rejected / unresolved issues, or
 #     still in review/waiting >= 72h: sends a private alert to
 #     NAGRAM_REVIEW_ALERT_CHAT_ID via NAGRAM_CHANNEL_BOT_TOKEN.

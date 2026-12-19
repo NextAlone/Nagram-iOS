@@ -5,8 +5,8 @@ alerts for approvals, rejections, and reviews stuck beyond a threshold (default
 
 Public channel announcements for newly live versions are handed off to the
 workflow via --approved-output; private alerts (rejected, pending developer
-release, stuck >= stuck_hours, and optional live confirmation) are sent to
-NAGRAM_REVIEW_ALERT_CHAT_ID via NAGRAM_CHANNEL_BOT_TOKEN.
+release, and stuck >= stuck_hours) are sent to NAGRAM_REVIEW_ALERT_CHAT_ID via
+NAGRAM_CHANNEL_BOT_TOKEN.
 """
 
 import argparse
@@ -458,6 +458,10 @@ def build_summary_markdown(versions, events, now, stuck_hours, dry_run):
     return "\n".join(lines) + "\n"
 
 
+def private_alert_events(events):
+    return [event for event in events if event["kind"] != "approved_live"]
+
+
 def _strip_timestamp(state):
     return {k: v for k, v in (state or {}).items() if k != "last_checked_at"}
 
@@ -513,14 +517,15 @@ def main():
     bot_token = os.environ.get("NAGRAM_CHANNEL_BOT_TOKEN") or ""
     alert_chat_id = os.environ.get("NAGRAM_REVIEW_ALERT_CHAT_ID") or ""
 
-    if events:
+    alerts = private_alert_events(events)
+    if alerts:
         if not bot_token or not alert_chat_id:
             warn(
                 "NAGRAM_CHANNEL_BOT_TOKEN or NAGRAM_REVIEW_ALERT_CHAT_ID is not set; "
                 "skipping private Telegram review alerts."
             )
         else:
-            for event in events:
+            for event in alerts:
                 message = format_alert_html(event, args.app_id, args.stuck_hours)
                 send_telegram_alert(bot_token, alert_chat_id, message, args.app_id)
                 print(f"Sent alert ({event['kind']}) for {event['version']} ({event['build']})", flush=True)
