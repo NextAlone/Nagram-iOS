@@ -794,3 +794,8 @@ With iCloud Keychain sync on, backups follow your other devices and appear on th
 "Nagram.Voip.AdminVolumeHint" = "Changes may affect other members";
 "Nagram.Voip.SyncedVolumeHint" = "Changes are sent to Telegram";
 "Nagram.Voip.ResetVolume" = "Reset volume";
+"Nagram.HideChannelStarsReaction" = "Hide channel Star reaction sending";
+"Nagram.ConfirmStarsReaction" = "Confirm before sending Star reactions";
+"Nagram.StarsReaction.PremiumRequired.Footer" = "Requires Telegram Premium";
+"Nagram.ConfirmStarsReaction.Alert.One" = "Send 1 Star reaction?";
+"Nagram.ConfirmStarsReaction.Alert.Many" = "Send %lld Stars reaction?";

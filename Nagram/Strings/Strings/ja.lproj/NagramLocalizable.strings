@@ -794,3 +794,8 @@ iCloud キーチェーン同期を有効にすると、バックアップは他�
 "Nagram.Voip.AdminVolumeHint" = "変更は他のメンバーにも影響する場合があります";
 "Nagram.Voip.SyncedVolumeHint" = "変更は Telegram に送信されます";
 "Nagram.Voip.ResetVolume" = "音量をリセット";
+"Nagram.HideChannelStarsReaction" = "チャンネルの Star リアクション送信を非表示";
+"Nagram.ConfirmStarsReaction" = "Star リアクション送信前に確認";
+"Nagram.StarsReaction.PremiumRequired.Footer" = "Telegram Premium が必要です";
+"Nagram.ConfirmStarsReaction.Alert.One" = "1 Star リアクションを送信しますか？";
+"Nagram.ConfirmStarsReaction.Alert.Many" = "%lld Star リアクションを送信しますか？";

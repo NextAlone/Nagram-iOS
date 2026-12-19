@@ -20,6 +20,8 @@ import ChatMessageItemView
 import ReactionSelectionNode
 import AnimatedTextComponent
 import PresentationDataUtils
+import NagramSettings // MARK: NAGRAM
+import NagramStrings // MARK: NAGRAM
 
 extension ChatControllerImpl {
     func presentTagPremiumPaywall() {
@@ -392,6 +394,30 @@ extension ChatControllerImpl {
         }
     }
     
+    // MARK: NAGRAM
+    func presentConfirmStarsReactionAlert(count: Int64, proceed: @escaping () -> Void) {
+        let lang = self.presentationData.strings.baseLanguageCode
+        let text: String
+        if count == 1 {
+            text = ngI18n("Nagram.ConfirmStarsReaction.Alert.One", lang)
+        } else {
+            text = NagramLocalization.shared.localizedString("Nagram.ConfirmStarsReaction.Alert.Many", lang, args: count)
+        }
+        let alertController = textAlertController(
+            context: self.context,
+            updatedPresentationData: self.updatedPresentationData,
+            title: nil,
+            text: text,
+            actions: [
+                TextAlertAction(type: .genericAction, title: self.presentationData.strings.Common_Cancel, action: {}),
+                TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {
+                    proceed()
+                })
+            ]
+        )
+        self.present(alertController, in: .window(.root))
+    }
+
     func openMessageSendStarsScreen(message: EngineMessage) {
         guard canSendReactionsToChat(self.presentationInterfaceState) else {
             return
@@ -415,7 +441,16 @@ extension ChatControllerImpl {
             let reactionsAttribute = mergedMessageReactions(attributes: message.attributes, isTags: false)
             // Loading may wait for a refetch of the message's reactions (a top sender not stored): a second tap meanwhile
             // replaces the pending open rather than pushing a second sheet.
-            self.sendStarsScreenInitialDataDisposable.set((ChatSendStarsScreen.initialData(context: self.context, peerId: message.id.peerId, reactSubject: .message(message.id), topPeers: reactionsAttribute?.topPeers ?? [], completion: { [weak self] amount, privacy, isBecomingTop, transitionOut in
+            self.sendStarsScreenInitialDataDisposable.set((ChatSendStarsScreen.initialData(context: self.context, peerId: message.id.peerId, reactSubject: .message(message.id), topPeers: reactionsAttribute?.topPeers ?? [], confirmSend: { [weak self] amount, proceed in // MARK: NAGRAM
+                guard let self else {
+                    return
+                }
+                if NagramSettings.shared.shouldConfirmStarsReaction(isPremium: self.context.isPremium) {
+                    self.presentConfirmStarsReactionAlert(count: amount, proceed: proceed)
+                } else {
+                    proceed()
+                }
+            }, completion: { [weak self] amount, privacy, isBecomingTop, transitionOut in
                 guard let self, amount > 0 else {
                     return
                 }

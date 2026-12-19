@@ -2046,9 +2046,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId)
             ),
             peerReactionSettings,
-            self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.reactionSettings))
+            self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.reactionSettings)),
+            nagramBoolSignal(NagramSettings.hideChannelStarsReactionKey, defaultValue: false) // MARK: NAGRAM
         )
-        |> map { peer, peerReactionSettings, preferencesView -> (MessageReaction.Reaction?, Bool) in
+        |> map { peer, peerReactionSettings, preferencesView, hideChannelStarsReaction -> (MessageReaction.Reaction?, Bool) in
             var areStarsEnabled: Bool = false
             if let peerReactionSettings, let value = peerReactionSettings.knownValue?.starsAllowed {
                 areStarsEnabled = value
@@ -2063,6 +2064,10 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             var hasPremium = false
             if case let .user(user) = peer {
                 hasPremium = user.isPremium
+            }
+            // MARK: NAGRAM
+            if hasPremium && hideChannelStarsReaction {
+                areStarsEnabled = false
             }
             return (reactionSettings.effectiveQuickReaction(hasPremium: hasPremium), areStarsEnabled)
         }

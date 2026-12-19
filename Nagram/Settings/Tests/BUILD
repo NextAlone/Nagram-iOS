@@ -41,3 +41,9 @@ swift_test(
     srcs = ["TextStyleMenuSettingsTests.swift"],
     deps = ["//Nagram/Settings:NagramSettings"],
 )
+
+swift_test(
+    name = "ChannelStarsReactionSettingsTests",
+    srcs = ["ChannelStarsReactionSettingsTests.swift"],
+    deps = ["//Nagram/Settings:NagramSettings"],
+)

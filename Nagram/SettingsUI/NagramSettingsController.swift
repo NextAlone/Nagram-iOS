@@ -256,6 +256,10 @@ private func nagramRowDeepLinkAliases(titleKey: String) -> [String] {
         return ["HidePhone", "hidePhoneInSettings"]
     case "Nagram.ConfirmCalls":
         return ["AskBeforeCalling", "ConfirmCalls"]
+    case "Nagram.HideChannelStarsReaction":
+        return ["HideChannelStarsReaction", "HideStarsReaction", "StarsReaction", "ChannelStars"]
+    case "Nagram.ConfirmStarsReaction":
+        return ["ConfirmStarsReaction", "AskBeforeStarsReaction", "StarsReaction"]
     case "Nagram.ConfirmUnpin":
         return ["ConfirmUnpin", "AskBeforeUnpin", "UnpinConfirmation"]
     case "Nagram.MemberAdminActionsOnAvatar":
@@ -445,6 +449,7 @@ private func nagramSensitiveMediaFooterKey() -> String {
 }
 
 private func nagramGroups(
+    isPremium: @escaping () -> Bool = { true },
     hideCalls: @escaping () -> Bool,
     setHideCalls: @escaping (Bool) -> Void,
     sensitiveContentConfiguration: @escaping () -> ContentSettingsConfiguration?,
@@ -567,10 +572,11 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.HidePrivateChatActivities", get: { NagramSettings.shared.hidePrivateChatActivities }, set: { NagramSettings.shared.hidePrivateChatActivities = $0 }),
             .choice(titleKey: "Nagram.ChineseScriptMode", prefix: "Nagram.ChineseScriptMode", options: NagramChineseScriptMode.allCases.map { $0.rawValue }, current: { NagramSettings.shared.chineseScriptModeValue.rawValue }, set: { NagramSettings.shared.chineseScriptMode = $0 }),
         ]),
-        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Channels", footerKeys: ["Nagram.HideChannelForwardButton.Footer"], rows: [
+        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Channels", footerKeys: ["Nagram.HideChannelForwardButton.Footer", "Nagram.StarsReaction.PremiumRequired.Footer"], rows: [
             .toggle(titleKey: "Nagram.HideChannelBottomButton", get: { NagramSettings.shared.hideChannelBottomButton }, set: { NagramSettings.shared.hideChannelBottomButton = $0 }),
             .toggle(titleKey: "Nagram.HideChannelForwardButton", get: { NagramSettings.shared.wideChannelPosts }, set: { NagramSettings.shared.wideChannelPosts = $0 }),
             .toggle(titleKey: "Nagram.ShowChannelForwardCount", get: { NagramSettings.shared.showChannelForwardCount }, set: { NagramSettings.shared.showChannelForwardCount = $0 }),
+            .toggleWithEnabled(titleKey: "Nagram.HideChannelStarsReaction", get: { isPremium() && NagramSettings.shared.hideChannelStarsReaction }, set: { if isPremium() { NagramSettings.shared.hideChannelStarsReaction = $0 } }, enabled: isPremium, enableInteractiveChanges: true),
         ]),
         NagramGroup(tab: .messages, headerKey: "Nagram.Section.Sending", footerKeys: ["Nagram.ForwardHideSenderNamesByDefault.Footer"], rows: [
             .toggle(titleKey: "Nagram.DisableSendAsButton", get: { NagramSettings.shared.disableSendAsButton }, set: { NagramSettings.shared.disableSendAsButton = $0 }),
@@ -587,10 +593,11 @@ private func nagramGroups(
         NagramGroup(tab: .messages, headerKey: "Nagram.Section.MessageMenu", footerKeys: [], rows: [
             .navigation(titleKey: "Nagram.MessageMenu", action: messageMenuAction),
         ]),
-        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Confirmations", footerKeys: ["Nagram.SkipOpenLinkConfirmation.Footer"], rows: [
+        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Confirmations", footerKeys: ["Nagram.SkipOpenLinkConfirmation.Footer", "Nagram.StarsReaction.PremiumRequired.Footer"], rows: [
             .toggle(titleKey: "Nagram.ConfirmUnpin", get: { NagramSettings.shared.confirmUnpin }, set: { NagramSettings.shared.confirmUnpin = $0 }),
             .toggle(titleKey: "Nagram.ConfirmCalls", get: { NagramSettings.shared.confirmCalls }, set: { NagramSettings.shared.confirmCalls = $0 }),
             .toggle(titleKey: "Nagram.SkipOpenLinkConfirmation", get: { NagramSettings.shared.skipOpenLinkConfirmation }, set: { NagramSettings.shared.skipOpenLinkConfirmation = $0 }),
+            .toggleWithEnabled(titleKey: "Nagram.ConfirmStarsReaction", get: { isPremium() && NagramSettings.shared.confirmStarsReaction }, set: { if isPremium() { NagramSettings.shared.confirmStarsReaction = $0 } }, enabled: isPremium, enableInteractiveChanges: true),
         ]),
         NagramGroup(tab: .messages, headerKey: "Nagram.Section.MemberAdminActions", footerKeys: ["Nagram.Section.MemberAdminActions.Footer"], rows: [
             .toggle(titleKey: "Nagram.MemberAdminActionsOnAvatar", get: { NagramSettings.shared.memberAdminActionsOnAvatar }, set: { NagramSettings.shared.memberAdminActionsOnAvatar = $0 }),
@@ -1012,7 +1019,10 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         ])
         presentControllerImpl?(alert, nil)
     }
-    let groups = nagramGroups(hideCalls: {
+    var currentIsPremium = context.isPremium
+    let groups = nagramGroups(isPremium: {
+        return currentIsPremium
+    }, hideCalls: {
         return !currentShowCallsTab
     }, setHideCalls: { hidden in
         var bottomBarSettings = NagramSettings.shared.bottomBarSettings
@@ -1271,10 +1281,15 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         nagramMaskSensitiveMediaSignal(),
         nagramSensitiveMediaBackendSignal()
     ))
+    let premiumSignal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+    |> map { peer -> Bool in
+        return peer?.isPremium ?? false
+    }
+    |> distinctUntilChanged
     let signal = combineLatest(queue: .mainQueue(),
         context.sharedContext.presentationData,
         tabPromise.get(),
-        combineLatest(updatePromise.get(), nagramCoreMLModelChanges(), detectionSettings.get(), nagramChatListRowLayoutSignal()),
+        combineLatest(updatePromise.get(), nagramCoreMLModelChanges(), detectionSettings.get(), nagramChatListRowLayoutSignal(), premiumSignal),
         contentSettingsConfigurationPromise.get(),
         context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.callListSettings])
         |> map { sharedData -> Bool in
@@ -1290,7 +1305,8 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         }
     )
     |> deliverOnMainQueue
-    |> map { presentationData, selectedTab, _, contentSettingsConfiguration, showCallsTab, folderTitles -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    |> map { presentationData, selectedTab, triggers, contentSettingsConfiguration, showCallsTab, folderTitles -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        currentIsPremium = triggers.4
         currentShowCallsTab = showCallsTab
         currentContentSettingsConfiguration = contentSettingsConfiguration
         let lang = presentationData.strings.baseLanguageCode
@@ -1361,7 +1377,10 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
             let footerStableId = stableId
             stableId += 1
             if isCurrent, !group.footerKeys.isEmpty {
-                let footerText = group.footerKeys.map { key -> String in
+                let footerText = group.footerKeys.compactMap { key -> String? in
+                    if key == "Nagram.StarsReaction.PremiumRequired.Footer" && currentIsPremium {
+                        return nil
+                    }
                     guard key == "Nagram.MaskSensitiveMedia.Footer" else { return ngI18n(key, lang) }
                     let text = ngI18n(nagramSensitiveMediaFooterKey(), lang)
                     if NagramSettings.shared.maskSensitiveMedia, NagramSettings.shared.sensitiveMediaBackend == .coreML {

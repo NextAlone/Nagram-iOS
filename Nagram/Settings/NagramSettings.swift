@@ -317,9 +317,25 @@ public final class NagramSettings {
     }
 
     // MARK: 波次 3 批 A — 纯 UI 单点开关
+    public static let hideChannelStarsReactionKey = "nagram.hideChannelStarsReaction"
+    public static let confirmStarsReactionKey = "nagram.confirmStarsReaction"
     /// 隐藏消息反应
     @NagramDefault("nagram.hideReactions", false)
     public var hideReactions: Bool
+    /// 隐藏频道发送 Star 表情回应（仅 Telegram Premium）
+    @NagramDefault(NagramSettings.hideChannelStarsReactionKey, false)
+    public var hideChannelStarsReaction: Bool
+    /// 发送 Star 表情回应前确认（仅 Telegram Premium）
+    @NagramDefault(NagramSettings.confirmStarsReactionKey, false)
+    public var confirmStarsReaction: Bool
+
+    public func shouldHideChannelStarsReaction(isPremium: Bool) -> Bool {
+        return isPremium && self.hideChannelStarsReaction
+    }
+
+    public func shouldConfirmStarsReaction(isPremium: Bool) -> Bool {
+        return isPremium && self.confirmStarsReaction
+    }
     /// 禁止上滑到下一个未读频道
     @NagramDefault("nagram.disableScrollToNextChannel", false)
     public var disableScrollToNextChannel: Bool

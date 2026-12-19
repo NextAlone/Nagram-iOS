@@ -2648,14 +2648,27 @@ private final class ChatSendStarsScreenComponent: Component {
                         
                         switch component.initialData.subjectInitialData {
                         case let .react(reactData):
-                            reactData.completion(
-                                Int64(self.amount.realValue),
-                                mappedPrivacy,
-                                isBecomingTop,
-                                ChatSendStarsScreen.TransitionOut(
-                                    sourceView: badgeView.badgeIcon
+                            let amount = Int64(self.amount.realValue)
+                            let completeSend: () -> Void = { [weak self] in
+                                guard let self else {
+                                    return
+                                }
+                                reactData.completion(
+                                    amount,
+                                    mappedPrivacy,
+                                    isBecomingTop,
+                                    ChatSendStarsScreen.TransitionOut(
+                                        sourceView: badgeView.badgeIcon
+                                    )
                                 )
-                            )
+                                self.environment?.controller()?.dismiss()
+                            }
+                            // MARK: NAGRAM
+                            if case .message = reactData.reactSubject, let confirmSend = reactData.confirmSend {
+                                confirmSend(amount, completeSend)
+                                return
+                            }
+                            completeSend()
                         case let .liveStreamMessage(liveStreamMessageData):
                             liveStreamMessageData.completion(
                                 Int64(self.amount.realValue),
@@ -2663,8 +2676,8 @@ private final class ChatSendStarsScreenComponent: Component {
                                     sourceView: badgeView.badgeIcon
                                 )
                             )
+                            self.environment?.controller()?.dismiss()
                         }
-                        self.environment?.controller()?.dismiss()
                     }
                 )),
                 environment: {},
@@ -2805,9 +2818,10 @@ public class ChatSendStarsScreen: ViewControllerComponentContainer {
             let myTopPeer: ChatSendStarsScreen.TopPeer?
             let minAmount: Int
             let maxAmount: Int
+            let confirmSend: ((Int64, @escaping () -> Void) -> Void)? // MARK: NAGRAM
             let completion: (Int64, TelegramPaidReactionPrivacy, Bool, ChatSendStarsScreen.TransitionOut) -> Void
             
-            init(peer: EnginePeer, myPeer: EnginePeer, defaultPrivacyPeer: ChatSendStarsScreenComponent.PrivacyPeer, channelsForPublicReaction: [EnginePeer], reactSubject: ReactSubject, currentSentAmount: Int?, topPeers: [ChatSendStarsScreen.TopPeer], myTopPeer: ChatSendStarsScreen.TopPeer?, minAmount: Int, maxAmount: Int, completion: @escaping (Int64, TelegramPaidReactionPrivacy, Bool, ChatSendStarsScreen.TransitionOut) -> Void) {
+            init(peer: EnginePeer, myPeer: EnginePeer, defaultPrivacyPeer: ChatSendStarsScreenComponent.PrivacyPeer, channelsForPublicReaction: [EnginePeer], reactSubject: ReactSubject, currentSentAmount: Int?, topPeers: [ChatSendStarsScreen.TopPeer], myTopPeer: ChatSendStarsScreen.TopPeer?, minAmount: Int, maxAmount: Int, confirmSend: ((Int64, @escaping () -> Void) -> Void)? = nil, completion: @escaping (Int64, TelegramPaidReactionPrivacy, Bool, ChatSendStarsScreen.TransitionOut) -> Void) {
                 self.peer = peer
                 self.myPeer = myPeer
                 self.defaultPrivacyPeer = defaultPrivacyPeer
@@ -2818,6 +2832,7 @@ public class ChatSendStarsScreen: ViewControllerComponentContainer {
                 self.myTopPeer = myTopPeer
                 self.minAmount = minAmount
                 self.maxAmount = maxAmount
+                self.confirmSend = confirmSend
                 self.completion = completion
             }
         }
@@ -2969,7 +2984,7 @@ public class ChatSendStarsScreen: ViewControllerComponentContainer {
         }
     }
     
-    public static func initialData(context: AccountContext, peerId: EnginePeer.Id, myPeer: EnginePeer? = nil, reactSubject: ReactSubject, topPeers: [ReactionsMessageAttribute.TopPeer], completion: @escaping (Int64, TelegramPaidReactionPrivacy, Bool, TransitionOut) -> Void) -> Signal<InitialData?, NoError> {
+    public static func initialData(context: AccountContext, peerId: EnginePeer.Id, myPeer: EnginePeer? = nil, reactSubject: ReactSubject, topPeers: [ReactionsMessageAttribute.TopPeer], confirmSend: ((Int64, @escaping () -> Void) -> Void)? = nil, completion: @escaping (Int64, TelegramPaidReactionPrivacy, Bool, TransitionOut) -> Void) -> Signal<InitialData?, NoError> { // MARK: NAGRAM
         let balance: Signal<StarsAmount?, NoError>
         if let starsContext = context.starsContext {
             balance = starsContext.state
@@ -3107,6 +3122,7 @@ public class ChatSendStarsScreen: ViewControllerComponentContainer {
                     },
                     minAmount: minAmount,
                     maxAmount: maxAmount,
+                    confirmSend: confirmSend, // MARK: NAGRAM
                     completion: completion
                 )),
                 balance: balance

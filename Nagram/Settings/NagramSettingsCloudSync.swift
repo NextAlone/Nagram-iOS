@@ -10,6 +10,8 @@ enum NagramSettingsSyncKeys {
         NagramSettings.sensitiveMediaScopesKey,
         NagramSettings.sensitiveMediaContentTypesKey,
         "nagram.hideReactions",
+        NagramSettings.hideChannelStarsReactionKey,
+        NagramSettings.confirmStarsReactionKey,
         "nagram.disableScrollToNextChannel",
         "nagram.disableScrollToNextTopic",
         "nagram.disableGalleryCamera",

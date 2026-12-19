@@ -21,6 +21,7 @@ import WalletContext
 import NagramSettings // MARK: NAGRAM
 import NagramSettingsUI // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
+import NagramStrings // MARK: NAGRAM
 import GiftViewScreen
 import TelegramStringFormatting
 import OverlayStatusController
@@ -2199,102 +2200,115 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             return
                         }
 
-                        if strongSelf.selectPollOptionFeedback == nil {
-                            strongSelf.selectPollOptionFeedback = HapticFeedback()
-                        }
-                        strongSelf.selectPollOptionFeedback?.tap()
-                        
-                        itemNode.awaitingAppliedReaction = (chosenReaction, { [weak itemNode] in
-                            guard let strongSelf = self else {
-                                return
-                            }
-                            if let itemNode = itemNode, let item = itemNode.item, let availableReactions = item.associatedData.availableReactions, let targetView = itemNode.targetReactionView(value: chosenReaction) {
-                                var reactionItem: ReactionItem?
-                                
-                                switch chosenReaction {
-                                case .builtin, .stars:
-                                    for reaction in availableReactions.reactions {
-                                        guard let centerAnimation = reaction.centerAnimation else {
-                                            continue
-                                        }
-                                        guard let aroundAnimation = reaction.aroundAnimation else {
-                                            continue
-                                        }
-                                        if reaction.value == chosenReaction {
-                                            reactionItem = ReactionItem(
-                                                reaction: ReactionItem.Reaction(rawValue: reaction.value),
-                                                appearAnimation: reaction.appearAnimation,
-                                                stillAnimation: reaction.selectAnimation,
-                                                listAnimation: centerAnimation,
-                                                largeListAnimation: reaction.activateAnimation,
-                                                applicationAnimation: aroundAnimation,
-                                                largeApplicationAnimation: reaction.effectAnimation,
-                                                isCustom: false
-                                            )
-                                            break
-                                        }
-                                    }
-                                case let .custom(fileId):
-                                    if let itemFile = item.message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile {
-                                        let itemFile = TelegramMediaFile.Accessor(itemFile)
-                                        reactionItem = ReactionItem(
-                                            reaction: ReactionItem.Reaction(rawValue: chosenReaction),
-                                            appearAnimation: itemFile,
-                                            stillAnimation: itemFile,
-                                            listAnimation: itemFile,
-                                            largeListAnimation: itemFile,
-                                            applicationAnimation: nil,
-                                            largeApplicationAnimation: nil,
-                                            isCustom: true
-                                        )
-                                    }
-                                }
-                                
-                                if let reactionItem = reactionItem {
-                                    let standaloneReactionAnimation = StandaloneReactionAnimation(genericReactionEffect: strongSelf.chatDisplayNode.historyNode.takeGenericReactionEffect())
-                                    
-                                    strongSelf.chatDisplayNode.messageTransitionNode.addMessageStandaloneReactionAnimation(messageId: item.message.id, standaloneReactionAnimation: standaloneReactionAnimation)
-                                    
-                                    strongSelf.chatDisplayNode.addSubnode(standaloneReactionAnimation)
-                                    standaloneReactionAnimation.frame = strongSelf.chatDisplayNode.bounds
-                                    standaloneReactionAnimation.animateReactionSelection(
-                                        context: strongSelf.context,
-                                        theme: strongSelf.presentationData.theme,
-                                        animationCache: strongSelf.controllerInteraction!.presentationContext.animationCache,
-                                        reaction: reactionItem,
-                                        avatarPeers: [],
-                                        playHaptic: false,
-                                        isLarge: false,
-                                        targetView: targetView,
-                                        addStandaloneReactionAnimation: { standaloneReactionAnimation in
-                                            guard let strongSelf = self else {
-                                                return
-                                            }
-                                            strongSelf.chatDisplayNode.messageTransitionNode.addMessageStandaloneReactionAnimation(messageId: item.message.id, standaloneReactionAnimation: standaloneReactionAnimation)
-                                            standaloneReactionAnimation.frame = strongSelf.chatDisplayNode.bounds
-                                            strongSelf.chatDisplayNode.addSubnode(standaloneReactionAnimation)
-                                        },
-                                        onHit: { [weak itemNode] in
-                                            guard let strongSelf = self else {
-                                                return
-                                            }
-                                            if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction), strongSelf.context.sharedContext.energyUsageSettings.fullTranslucency {
-                                                strongSelf.chatDisplayNode.wrappingNode.triggerRipple(at: targetView.convert(targetView.bounds.center, to: strongSelf.chatDisplayNode.view))
-                                            }
-                                        },
-                                        completion: { [weak standaloneReactionAnimation] in
-                                            standaloneReactionAnimation?.removeFromSupernode()
-                                        }
-                                    )
-                                }
-                            }
-                        })
-                        
                         guard let starsContext = strongSelf.context.starsContext else {
                             return
                         }
                         guard let peerId = strongSelf.chatLocation.peerId else {
                             return
+                        }
+                        // MARK: NAGRAM
+                        let performStarReactionSend: () -> Void = { [weak strongSelf, weak itemNode] in
+                            guard let strongSelf else {
+                                return
+                            }
+                            if strongSelf.selectPollOptionFeedback == nil {
+                                strongSelf.selectPollOptionFeedback = HapticFeedback()
+                            }
+                            strongSelf.selectPollOptionFeedback?.tap()
+
+                            itemNode?.awaitingAppliedReaction = (chosenReaction, { [weak itemNode] in
+                                guard let strongSelf = self else {
+                                    return
+                                }
+                                if let itemNode = itemNode, let item = itemNode.item, let availableReactions = item.associatedData.availableReactions, let targetView = itemNode.targetReactionView(value: chosenReaction) {
+                                    var reactionItem: ReactionItem?
+
+                                    switch chosenReaction {
+                                    case .builtin, .stars:
+                                        for reaction in availableReactions.reactions {
+                                            guard let centerAnimation = reaction.centerAnimation else {
+                                                continue
+                                            }
+                                            guard let aroundAnimation = reaction.aroundAnimation else {
+                                                continue
+                                            }
+                                            if reaction.value == chosenReaction {
+                                                reactionItem = ReactionItem(
+                                                    reaction: ReactionItem.Reaction(rawValue: reaction.value),
+                                                    appearAnimation: reaction.appearAnimation,
+                                                    stillAnimation: reaction.selectAnimation,
+                                                    listAnimation: centerAnimation,
+                                                    largeListAnimation: reaction.activateAnimation,
+                                                    applicationAnimation: aroundAnimation,
+                                                    largeApplicationAnimation: reaction.effectAnimation,
+                                                    isCustom: false
+                                                )
+                                                break
+                                            }
+                                        }
+                                    case let .custom(fileId):
+                                        if let itemFile = item.message.associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile {
+                                            let itemFile = TelegramMediaFile.Accessor(itemFile)
+                                            reactionItem = ReactionItem(
+                                                reaction: ReactionItem.Reaction(rawValue: chosenReaction),
+                                                appearAnimation: itemFile,
+                                                stillAnimation: itemFile,
+                                                listAnimation: itemFile,
+                                                largeListAnimation: itemFile,
+                                                applicationAnimation: nil,
+                                                largeApplicationAnimation: nil,
+                                                isCustom: true
+                                            )
+                                        }
+                                    }
+
+                                    if let reactionItem = reactionItem {
+                                        let standaloneReactionAnimation = StandaloneReactionAnimation(genericReactionEffect: strongSelf.chatDisplayNode.historyNode.takeGenericReactionEffect())
+
+                                        strongSelf.chatDisplayNode.messageTransitionNode.addMessageStandaloneReactionAnimation(messageId: item.message.id, standaloneReactionAnimation: standaloneReactionAnimation)
+
+                                        strongSelf.chatDisplayNode.addSubnode(standaloneReactionAnimation)
+                                        standaloneReactionAnimation.frame = strongSelf.chatDisplayNode.bounds
+                                        standaloneReactionAnimation.animateReactionSelection(
+                                            context: strongSelf.context,
+                                            theme: strongSelf.presentationData.theme,
+                                            animationCache: strongSelf.controllerInteraction!.presentationContext.animationCache,
+                                            reaction: reactionItem,
+                                            avatarPeers: [],
+                                            playHaptic: false,
+                                            isLarge: false,
+                                            targetView: targetView,
+                                            addStandaloneReactionAnimation: { standaloneReactionAnimation in
+                                                guard let strongSelf = self else {
+                                                    return
+                                                }
+                                                strongSelf.chatDisplayNode.messageTransitionNode.addMessageStandaloneReactionAnimation(messageId: item.message.id, standaloneReactionAnimation: standaloneReactionAnimation)
+                                                standaloneReactionAnimation.frame = strongSelf.chatDisplayNode.bounds
+                                                strongSelf.chatDisplayNode.addSubnode(standaloneReactionAnimation)
+                                            },
+                                            onHit: { [weak itemNode] in
+                                                guard let strongSelf = self else {
+                                                    return
+                                                }
+                                                if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction), strongSelf.context.sharedContext.energyUsageSettings.fullTranslucency {
+                                                    strongSelf.chatDisplayNode.wrappingNode.triggerRipple(at: targetView.convert(targetView.bounds.center, to: strongSelf.chatDisplayNode.view))
+                                                }
+                                            },
+                                            completion: { [weak standaloneReactionAnimation] in
+                                                standaloneReactionAnimation?.removeFromSupernode()
+                                            }
+                                        )
+                                    }
+                                }
+                            })
+
+                            let _ = (strongSelf.context.engine.messages.sendStarsReaction(id: message.id, count: 1, privacy: nil)
+                            |> deliverOnMainQueue).startStandalone(next: { privacy in
+                                guard let strongSelf = self else {
+                                    return
+                                }
+                                strongSelf.displayOrUpdateSendStarsUndo(messageId: message.id, count: 1, privacy: privacy)
+                            })
                         }
                         let _ = (combineLatest(
                             starsContext.state,
@@ -2341,13 +2355,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 return
                             }
                             
-                            let _ = (strongSelf.context.engine.messages.sendStarsReaction(id: message.id, count: 1, privacy: nil)
-                            |> deliverOnMainQueue).startStandalone(next: { privacy in
-                                guard let strongSelf = self else {
-                                    return
-                                }
-                                strongSelf.displayOrUpdateSendStarsUndo(messageId: message.id, count: 1, privacy: privacy)
-                            })
+                            // MARK: NAGRAM
+                            if NagramSettings.shared.shouldConfirmStarsReaction(isPremium: strongSelf.context.isPremium) {
+                                strongSelf.presentConfirmStarsReactionAlert(count: 1, proceed: performStarReactionSend)
+                                return
+                            }
+                            performStarReactionSend()
                         })
                     } else {
                         var removedReaction: MessageReaction.Reaction?

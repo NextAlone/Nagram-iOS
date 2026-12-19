@@ -794,3 +794,8 @@
 "Nagram.Voip.AdminVolumeHint" = "调音和静音可能影响其他成员";
 "Nagram.Voip.SyncedVolumeHint" = "调音和静音将上报 Telegram";
 "Nagram.Voip.ResetVolume" = "恢复跟随";
+"Nagram.HideChannelStarsReaction" = "隐藏频道发送 Star 表情回应";
+"Nagram.ConfirmStarsReaction" = "发送 Star 表情回应前确认";
+"Nagram.StarsReaction.PremiumRequired.Footer" = "需要 Telegram Premium";
+"Nagram.ConfirmStarsReaction.Alert.One" = "确定发送 1 个 Star 表情回应吗？";
+"Nagram.ConfirmStarsReaction.Alert.Many" = "确定发送 %lld 个 Star 表情回应吗？";

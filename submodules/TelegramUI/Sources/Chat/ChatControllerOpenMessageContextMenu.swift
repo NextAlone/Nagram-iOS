@@ -19,6 +19,7 @@ import TopMessageReactions
 import TelegramNotices
 import PresentationDataUtils
 import ChatPresentationInterfaceState
+import NagramSettings // MARK: NAGRAM
 
 extension ChatControllerImpl {
     func openMessageContextMenu(message: EngineMessage, selectAll: Bool, node: ASDisplayNode, frame: CGRect, anyRecognizer: UIGestureRecognizer?, location: CGPoint?) -> Void {
@@ -139,8 +140,15 @@ extension ChatControllerImpl {
                 actions.context = self.context
                 actions.animationCache = self.controllerInteraction?.presentationContext.animationCache
                                                          
-                if canAddMessageReactions(message: EngineMessage(topMessage)), let allowedReactions = allowedReactions, !topReactions.isEmpty {
-                    actions.reactionItems = topReactions.map { ReactionContextItem.reaction(item: $0, icon: .none) }
+                // MARK: NAGRAM
+                let visibleTopReactions: [ReactionItem]
+                if NagramSettings.shared.shouldHideChannelStarsReaction(isPremium: self.context.isPremium) {
+                    visibleTopReactions = topReactions.filter { $0.reaction.rawValue != .stars }
+                } else {
+                    visibleTopReactions = topReactions
+                }
+                if canAddMessageReactions(message: EngineMessage(topMessage)), let allowedReactions = allowedReactions, !visibleTopReactions.isEmpty {
+                    actions.reactionItems = visibleTopReactions.map { ReactionContextItem.reaction(item: $0, icon: .none) }
                     actions.selectedReactionItems = selectedReactions.reactions
                     if message.areReactionsTags(accountPeerId: self.context.account.peerId) {
                         if self.presentationInterfaceState.isPremium {
@@ -408,51 +416,54 @@ extension ChatControllerImpl {
                         
                         let isFirst = !"".isEmpty
                         
-                        self.chatDisplayNode.historyNode.forEachItemNode { itemNode in
-                            if let itemNode = itemNode as? ChatMessageItemView, let item = itemNode.item {
-                                if item.message.id == message.id {
-                                    let chosenReaction: MessageReaction.Reaction = .stars
-                                    itemNode.awaitingAppliedReaction = (chosenReaction, { [weak self, weak itemNode] in
-                                        guard let self, let controller = controller else {
-                                            return
-                                        }
-                                        if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction) {
-                                            self.chatDisplayNode.messageTransitionNode.addMessageContextController(messageId: item.message.id, contextController: controller)
-                                            
-                                            var hideTargetButton: UIView?
-                                            if isFirst {
-                                                hideTargetButton = targetView.superview
-                                            }
-                                            
-                                            controller.dismissWithReaction(value: chosenReaction, targetView: targetView, hideNode: true, animateTargetContainer: hideTargetButton, addStandaloneReactionAnimation: { [weak self] standaloneReactionAnimation in
-                                                guard let self else {
-                                                    return
-                                                }
-                                                self.chatDisplayNode.messageTransitionNode.addMessageStandaloneReactionAnimation(messageId: item.message.id, standaloneReactionAnimation: standaloneReactionAnimation)
-                                                standaloneReactionAnimation.frame = self.chatDisplayNode.bounds
-                                                self.chatDisplayNode.addSubnode(standaloneReactionAnimation)
-                                            }, onHit: { [weak self, weak itemNode] in
-                                                guard let self else {
-                                                    return
-                                                }
-                                                if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction) {
-                                                    if !"".isEmpty {
-                                                        if self.context.sharedContext.energyUsageSettings.fullTranslucency {
-                                                            self.chatDisplayNode.wrappingNode.triggerRipple(at: targetView.convert(targetView.bounds.center, to: self.chatDisplayNode.view))
-                                                        }
-                                                    }
-                                                }
-                                            }, completion: {})
-                                        } else {
-                                            controller.dismiss()
-                                        }
-                                    })
-                                }
-                            }
-                        }
-                        
                         guard let starsContext = self.context.starsContext else {
                             return
+                        }
+                        // MARK: NAGRAM
+                        let requiresStarsConfirmation = NagramSettings.shared.shouldConfirmStarsReaction(isPremium: self.context.isPremium)
+                        if !requiresStarsConfirmation {
+                            self.chatDisplayNode.historyNode.forEachItemNode { itemNode in
+                                if let itemNode = itemNode as? ChatMessageItemView, let item = itemNode.item {
+                                    if item.message.id == message.id {
+                                        let chosenReaction: MessageReaction.Reaction = .stars
+                                        itemNode.awaitingAppliedReaction = (chosenReaction, { [weak self, weak itemNode] in
+                                            guard let self, let controller = controller else {
+                                                return
+                                            }
+                                            if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction) {
+                                                self.chatDisplayNode.messageTransitionNode.addMessageContextController(messageId: item.message.id, contextController: controller)
+                                                
+                                                var hideTargetButton: UIView?
+                                                if isFirst {
+                                                    hideTargetButton = targetView.superview
+                                                }
+                                                
+                                                controller.dismissWithReaction(value: chosenReaction, targetView: targetView, hideNode: true, animateTargetContainer: hideTargetButton, addStandaloneReactionAnimation: { [weak self] standaloneReactionAnimation in
+                                                    guard let self else {
+                                                        return
+                                                    }
+                                                    self.chatDisplayNode.messageTransitionNode.addMessageStandaloneReactionAnimation(messageId: item.message.id, standaloneReactionAnimation: standaloneReactionAnimation)
+                                                    standaloneReactionAnimation.frame = self.chatDisplayNode.bounds
+                                                    self.chatDisplayNode.addSubnode(standaloneReactionAnimation)
+                                                }, onHit: { [weak self, weak itemNode] in
+                                                    guard let self else {
+                                                        return
+                                                    }
+                                                    if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction) {
+                                                        if !"".isEmpty {
+                                                            if self.context.sharedContext.energyUsageSettings.fullTranslucency {
+                                                                self.chatDisplayNode.wrappingNode.triggerRipple(at: targetView.convert(targetView.bounds.center, to: self.chatDisplayNode.view))
+                                                            }
+                                                        }
+                                                    }
+                                                }, completion: {})
+                                            } else {
+                                                controller.dismiss()
+                                            }
+                                        })
+                                    }
+                                }
+                            }
                         }
                         let _ = (combineLatest(
                             starsContext.state,
@@ -505,13 +516,30 @@ extension ChatControllerImpl {
                                 return
                             }
                             
-                            let _ = (strongSelf.context.engine.messages.sendStarsReaction(id: message.id, count: 1, privacy: nil)
-                            |> deliverOnMainQueue).startStandalone(next: { privacy in
-                                guard let strongSelf = self else {
+                            // MARK: NAGRAM
+                            let performSend: () -> Void = { [weak strongSelf] in
+                                guard let strongSelf else {
                                     return
                                 }
-                                strongSelf.displayOrUpdateSendStarsUndo(messageId: message.id, count: 1, privacy: privacy)
-                            })
+                                let _ = (strongSelf.context.engine.messages.sendStarsReaction(id: message.id, count: 1, privacy: nil)
+                                |> deliverOnMainQueue).startStandalone(next: { [weak strongSelf] privacy in
+                                    guard let strongSelf else {
+                                        return
+                                    }
+                                    strongSelf.displayOrUpdateSendStarsUndo(messageId: message.id, count: 1, privacy: privacy)
+                                })
+                            }
+                            if requiresStarsConfirmation {
+                                if let controller {
+                                    controller.dismiss(completion: { [weak strongSelf] in
+                                        strongSelf?.presentConfirmStarsReactionAlert(count: 1, proceed: performSend)
+                                    })
+                                } else {
+                                    strongSelf.presentConfirmStarsReactionAlert(count: 1, proceed: performSend)
+                                }
+                                return
+                            }
+                            performSend()
                         })
                     } else {
                         let chosenReaction: MessageReaction.Reaction = chosenUpdatedReaction.reaction
