@@ -104,6 +104,8 @@ public extension NagramTextStyleMenuItemId {
             return "U"
         case .code:
             return "</>"
+        case .clearFormatting:
+            return "T×"
         }
     }
 }

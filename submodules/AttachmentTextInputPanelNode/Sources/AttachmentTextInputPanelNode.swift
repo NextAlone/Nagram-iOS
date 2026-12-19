@@ -23,6 +23,8 @@ import LottieAnimationComponent
 import AnimationCache
 import MultiAnimationRenderer
 import TextNodeWithEntities
+// MARK: NAGRAM
+import NagramStrings
 import ChatInputTextNode
 import ChatEntityKeyboardInputNode
 
@@ -2046,7 +2048,7 @@ public class AttachmentTextInputPanelNode: ASDisplayNode, TGCaptionPanelView, AS
                     return ASEditableTextNodeTargetForAction(target: nil)
                 }
             }
-        } else if action == #selector(self.formatAttributesBold(_:)) || action == #selector(self.formatAttributesItalic(_:)) || action == #selector(self.formatAttributesMonospace(_:)) || action == #selector(self.formatAttributesLink(_:)) || action == #selector(self.formatAttributesStrikethrough(_:)) || action == #selector(self.formatAttributesUnderline(_:)) || action == #selector(self.formatAttributesSpoiler(_:)) || action == #selector(self.formatAttributesQuote(_:)) || action == #selector(self.formatAttributesCodeBlock(_:)) {
+        } else if action == #selector(self.formatAttributesBold(_:)) || action == #selector(self.formatAttributesItalic(_:)) || action == #selector(self.formatAttributesMonospace(_:)) || action == #selector(self.formatAttributesLink(_:)) || action == #selector(self.formatAttributesStrikethrough(_:)) || action == #selector(self.formatAttributesUnderline(_:)) || action == #selector(self.formatAttributesSpoiler(_:)) || action == #selector(self.formatAttributesQuote(_:)) || action == #selector(self.formatAttributesCodeBlock(_:)) || action == #selector(self.formatAttributesClearFormatting(_:)) {
             if case .format = self.inputMenu.state {
                 return ASEditableTextNodeTargetForAction(target: self)
             } else {
@@ -2125,6 +2127,13 @@ public class AttachmentTextInputPanelNode: ASDisplayNode, TGCaptionPanelView, AS
                     }
                 })
             }
+
+            // MARK: NAGRAM — 格式子菜单清除格式
+            children.append(UIAction(title: ngI18n("Nagram.TextFormat.Clear", self.strings?.baseLanguageCode ?? nagramFallbackLocale), image: nil) { [weak self] (action) in
+                if let strongSelf = self {
+                    strongSelf.formatAttributesClearFormatting(strongSelf)
+                }
+            })
 
             let formatMenu = UIMenu(title: self.strings?.TextFormat_Format ?? "Format", image: nil, children: children)
             actions.insert(formatMenu, at: 3)
@@ -2242,6 +2251,29 @@ public class AttachmentTextInputPanelNode: ASDisplayNode, TGCaptionPanelView, AS
 
         self.interfaceInteraction?.updateTextInputStateAndMode { current, inputMode in
             return (chatTextInputAddFormattingAttribute(current, attribute: ChatTextInputAttributes.block, value: ChatTextInputTextQuoteAttribute(kind: .code(language: nil), isCollapsed: false)), inputMode)
+        }
+    }
+
+    // MARK: NAGRAM — 清除选中文本的格式
+    @objc func formatAttributesClearFormatting(_ sender: Any) {
+        self.inputMenu.back()
+
+        var hadSpoiler = false
+        if let attributedText = self.textInputNode?.attributedText {
+            attributedText.enumerateAttributes(in: NSMakeRange(0, attributedText.length), options: [], using: { attributes, _, stop in
+                if attributes[ChatTextInputAttributes.spoiler] != nil {
+                    hadSpoiler = true
+                    stop.pointee = true
+                }
+            })
+        }
+
+        self.interfaceInteraction?.updateTextInputStateAndMode { current, inputMode in
+            return (chatTextInputClearFormattingAttributes(current), inputMode)
+        }
+
+        if hadSpoiler {
+            self.updateSpoilersRevealed(animated: true)
         }
     }
 

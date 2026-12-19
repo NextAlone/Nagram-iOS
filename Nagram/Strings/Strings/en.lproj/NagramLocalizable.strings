@@ -180,6 +180,7 @@
 "Nagram.TextStyleToolbar.ItemsFooter" = "The keyboard panel and the persistent bar share this order and these switches. Tap Edit to reorder. Quote, Spoiler, Date and Code are hidden in secret chats.";
 "Nagram.TextStyleToolbar.Reset" = "Reset Styles and Order";
 "Nagram.TextStyleToolbar.ResetConfirm" = "Show every style and restore the default order?";
+"Nagram.TextFormat.Clear" = "Clear Formatting";
 "Nagram.PanguOnSending" = "Enable Pangu on Sending";
 "Nagram.PanguOnEditing" = "Enable Pangu on Editing";
 "Nagram.HideRecordingButton" = "Hide Voice Recording Button";

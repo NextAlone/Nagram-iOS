@@ -180,6 +180,7 @@
 "Nagram.TextStyleToolbar.ItemsFooter" = "鍵盤面板和常駐列共用這裡的順序和開關。點「編輯」後可拖動排序。私密聊天不顯示引用、劇透、日期和程式碼區塊。";
 "Nagram.TextStyleToolbar.Reset" = "重設樣式和順序";
 "Nagram.TextStyleToolbar.ResetConfirm" = "顯示全部樣式並恢復預設順序？";
+"Nagram.TextFormat.Clear" = "清除格式";
 "Nagram.PanguOnSending" = "傳送訊息 Pangu 化";
 "Nagram.PanguOnEditing" = "編輯訊息 Pangu 化";
 "Nagram.HideRecordingButton" = "隱藏語音錄製按鈕";

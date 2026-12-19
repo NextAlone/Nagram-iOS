@@ -37,6 +37,8 @@ swift_library(
         "//submodules/TelegramUI/Components/Chat/ChatInputTextNode",
         "//submodules/AnimatedCountLabelNode",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
+        # MARK: NAGRAM
+        "//Nagram/Strings:NagramStrings",
     ],
     visibility = [
         "//visibility:public",

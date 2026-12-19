@@ -100,6 +100,8 @@ func nagramTextStyleGlyph(_ id: NagramTextStyleMenuItemId, color: UIColor, fontS
         font = UIFont.italicSystemFont(ofSize: fontSize)
     case .code:
         font = UIFont.systemFont(ofSize: fontSize * 0.7, weight: .semibold)
+    case .clearFormatting:
+        font = UIFont.systemFont(ofSize: fontSize * 0.85, weight: .semibold)
     case .monospace:
         font = Font.monospace(fontSize)
     default:

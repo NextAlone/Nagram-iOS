@@ -102,10 +102,14 @@ public func chatTextInputAddFormattingAttribute(_ state: ChatTextInputState, att
 public func chatTextInputClearFormattingAttributes(_ state: ChatTextInputState) -> ChatTextInputState {
     if !state.selectionRange.isEmpty {
         let nsRange = NSRange(location: state.selectionRange.lowerBound, length: state.selectionRange.count)
-        var attributesToRemove: [NSAttributedString.Key] = []
-        state.inputText.enumerateAttributes(in: nsRange, options: .longestEffectiveRangeNotRequired) { attributes, range, stop in
-            for (key, _) in attributes {
-                attributesToRemove.append(key)
+        // MARK: NAGRAM — 清除格式时校验选区范围并保留自定义表情
+        guard nsRange.location >= 0, nsRange.upperBound <= state.inputText.length else {
+            return state
+        }
+        var attributesToRemove = Set<NSAttributedString.Key>()
+        state.inputText.enumerateAttributes(in: nsRange, options: .longestEffectiveRangeNotRequired) { attributes, _, _ in
+            for (key, _) in attributes where key != ChatTextInputAttributes.customEmoji {
+                attributesToRemove.insert(key)
             }
         }
         

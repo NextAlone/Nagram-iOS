@@ -12,6 +12,7 @@ public enum NagramTextStyleMenuItemId: String, CaseIterable {
     case strikethrough
     case underline
     case code
+    case clearFormatting
 }
 
 /// Where the flattened styles go in the selection menu. The full Format submenu keeps its own place,

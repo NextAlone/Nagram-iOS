@@ -17,6 +17,8 @@ import TextInputMenu
 import ObjCRuntimeUtils
 import MultilineTextComponent
 import Speak
+// MARK: NAGRAM
+import NagramStrings
 
 public final class EmptyInputView: UIView, UIInputViewAudioFeedback {
     public var enableInputClicksWhenVisible: Bool {
@@ -818,6 +820,29 @@ public final class TextFieldComponent: Component {
                     }
                 })
             }
+            // MARK: NAGRAM — 格式子菜单清除格式
+            if !actions.isEmpty {
+                actions.append(UIAction(title: ngI18n("Nagram.TextFormat.Clear", strings.baseLanguageCode), image: nil) { [weak self] action in
+                    if let self {
+                        var hadSpoiler = false
+                        let attributedText = self.inputState.inputText
+                        attributedText.enumerateAttributes(in: NSMakeRange(0, attributedText.length), options: [], using: { attributes, _, stop in
+                            if attributes[ChatTextInputAttributes.spoiler] != nil {
+                                hadSpoiler = true
+                                stop.pointee = true
+                            }
+                        })
+
+                        self.updateInputState { state in
+                            return state.clearFormattingAttributes()
+                        }
+
+                        if hadSpoiler {
+                            self.updateSpoilersRevealed(animated: true)
+                        }
+                    }
+                })
+            }
             
             var updatedActions = suggestedActions
             let formatMenu = UIMenu(title: strings.TextFormat_Format, image: nil, children: actions)
@@ -974,7 +999,7 @@ public final class TextFieldComponent: Component {
                         return ChatInputTextNode.TargetForAction(target: nil)
                     }
                 }
-            } else if action == #selector(self.formatAttributesBold(_:)) || action == #selector(self.formatAttributesItalic(_:)) || action == #selector(self.formatAttributesMonospace(_:)) || action == #selector(self.formatAttributesStrikethrough(_:)) || action == #selector(self.formatAttributesUnderline(_:)) || action == #selector(self.formatAttributesSpoiler(_:)) || action == #selector(self.formatAttributesQuote(_:)) || action == #selector(self.formatAttributesCodeBlock(_:)) {
+            } else if action == #selector(self.formatAttributesBold(_:)) || action == #selector(self.formatAttributesItalic(_:)) || action == #selector(self.formatAttributesMonospace(_:)) || action == #selector(self.formatAttributesStrikethrough(_:)) || action == #selector(self.formatAttributesUnderline(_:)) || action == #selector(self.formatAttributesSpoiler(_:)) || action == #selector(self.formatAttributesQuote(_:)) || action == #selector(self.formatAttributesCodeBlock(_:)) || action == #selector(self.formatAttributesClearFormatting(_:)) {
                 if case .format = self.inputMenu.state {
                     if action == #selector(self.formatAttributesSpoiler(_:)) {
                         let selectedRange = self.textView.selectedRange
@@ -1058,6 +1083,11 @@ public final class TextFieldComponent: Component {
         }
         
         @objc func formatAttributesSpoiler(_ sender: Any) {
+            self.inputMenu.back()
+        }
+
+        // MARK: NAGRAM
+        @objc func formatAttributesClearFormatting(_ sender: Any) {
             self.inputMenu.back()
         }
         
@@ -1881,10 +1911,14 @@ extension TextFieldComponent.InputState {
     public func clearFormattingAttributes() -> TextFieldComponent.InputState {
         if !self.selectionRange.isEmpty {
             let nsRange = NSRange(location: self.selectionRange.lowerBound, length: self.selectionRange.count)
-            var attributesToRemove: [NSAttributedString.Key] = []
-            self.inputText.enumerateAttributes(in: nsRange, options: .longestEffectiveRangeNotRequired) { attributes, range, stop in
-                for (key, _) in attributes {
-                    attributesToRemove.append(key)
+            // MARK: NAGRAM — 清除格式时校验选区范围并保留自定义表情
+            guard nsRange.location >= 0, nsRange.upperBound <= self.inputText.length else {
+                return self
+            }
+            var attributesToRemove = Set<NSAttributedString.Key>()
+            self.inputText.enumerateAttributes(in: nsRange, options: .longestEffectiveRangeNotRequired) { attributes, _, _ in
+                for (key, _) in attributes where key != ChatTextInputAttributes.customEmoji {
+                    attributesToRemove.insert(key)
                 }
             }
             

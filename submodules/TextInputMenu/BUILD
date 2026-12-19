@@ -11,6 +11,8 @@ swift_library(
     ],
     deps = [
         "//submodules/TelegramPresentationData:TelegramPresentationData",
+        # MARK: NAGRAM
+        "//Nagram/Strings:NagramStrings",
     ],
     visibility = [
         "//visibility:public",

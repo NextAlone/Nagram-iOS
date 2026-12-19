@@ -180,6 +180,7 @@
 "Nagram.TextStyleToolbar.ItemsFooter" = "キーボードパネルと常時表示バーはこの順序とスイッチを共有します。「編集」で並べ替えできます。シークレットチャットでは引用、ネタバレ、日付、コードは表示されません。";
 "Nagram.TextStyleToolbar.Reset" = "スタイルと順序をリセット";
 "Nagram.TextStyleToolbar.ResetConfirm" = "すべてのスタイルを表示し、既定の順序に戻しますか？";
+"Nagram.TextFormat.Clear" = "書式をクリア";
 "Nagram.PanguOnSending" = "送信メッセージをPangu化";
 "Nagram.PanguOnEditing" = "編集メッセージをPangu化";
 "Nagram.HideRecordingButton" = "音声録音ボタンを非表示";

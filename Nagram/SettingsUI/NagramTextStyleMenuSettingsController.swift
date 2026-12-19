@@ -163,6 +163,8 @@ func nagramTextStyleMenuItemTitle(_ id: NagramTextStyleMenuItemId, strings: Pres
         return strings.TextFormat_Underline
     case .code:
         return strings.TextFormat_Code
+    case .clearFormatting:
+        return ngI18n("Nagram.TextFormat.Clear", strings.baseLanguageCode)
     }
 }
 

@@ -44,6 +44,9 @@ swift_library(
     deps = [
         ":ChatPresentationInterfaceState",
         "//submodules/TelegramCore",
+        # MARK: NAGRAM
+        "//submodules/AccountContext",
+        "//submodules/TextFormat",
     ],
 )
 

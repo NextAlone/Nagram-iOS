@@ -65,6 +65,7 @@ import ChatInputContextPanelNode
 import RasterizedCompositionComponent
 // MARK: NAGRAM
 import NagramSettings
+import NagramStrings
 import RichTextEditorUIKit
 import RichTextEditorCore
 
@@ -210,6 +211,7 @@ private enum ChatTextFormattingToolbarAction: Int, CaseIterable, Hashable {
     case strikethrough
     case underline
     case code
+    case clearFormatting
 
     init(_ id: NagramTextStyleMenuItemId) {
         switch id {
@@ -233,6 +235,8 @@ private enum ChatTextFormattingToolbarAction: Int, CaseIterable, Hashable {
             self = .underline
         case .code:
             self = .code
+        case .clearFormatting:
+            self = .clearFormatting
         }
     }
 
@@ -258,6 +262,8 @@ private enum ChatTextFormattingToolbarAction: Int, CaseIterable, Hashable {
             return .underline
         case .code:
             return .code
+        case .clearFormatting:
+            return .clearFormatting
         }
     }
 
@@ -289,6 +295,8 @@ private enum ChatTextFormattingToolbarAction: Int, CaseIterable, Hashable {
             font = UIFont.italicSystemFont(ofSize: fontSize)
         case .code:
             font = UIFont.systemFont(ofSize: fontSize * 0.7, weight: .semibold)
+        case .clearFormatting:
+            font = UIFont.systemFont(ofSize: fontSize * 0.85, weight: .semibold)
         case .monospace:
             font = Font.monospace(fontSize)
         default:
@@ -332,6 +340,8 @@ private enum ChatTextFormattingToolbarAction: Int, CaseIterable, Hashable {
             return strings.TextFormat_Underline
         case .code:
             return strings.TextFormat_Code
+        case .clearFormatting:
+            return ngI18n("Nagram.TextFormat.Clear", strings.baseLanguageCode)
         }
     }
 
@@ -5660,6 +5670,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             removeAttribute = ChatTextInputAttributes.spoiler
         case .quote, .code:
             removeAttribute = nil
+        case .clearFormatting:
+            return chatTextInputClearFormattingAttributes(state)
         }
 
         if let removeAttribute {
@@ -5809,6 +5821,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 richTextInputNode.performFormatAction(.quote)
             case .code:
                 richTextInputNode.performFormatAction(.code)
+            case .clearFormatting:
+                richTextInputNode.performFormatAction(.clearFormatting)
             }
             Queue.mainQueue().after(0.05) { [weak self] in
                 self?.updateTextFormattingInputView()
@@ -5853,6 +5867,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 self.formatAttributesUnderline(self)
             case .code:
                 self.formatAttributesCodeBlock(self)
+            case .clearFormatting:
+                self.formatAttributesClearFormatting(self)
             }
         }
 
@@ -6866,7 +6882,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             } else {
                 return ASEditableTextNodeTargetForAction(target: nil)
             }
-        } else if action == #selector(self.formatAttributesBold(_:)) || action == #selector(self.formatAttributesItalic(_:)) || action == #selector(self.formatAttributesMonospace(_:)) || action == #selector(self.formatAttributesLink(_:)) || action == #selector(self.formatAttributesStrikethrough(_:)) || action == #selector(self.formatAttributesUnderline(_:)) || action == #selector(self.formatAttributesSpoiler(_:)) || action == #selector(self.formatAttributesQuote(_:)) || action == #selector(self.formatAttributesCodeBlock(_:)) {
+        } else if action == #selector(self.formatAttributesBold(_:)) || action == #selector(self.formatAttributesItalic(_:)) || action == #selector(self.formatAttributesMonospace(_:)) || action == #selector(self.formatAttributesLink(_:)) || action == #selector(self.formatAttributesStrikethrough(_:)) || action == #selector(self.formatAttributesUnderline(_:)) || action == #selector(self.formatAttributesSpoiler(_:)) || action == #selector(self.formatAttributesQuote(_:)) || action == #selector(self.formatAttributesCodeBlock(_:)) || action == #selector(self.formatAttributesClearFormatting(_:)) {
             if case .format = self.inputMenu.state {
                 if action == #selector(self.formatAttributesSpoiler(_:)), let selectedRange = self.richTextInputNode?.selectedRange {
                     var intersectsMonospace = false
@@ -7005,6 +7021,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     strongSelf.formatAttributesCodeBlock(strongSelf)
                 }
             })
+            // MARK: NAGRAM — 格式子菜单清除格式
+            children.append(UIAction(title: self.nagramClearFormattingTitle(), image: nil) { [weak self] (action) in
+                if let strongSelf = self {
+                    strongSelf.formatAttributesClearFormatting(strongSelf)
+                }
+            })
             
             let formatMenu = UIMenu(title: self.strings?.TextFormat_Format ?? "Format", image: nil, children: children)
             actions.insert(formatMenu, at: 1)
@@ -7034,10 +7056,17 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     self.formatAttributesUnderline(self)
                 case .code:
                     self.formatAttributesCodeBlock(self)
+                case .clearFormatting:
+                    self.formatAttributesClearFormatting(self)
                 }
             })
         }
         return UIMenu(children: actions)
+    }
+
+    // MARK: NAGRAM — 清除格式文案
+    private func nagramClearFormattingTitle() -> String {
+        return ngI18n("Nagram.TextFormat.Clear", self.strings?.baseLanguageCode ?? nagramFallbackLocale)
     }
 
     // MARK: NAGRAM — 选中文字菜单：把设置里开启的样式按顺序平铺到菜单第一层。
@@ -7077,6 +7106,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 title = self.strings?.TextFormat_Underline ?? "Underline"
             case .code:
                 title = self.strings?.TextFormat_Code ?? "Code"
+            case .clearFormatting:
+                title = self.nagramClearFormattingTitle()
             }
             return UIAction(title: title, image: nil) { _ in
                 perform(id)
@@ -7169,6 +7200,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         children.append(UIAction(title: self.strings?.TextFormat_Code ?? "Code", image: nil) { [weak richTextInputNode] _ in
             richTextInputNode?.performFormatAction(.code)
         })
+        // MARK: NAGRAM — 原生富文本格式子菜单清除格式
+        children.append(UIAction(title: self.nagramClearFormattingTitle(), image: nil) { [weak richTextInputNode] _ in
+            richTextInputNode?.performFormatAction(.clearFormatting)
+        })
 
         let formatMenu = UIMenu(title: self.strings?.TextFormat_Format ?? "Format", image: nil, children: children)
 
@@ -7200,6 +7235,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 richTextInputNode?.performFormatAction(.underline)
             case .code:
                 richTextInputNode?.performFormatAction(.code)
+            case .clearFormatting:
+                richTextInputNode?.performFormatAction(.clearFormatting)
             }
         })
         return elements
@@ -7382,6 +7419,41 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // The node owns the spoiler-reveal flow now; the panel just hands it the live theme inputs.
         if let richTextInputNode = self.richTextInputNode, let presentationInterfaceState = self.presentationInterfaceState, let context = self.context {
             richTextInputNode.updateSpoilersRevealed(context: context, baseFontSize: chatTextInputBaseFontSize(for: presentationInterfaceState.fontSize), textColor: presentationInterfaceState.theme.chat.inputPanel.inputTextColor, primaryTextColor: presentationInterfaceState.theme.chat.inputPanel.primaryTextColor, accentTextColor: presentationInterfaceState.theme.chat.inputPanel.panelControlAccentColor, availableEmojis: (self.context?.animatedEmojiStickersValue.keys).flatMap(Set.init) ?? Set(), emojiViewProvider: self.emojiViewProvider, animated: animated)
+        }
+    }
+
+    // MARK: NAGRAM — 清除选中文本的格式（兼容原生富文本和旧输入框）
+    @objc public func formatAttributesClearFormatting(_ sender: Any) {
+        self.inputMenu.back()
+
+        if let richTextInputNode = self.richTextInputNode, richTextInputNode.usesNativeRichTextEngine {
+            richTextInputNode.performFormatAction(.clearFormatting)
+            return
+        }
+
+        var hadSpoiler = false
+        if let attributedText = self.richTextInputNode?.attributedText {
+            attributedText.enumerateAttributes(in: NSMakeRange(0, attributedText.length), options: [], using: { attributes, _, stop in
+                if attributes[ChatTextInputAttributes.spoiler] != nil {
+                    hadSpoiler = true
+                    stop.pointee = true
+                }
+            })
+        }
+
+        let apply: () -> Void = {
+            self.interfaceInteraction?.updateTextInputStateAndMode { current, inputMode in
+                return (chatTextInputClearFormattingAttributes(current), inputMode)
+            }
+        }
+        if let textView = self.richTextInputNode?.inputView as? ChatInputTextView {
+            textView.performUndoableTextChange(apply)
+        } else {
+            apply()
+        }
+
+        if hadSpoiler, let richTextInputNode = self.richTextInputNode, let presentationInterfaceState = self.presentationInterfaceState, let context = self.context {
+            richTextInputNode.updateSpoilersRevealed(context: context, baseFontSize: chatTextInputBaseFontSize(for: presentationInterfaceState.fontSize), textColor: presentationInterfaceState.theme.chat.inputPanel.inputTextColor, primaryTextColor: presentationInterfaceState.theme.chat.inputPanel.primaryTextColor, accentTextColor: presentationInterfaceState.theme.chat.inputPanel.panelControlAccentColor, availableEmojis: (self.context?.animatedEmojiStickersValue.keys).flatMap(Set.init) ?? Set(), emojiViewProvider: self.emojiViewProvider, animated: true)
         }
     }
     

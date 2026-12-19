@@ -35,3 +35,9 @@ swift_test(
     srcs = ["LocalPinnedChatOrderTests.swift"],
     deps = ["//Nagram/Settings:NagramSettings"],
 )
+
+swift_test(
+    name = "TextStyleMenuSettingsTests",
+    srcs = ["TextStyleMenuSettingsTests.swift"],
+    deps = ["//Nagram/Settings:NagramSettings"],
+)

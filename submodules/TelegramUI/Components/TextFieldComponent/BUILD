@@ -25,6 +25,8 @@ swift_library(
         "//submodules/ObjCRuntimeUtils",
         "//submodules/Components/MultilineTextComponent",
         "//submodules/Speak",
+        # MARK: NAGRAM
+        "//Nagram/Strings:NagramStrings",
     ],
     visibility = [
         "//visibility:public",

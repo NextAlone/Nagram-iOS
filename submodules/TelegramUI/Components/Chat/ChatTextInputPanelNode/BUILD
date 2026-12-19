@@ -84,6 +84,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Calls/VideoChatMicButtonComponent",
         # MARK: NAGRAM
         "//Nagram/Settings:NagramSettings",
+        "//Nagram/Strings:NagramStrings",
         "//submodules/TelegramUI/Components/Chat/ChatInputDictation",
         "//submodules/AppBundle",
         "//submodules/TelegramUI/Components/RichTextEditor:RichTextEditorUIKit",
