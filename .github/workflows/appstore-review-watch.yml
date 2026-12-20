@@ -1,10 +1,11 @@
 name: App Store Review Watch (Nagram)
 
 # Polls App Store Connect API every 30 minutes (or on demand):
-#   - Approved & live (READY_FOR_DISTRIBUTION / READY_FOR_SALE): announces to
-#     @nagram_assets and copies to @nagram_channel (which syncs to the linked
-#     group automatically, so no separate alert is sent to
-#     NAGRAM_REVIEW_ALERT_CHAT_ID).
+#   - Approved & live (READY_FOR_DISTRIBUTION / READY_FOR_SALE): posts a short
+#     approval notice to @nagram_assets and @nagram_channel replying to and
+#     linking the earlier appstore.yml changelog post (no duplicate changelog,
+#     and no extra alert to NAGRAM_REVIEW_ALERT_CHAT_ID since the channel syncs
+#     to the linked group automatically).
 #   - Approved pending developer release, rejected / unresolved issues, or
 #     still in review/waiting >= 72h: sends a private alert to
 #     NAGRAM_REVIEW_ALERT_CHAT_ID via NAGRAM_CHANNEL_BOT_TOKEN.
@@ -33,6 +34,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
     env:
       APPSTORE_ID: "6781000861"
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -45,13 +47,11 @@ jobs:
       STUCK_HOURS: ${{ inputs.stuck_hours || '72' }}
 
     steps:
-      - name: Checkout scripts and release notes
+      - name: Checkout monitor script
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-          sparse-checkout: |
-            scripts/ci-appstore-review-watch.py
-            docs/nagram/releases
+          sparse-checkout: scripts/ci-appstore-review-watch.py
 
       - name: Install cryptography
         run: python3 -c 'import cryptography' 2>/dev/null || pip install --quiet cryptography
@@ -80,6 +80,8 @@ jobs:
 
       - name: Check App Store Connect review status
         id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           ARGS=(
@@ -87,77 +89,11 @@ jobs:
             --state-file .review-watch-state.json
             --stuck-hours "$STUCK_HOURS"
             --summary-file "$GITHUB_STEP_SUMMARY"
-            --approved-output "$RUNNER_TEMP/approved.json"
           )
           if [ "$DRY_RUN" = "true" ]; then
             ARGS+=(--dry-run)
           fi
           python3 scripts/ci-appstore-review-watch.py "${ARGS[@]}"
-
-      - name: Prepare public announcement for approved release
-        id: publish_meta
-        if: steps.check.outputs.has_approved_live == 'true' && env.DRY_RUN != 'true'
-        env:
-          VERSION: ${{ steps.check.outputs.approved_version }}
-          BUILD: ${{ steps.check.outputs.approved_build }}
-        run: |
-          set -euo pipefail
-          if [ -z "$NAGRAM_CHANNEL_BOT_TOKEN" ] || [ -z "$ASSETS_CHAT_ID$OFFICIAL_CHAT_ID" ]; then
-            echo "::warning::Channel bot token or chat IDs missing; skipping public approval post."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          CHAT_ID="${ASSETS_CHAT_ID:-$OFFICIAL_CHAT_ID}"
-          COPY_TO=""
-          if [ -n "$ASSETS_CHAT_ID" ] && [ "$OFFICIAL_CHAT_ID" != "$ASSETS_CHAT_ID" ]; then
-            COPY_TO="$OFFICIAL_CHAT_ID"
-          fi
-          SOURCE="docs/nagram/releases/appstore/$VERSION.md"
-          NOTES="$RUNNER_TEMP/approved-notes.md"
-          {
-            echo "**已通过 App Store 审核，现可在 App Store 更新。**"
-            if [ -f "$SOURCE" ]; then
-              echo
-              cat "$SOURCE"
-            fi
-          } > "$NOTES"
-          NOTES_EN=""
-          SOURCE_EN="docs/nagram/releases/appstore/$VERSION.en.md"
-          if [ -f "$SOURCE_EN" ]; then
-            NOTES_EN="$RUNNER_TEMP/approved-notes.en.md"
-            {
-              echo "**Approved by App Store review. The update is now available on the App Store.**"
-              echo
-              cat "$SOURCE_EN"
-            } > "$NOTES_EN"
-          fi
-          {
-            echo "ready=true"
-            echo "chat=$CHAT_ID"
-            echo "copy=$COPY_TO"
-            echo "version=$VERSION"
-            echo "build=$BUILD"
-            echo "notes=$NOTES"
-            echo "notes_en=$NOTES_EN"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Announce approved release to channels
-        if: steps.publish_meta.outputs.ready == 'true'
-        uses: NextAlone/NagramActionRelated/channel-publish@f6be16850f0f7eddbc0fa3db6561bd3abde0a8ea
-        with:
-          bot-token: ${{ secrets.NAGRAM_CHANNEL_BOT_TOKEN }}
-          api-id: ${{ secrets.TELEGRAM_API_ID }}
-          api-hash: ${{ secrets.TELEGRAM_API_HASH }}
-          chat-id: ${{ steps.publish_meta.outputs.chat }}
-          copy-to: ${{ steps.publish_meta.outputs.copy }}
-          title: Nagram iOS
-          version: ${{ steps.publish_meta.outputs.version }}
-          build: ${{ steps.publish_meta.outputs.build }}
-          hashtags: ios release
-          notes-file: ${{ steps.publish_meta.outputs.notes }}
-          notes-en-file: ${{ steps.publish_meta.outputs.notes_en }}
-          buttons: |
-            *App Store=https://apps.apple.com/app/id${{ env.APPSTORE_ID }} | danger:问题反馈=https://t.me/OrIssuesBot
 
       - name: Save monitor state
         if: steps.check.outputs.state_changed == 'true' && env.DRY_RUN != 'true'

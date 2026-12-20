@@ -163,6 +163,54 @@ class ReviewWatchTests(unittest.TestCase):
             ["approved_pending_release", "rejected", "stuck_72h"],
         )
 
+    def test_parse_appstore_run_log(self):
+        log = "\n".join([
+            "2026-12-19T16:57:35Z   VERSION: 13.5",
+            "2026-12-19T16:57:35Z   BUILD: 283672",
+            "2026-12-19T16:57:41Z rich message 246 in @nagram_assets",
+            "2026-12-19T16:57:42Z rich message 3286 in @nagram_channel",
+        ])
+        version, posts = review_watch.parse_appstore_run_log(log)
+        self.assertEqual(version, "13.5")
+        self.assertEqual(posts, {"@nagram_assets": 246, "@nagram_channel": 3286})
+
+    def test_channel_post_url(self):
+        self.assertEqual(
+            review_watch.channel_post_url("@nagram_channel", 3286),
+            "https://t.me/nagram_channel/3286",
+        )
+        self.assertEqual(
+            review_watch.channel_post_url("-1001500637449", 42),
+            "https://t.me/c/1500637449/42",
+        )
+        self.assertIsNone(review_watch.channel_post_url("@nagram_channel", None))
+
+    def test_build_live_announcement_payload_with_and_without_reply(self):
+        event = {"kind": "approved_live", "version": "13.5", "build": "283673"}
+        with_reply = review_watch.build_live_announcement_payload(
+            "@nagram_channel", event, "6781000861", reply_message_id=3286
+        )
+        self.assertEqual(
+            with_reply["reply_parameters"],
+            {"message_id": 3286, "allow_sending_without_reply": True},
+        )
+        self.assertIn("13.5 (283673)", with_reply["text"])
+        self.assertEqual(
+            with_reply["reply_markup"]["inline_keyboard"][0][1],
+            {"text": "更新日志", "url": "https://t.me/nagram_channel/3286"},
+        )
+        self.assertEqual(
+            with_reply["reply_markup"]["inline_keyboard"][1][0]["text"],
+            "问题反馈",
+        )
+
+        without_reply = review_watch.build_live_announcement_payload(
+            "@nagram_channel", event, "6781000861", reply_message_id=None
+        )
+        self.assertNotIn("reply_parameters", without_reply)
+        self.assertEqual(len(without_reply["reply_markup"]["inline_keyboard"]), 1)
+        self.assertEqual(len(without_reply["reply_markup"]["inline_keyboard"][0]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,8 +3,10 @@
 alerts for approvals, rejections, and reviews stuck beyond a threshold (default
 72 hours).
 
-Public channel announcements for newly live versions are handed off to the
-workflow via --approved-output; private alerts (rejected, pending developer
+When a version is approved and live (READY_FOR_DISTRIBUTION / READY_FOR_SALE),
+it posts a short approval notice to @nagram_assets and @nagram_channel that
+replies to and links to the earlier appstore.yml changelog post instead of
+reposting the full release notes. Private alerts (rejected, pending developer
 release, and stuck >= stuck_hours) are sent to NAGRAM_REVIEW_ALERT_CHAT_ID via
 NAGRAM_CHANNEL_BOT_TOKEN.
 """
@@ -12,16 +14,20 @@ NAGRAM_CHANNEL_BOT_TOKEN.
 import argparse
 import base64
 import html
+import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 
 API = "https://api.appstoreconnect.apple.com"
+GITHUB_API = "https://api.github.com"
 DEFAULT_APP_ID = "6781000861"
 
 IN_PROGRESS_STATES = {"WAITING_FOR_REVIEW", "IN_REVIEW"}
@@ -45,6 +51,9 @@ STATE_LABELS = {
     "PENDING_APPLE_RELEASE": "已过审，等待苹果发布 (PENDING_APPLE_RELEASE)",
     "UNRESOLVED_ISSUES": "存在未解决问题 (UNRESOLVED_ISSUES)",
 }
+
+VERSION_ENV_RE = re.compile(r"\bVERSION:\s*([0-9]+(?:\.[0-9]+)*)")
+RICH_MESSAGE_RE = re.compile(r"rich message (\d+) in (@\S+|-?\d+)")
 
 
 def warn(message):
@@ -212,6 +221,70 @@ def fetch_versions(client, app_id):
     return results
 
 
+def parse_appstore_run_log(log_text):
+    version = ""
+    version_match = VERSION_ENV_RE.search(log_text)
+    if version_match:
+        version = version_match.group(1)
+    posts = {}
+    for msg_id, chat_id in RICH_MESSAGE_RE.findall(log_text):
+        posts[chat_id] = int(msg_id)
+    return version, posts
+
+
+def channel_post_url(chat_id, message_id):
+    if not chat_id or not message_id:
+        return None
+    chat_str = str(chat_id).strip()
+    if chat_str.startswith("@") and len(chat_str) > 1:
+        return f"https://t.me/{chat_str[1:]}/{message_id}"
+    if chat_str.startswith("-100") and chat_str[4:].isdigit():
+        return f"https://t.me/c/{chat_str[4:]}/{message_id}"
+    return None
+
+
+def _github_get(url, github_token):
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {github_token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "nagram-appstore-review-watch",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read()
+
+
+def lookup_appstore_post_ids(repo, github_token, target_version):
+    if not repo or not github_token or not target_version:
+        return {}
+    runs_url = f"{GITHUB_API}/repos/{repo}/actions/workflows/appstore.yml/runs?status=success&per_page=10"
+    try:
+        runs_data = json.loads(_github_get(runs_url, github_token).decode("utf-8"))
+    except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError) as error:
+        warn(f"Failed to list appstore.yml runs for {target_version}: {error}")
+        return {}
+
+    for run in runs_data.get("workflow_runs") or []:
+        logs_url = run.get("logs_url") or f"{GITHUB_API}/repos/{repo}/actions/runs/{run['id']}/logs"
+        try:
+            archive_bytes = _github_get(logs_url, github_token)
+            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+                chunks = []
+                for name in archive.namelist():
+                    if name.endswith(".txt"):
+                        chunks.append(archive.read(name).decode("utf-8", errors="replace"))
+            log_text = "\n".join(chunks)
+        except (urllib.error.HTTPError, urllib.error.URLError, zipfile.BadZipFile) as error:
+            warn(f"Failed to read logs of appstore.yml run {run.get('id')}: {error}")
+            continue
+        version, posts = parse_appstore_run_log(log_text)
+        if version == target_version and posts:
+            return posts
+    return {}
+
+
 def _elapsed_hours(record, now):
     anchor = parse_iso(record.get("submitted_at")) or parse_iso(record.get("created_at"))
     if anchor is None:
@@ -357,8 +430,13 @@ def evaluate_versions(versions, prev_state, now, stuck_hours=72.0):
     next_state = {
         "last_checked_at": now.isoformat(),
         "versions": next_versions,
+        "post_links": dict((prev_state or {}).get("post_links") or {}),
     }
     return events, next_state
+
+
+def private_alert_events(events):
+    return [event for event in events if event["kind"] != "approved_live"]
 
 
 def format_alert_html(event, app_id, stuck_hours):
@@ -373,22 +451,19 @@ def format_alert_html(event, app_id, stuck_hours):
     submitted = html.escape(event.get("submitted_at") or "-")
     kind = event["kind"]
 
-    if kind == "approved_live":
-        header = "✅ <b>App Store 已过审上架</b>"
-    elif kind == "approved_pending_release":
+    if kind == "approved_pending_release":
         header = "✅ <b>App Store 已过审（待手动发布）</b>"
+        tail = "\n\n请前往 App Store Connect 手动点击发布；发布后会自动在频道发过审通知并链接到原更新日志。"
     elif kind == "rejected":
         header = "❌ <b>App Store 审核被拒 / 有未解决问题</b>"
+        tail = "\n\n请前往 App Store Connect Resolution Center 查看拒审原因。"
     elif kind == "stuck_72h":
-        header = f"⏰ <b>App Store 审核已超过 {int(stuck_hours) if float(stuck_hours).is_integer() else stuck_hours} 小时</b>"
+        label_hours = int(stuck_hours) if float(stuck_hours).is_integer() else stuck_hours
+        header = f"⏰ <b>App Store 审核已超过 {label_hours} 小时</b>"
+        tail = ""
     else:
         header = f"ℹ️ <b>App Store 审核状态：{html.escape(kind)}</b>"
-
-    tail = ""
-    if kind == "rejected":
-        tail = "\n\n请前往 App Store Connect Resolution Center 查看拒审原因。"
-    elif kind == "approved_pending_release":
-        tail = "\n\n请前往 App Store Connect 手动点击发布；发布后会自动公告到频道。"
+        tail = ""
 
     return (
         f"{header}\n\n"
@@ -399,8 +474,62 @@ def format_alert_html(event, app_id, stuck_hours):
     )
 
 
-def send_telegram_alert(bot_token, chat_id, text, app_id):
+def build_live_announcement_payload(chat_id, event, app_id, reply_message_id=None):
+    version = html.escape(event.get("version") or "unknown")
+    build = html.escape(event.get("build") or "")
+    version_text = f"{version} ({build})" if build else version
+    text = (
+        f"✅ <b>Nagram iOS {version_text} 已通过 App Store 审核</b>\n\n"
+        f"现可在 App Store 更新。\n\n"
+        f"#ios #release"
+    )
+    app_store_button = {
+        "text": "App Store",
+        "url": f"https://apps.apple.com/app/id{app_id}",
+    }
+    feedback_button = {
+        "text": "问题反馈",
+        "url": "https://t.me/OrIssuesBot",
+    }
+    post_url = channel_post_url(chat_id, reply_message_id)
+    if post_url:
+        keyboard = [
+            [app_store_button, {"text": "更新日志", "url": post_url}],
+            [feedback_button],
+        ]
+    else:
+        keyboard = [[app_store_button, feedback_button]]
+
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": {"inline_keyboard": keyboard},
+    }
+    if reply_message_id:
+        payload["reply_parameters"] = {
+            "message_id": int(reply_message_id),
+            "allow_sending_without_reply": True,
+        }
+    return payload
+
+
+def _send_telegram_payload(bot_token, payload):
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    request = urllib.request.Request(
+        url,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+        data=json.dumps(payload).encode("utf-8"),
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        body = json.loads(response.read().decode("utf-8"))
+        if not body.get("ok"):
+            fail(f"Telegram sendMessage failed: {body}")
+
+
+def send_telegram_alert(bot_token, chat_id, text, app_id):
     payload = {
         "chat_id": chat_id,
         "text": text,
@@ -415,19 +544,22 @@ def send_telegram_alert(bot_token, chat_id, text, app_id):
             ]]
         },
     }
-    request = urllib.request.Request(
-        url,
-        method="POST",
-        headers={"Content-Type": "application/json"},
-        data=json.dumps(payload).encode("utf-8"),
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        body = json.loads(response.read().decode("utf-8"))
-        if not body.get("ok"):
-            fail(f"Telegram sendMessage failed: {body}")
+    _send_telegram_payload(bot_token, payload)
 
 
-def build_summary_markdown(versions, events, now, stuck_hours, dry_run):
+def send_live_announcements(bot_token, channel_ids, event, app_id, post_ids):
+    seen = set()
+    for chat_id in channel_ids:
+        if not chat_id or chat_id in seen:
+            continue
+        seen.add(chat_id)
+        reply_id = (post_ids or {}).get(chat_id)
+        payload = build_live_announcement_payload(chat_id, event, app_id, reply_message_id=reply_id)
+        _send_telegram_payload(bot_token, payload)
+        print(f"Sent live approval notice to {chat_id} (reply_to={reply_id})", flush=True)
+
+
+def build_summary_markdown(versions, events, now, stuck_hours, dry_run, post_links=None):
     lines = [
         f"### App Store 审核监控{'（dry-run）' if dry_run else ''}",
         "",
@@ -448,6 +580,19 @@ def build_summary_markdown(versions, events, now, stuck_hours, dry_run):
             f"| `{ts}` "
             f"| {elapsed_text} |"
         )
+    if post_links:
+        lines.append("")
+        lines.append("#### 已关联的原更新日志消息")
+        for version, posts in sorted(post_links.items()):
+            links = []
+            for chat_id, msg_id in sorted(posts.items()):
+                url = channel_post_url(chat_id, msg_id)
+                if url:
+                    links.append(f"[{chat_id}/{msg_id}]({url})")
+                else:
+                    links.append(f"`{chat_id}/{msg_id}`")
+            if links:
+                lines.append(f"- `{version}`: " + " · ".join(links))
     lines.append("")
     if events:
         lines.append("#### 触发事件")
@@ -456,10 +601,6 @@ def build_summary_markdown(versions, events, now, stuck_hours, dry_run):
     else:
         lines.append("本次检查无新提醒事件。")
     return "\n".join(lines) + "\n"
-
-
-def private_alert_events(events):
-    return [event for event in events if event["kind"] != "approved_live"]
 
 
 def _strip_timestamp(state):
@@ -473,7 +614,6 @@ def main():
     parser.add_argument("--stuck-hours", type=float, default=72.0)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--summary-file", default="")
-    parser.add_argument("--approved-output", default="")
     args = parser.parse_args()
 
     now = datetime.now(timezone.utc)
@@ -486,36 +626,60 @@ def main():
     versions = fetch_versions(client, args.app_id)
     events, next_state = evaluate_versions(versions, prev_state, now, stuck_hours=args.stuck_hours)
 
-    summary_md = build_summary_markdown(versions, events, now, args.stuck_hours, args.dry_run)
+    repo = os.environ.get("GITHUB_REPOSITORY") or ""
+    github_token = os.environ.get("GITHUB_TOKEN") or ""
+    post_links = dict(next_state.get("post_links") or {})
+    versions_to_link = {
+        v["version"]
+        for v in versions
+        if v.get("version") and v.get("app_store_state") in (IN_PROGRESS_STATES | APPROVED_PENDING_RELEASE_STATES)
+    } | {e["version"] for e in events if e.get("version") and e["kind"] == "approved_live"}
+
+    for version in sorted(versions_to_link):
+        if not post_links.get(version):
+            found = lookup_appstore_post_ids(repo, github_token, version)
+            if found:
+                post_links[version] = found
+    next_state["post_links"] = post_links
+
+    displayed_links = {v: post_links[v] for v in versions_to_link if post_links.get(v)}
+    summary_md = build_summary_markdown(
+        versions, events, now, args.stuck_hours, args.dry_run, post_links=displayed_links
+    )
     print(summary_md, flush=True)
     if args.summary_file:
         with open(args.summary_file, "a", encoding="utf-8") as file:
             file.write(summary_md)
-
-    approved_live = [
-        {"version": e["version"], "build": e["build"]}
-        for e in events
-        if e["kind"] == "approved_live"
-    ]
-    if args.approved_output:
-        with open(args.approved_output, "w", encoding="utf-8") as file:
-            json.dump(approved_live, file, ensure_ascii=False, indent=2)
 
     state_changed = _strip_timestamp(prev_state) != _strip_timestamp(next_state)
     gh_output = os.environ.get("GITHUB_OUTPUT")
     if gh_output:
         with open(gh_output, "a", encoding="utf-8") as file:
             file.write(f"state_changed={'true' if state_changed else 'false'}\n")
-            file.write(f"has_approved_live={'true' if approved_live else 'false'}\n")
-            if approved_live:
-                file.write(f"approved_version={approved_live[0]['version']}\n")
-                file.write(f"approved_build={approved_live[0]['build']}\n")
 
     if args.dry_run:
         return
 
     bot_token = os.environ.get("NAGRAM_CHANNEL_BOT_TOKEN") or ""
     alert_chat_id = os.environ.get("NAGRAM_REVIEW_ALERT_CHAT_ID") or ""
+    channel_ids = [
+        os.environ.get("ASSETS_CHAT_ID") or "",
+        os.environ.get("OFFICIAL_CHAT_ID") or "",
+    ]
+
+    live_events = [event for event in events if event["kind"] == "approved_live"]
+    if live_events:
+        if not bot_token or not any(channel_ids):
+            warn("NAGRAM_CHANNEL_BOT_TOKEN or channel chat IDs missing; skipping live approval post.")
+        else:
+            for event in live_events:
+                send_live_announcements(
+                    bot_token,
+                    channel_ids,
+                    event,
+                    args.app_id,
+                    post_links.get(event.get("version") or ""),
+                )
 
     alerts = private_alert_events(events)
     if alerts:
