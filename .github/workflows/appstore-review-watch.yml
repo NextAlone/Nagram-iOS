@@ -1,14 +1,23 @@
 name: App Store Review Watch (Nagram)
 
 # Polls App Store Connect API every 30 minutes (or on demand):
-#   - Approved & live (READY_FOR_DISTRIBUTION / READY_FOR_SALE): posts a short
-#     approval notice to @nagram_assets and @nagram_channel replying to and
-#     linking the earlier appstore.yml changelog post (no duplicate changelog,
+#   - App Store approved & live (READY_FOR_DISTRIBUTION / READY_FOR_SALE): posts
+#     a short approval notice to @nagram_assets and @nagram_channel replying to
+#     and linking the earlier appstore.yml changelog post (no duplicate changelog,
 #     and no extra alert to NAGRAM_REVIEW_ALERT_CHAT_ID since the channel syncs
 #     to the linked group automatically).
-#   - Approved pending developer release, rejected / unresolved issues, or
-#     still in review/waiting >= 72h: sends a private alert to
+#   - App Store approved pending developer release, rejected / unresolved issues,
+#     or still in review/waiting >= 72h: sends a private alert to
 #     NAGRAM_REVIEW_ALERT_CHAT_ID via NAGRAM_CHANNEL_BOT_TOKEN.
+#   - TestFlight Beta App Review (Option B):
+#       * Rejected (BETA_REJECTED / REJECTED) or stuck >= 48h in
+#         WAITING_FOR_BETA_REVIEW / IN_BETA_REVIEW: sends a private alert to
+#         NAGRAM_REVIEW_ALERT_CHAT_ID.
+#       * Approved and live (READY_FOR_BETA_TESTING / IN_BETA_TESTING) after
+#         spending >= 30 minutes in review: posts a short approval notice to
+#         @nagram_assets only, replying to and linking the earlier testflight.yml
+#         post. Quick same-version builds that skip/finish review quickly are
+#         skipped silently.
 
 on:
   schedule:
@@ -23,6 +32,14 @@ on:
         description: Hours before sending a stuck-review alert
         type: string
         default: '72'
+      tf_stuck_hours:
+        description: Hours before sending a stuck TestFlight Beta review alert
+        type: string
+        default: '48'
+      tf_min_review_minutes:
+        description: Minimum minutes spent in TestFlight Beta review before posting approval to @nagram_assets
+        type: string
+        default: '30'
       edit_live:
         description: Optional JSON spec to edit or replace already-sent live approval posts
         type: string
@@ -47,8 +64,11 @@ jobs:
       NAGRAM_REVIEW_ALERT_CHAT_ID: ${{ vars.NAGRAM_REVIEW_ALERT_CHAT_ID }}
       ASSETS_CHAT_ID: ${{ vars.NAGRAM_CHANNEL_ASSETS_CHAT_ID }}
       OFFICIAL_CHAT_ID: ${{ vars.NAGRAM_CHANNEL_CHAT_ID }}
+      TESTFLIGHT_URL: ${{ vars.NAGRAM_TESTFLIGHT_URL }}
       DRY_RUN: ${{ inputs.dry_run || false }}
       STUCK_HOURS: ${{ inputs.stuck_hours || '72' }}
+      TF_STUCK_HOURS: ${{ inputs.tf_stuck_hours || '48' }}
+      TF_MIN_REVIEW_MINUTES: ${{ inputs.tf_min_review_minutes || '30' }}
       EDIT_LIVE: ${{ inputs.edit_live || '' }}
 
     steps:
@@ -106,6 +126,8 @@ jobs:
             --app-id "$APPSTORE_ID"
             --state-file .review-watch-state.json
             --stuck-hours "$STUCK_HOURS"
+            --tf-stuck-hours "$TF_STUCK_HOURS"
+            --tf-min-review-minutes "$TF_MIN_REVIEW_MINUTES"
             --summary-file "$GITHUB_STEP_SUMMARY"
           )
           if [ "$DRY_RUN" = "true" ]; then
