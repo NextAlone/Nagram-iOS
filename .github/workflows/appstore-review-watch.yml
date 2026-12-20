@@ -23,6 +23,10 @@ on:
         description: Hours before sending a stuck-review alert
         type: string
         default: '72'
+      edit_live:
+        description: Optional JSON spec to edit or replace already-sent live approval posts
+        type: string
+        default: ''
 
 concurrency:
   group: appstore-review-watch
@@ -45,6 +49,7 @@ jobs:
       OFFICIAL_CHAT_ID: ${{ vars.NAGRAM_CHANNEL_CHAT_ID }}
       DRY_RUN: ${{ inputs.dry_run || false }}
       STUCK_HOURS: ${{ inputs.stuck_hours || '72' }}
+      EDIT_LIVE: ${{ inputs.edit_live || '' }}
 
     steps:
       - name: Checkout monitor script
@@ -53,10 +58,21 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/ci-appstore-review-watch.py
 
+      - name: Edit or replace live approval posts
+        if: env.EDIT_LIVE != ''
+        run: |
+          set -euo pipefail
+          python3 scripts/ci-appstore-review-watch.py \
+            --app-id "$APPSTORE_ID" \
+            --state-file .review-watch-state.json \
+            --edit-live "$EDIT_LIVE"
+
       - name: Install cryptography
+        if: env.EDIT_LIVE == ''
         run: python3 -c 'import cryptography' 2>/dev/null || pip install --quiet cryptography
 
       - name: Write App Store Connect API key
+        if: env.EDIT_LIVE == ''
         env:
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: |
@@ -71,6 +87,7 @@ jobs:
           chmod 600 "$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
 
       - name: Restore monitor state
+        if: env.EDIT_LIVE == ''
         uses: actions/cache/restore@v4
         with:
           path: .review-watch-state.json
@@ -80,6 +97,7 @@ jobs:
 
       - name: Check App Store Connect review status
         id: check
+        if: env.EDIT_LIVE == ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -96,12 +114,12 @@ jobs:
           python3 scripts/ci-appstore-review-watch.py "${ARGS[@]}"
 
       - name: Save monitor state
-        if: steps.check.outputs.state_changed == 'true' && env.DRY_RUN != 'true'
+        if: env.EDIT_LIVE == '' && steps.check.outputs.state_changed == 'true' && env.DRY_RUN != 'true'
         uses: actions/cache/save@v4
         with:
           path: .review-watch-state.json
           key: appstore-review-watch-${{ github.run_id }}
 
       - name: Remove App Store Connect API key
-        if: always()
+        if: always() && env.EDIT_LIVE == ''
         run: rm -rf "$HOME/.appstoreconnect/private_keys"

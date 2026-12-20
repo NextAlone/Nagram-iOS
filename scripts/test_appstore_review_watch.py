@@ -211,6 +211,58 @@ class ReviewWatchTests(unittest.TestCase):
         self.assertEqual(len(without_reply["reply_markup"]["inline_keyboard"]), 1)
         self.assertEqual(len(without_reply["reply_markup"]["inline_keyboard"][0]), 2)
 
+    def test_build_edit_live_payload(self):
+        event = {"kind": "approved_live", "version": "13.5", "build": "283673"}
+        payload = review_watch.build_edit_live_payload(
+            "@nagram_assets", 258, event, "6781000861", link_message_id=246
+        )
+        self.assertEqual(payload["chat_id"], "@nagram_assets")
+        self.assertEqual(payload["message_id"], 258)
+        self.assertNotIn("reply_parameters", payload)
+        self.assertIn("13.5 (283673)", payload["text"])
+        self.assertEqual(
+            payload["reply_markup"]["inline_keyboard"][0][1],
+            {"text": "更新日志", "url": "https://t.me/nagram_assets/246"},
+        )
+
+    def test_edit_or_replace_live_posts_in_place(self):
+        calls = []
+
+        def fake_api(_token, method, payload):
+            calls.append((method, payload))
+            return 200, {"ok": True, "result": {"message_id": payload["message_id"]}}
+
+        spec = {
+            "version": "13.5",
+            "build": "283673",
+            "targets": {"@nagram_assets": {"message_id": 258, "reply_to": 246}},
+        }
+        review_watch.edit_or_replace_live_posts("tok", "6781000861", spec, api_call=fake_api)
+        self.assertEqual([c[0] for c in calls], ["editMessageText"])
+        self.assertEqual(calls[0][1]["message_id"], 258)
+
+    def test_edit_or_replace_live_posts_fallback_on_400(self):
+        calls = []
+
+        def fake_api(_token, method, payload):
+            calls.append((method, payload))
+            if method == "editMessageText":
+                return 400, {"ok": False, "description": "Bad Request: there is no text in the message to edit"}
+            if method == "sendMessage":
+                return 200, {"ok": True, "result": {"message_id": 999}}
+            return 200, {"ok": True, "result": True}
+
+        spec = {
+            "version": "13.5",
+            "build": "283673",
+            "targets": {"@nagram_channel": {"message_id": 3288, "reply_to": 3286}},
+        }
+        review_watch.edit_or_replace_live_posts("tok", "6781000861", spec, api_call=fake_api)
+        self.assertEqual([c[0] for c in calls], ["editMessageText", "sendMessage", "deleteMessage"])
+        self.assertTrue(calls[1][1]["disable_notification"])
+        self.assertEqual(calls[1][1]["reply_parameters"]["message_id"], 3286)
+        self.assertEqual(calls[2][1], {"chat_id": "@nagram_channel", "message_id": 3288})
+
 
 if __name__ == "__main__":
     unittest.main()

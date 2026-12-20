@@ -515,18 +515,72 @@ def build_live_announcement_payload(chat_id, event, app_id, reply_message_id=Non
     return payload
 
 
-def _send_telegram_payload(bot_token, payload):
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+def build_edit_live_payload(chat_id, message_id, event, app_id, link_message_id=None):
+    payload = build_live_announcement_payload(chat_id, event, app_id, reply_message_id=link_message_id)
+    payload.pop("reply_parameters", None)
+    payload["message_id"] = int(message_id)
+    return payload
+
+
+def _telegram_api(bot_token, method, payload):
+    url = f"https://api.telegram.org/bot{bot_token}/{method}"
     request = urllib.request.Request(
         url,
         method="POST",
         headers={"Content-Type": "application/json"},
         data=json.dumps(payload).encode("utf-8"),
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        body = json.loads(response.read().decode("utf-8"))
-        if not body.get("ok"):
-            fail(f"Telegram sendMessage failed: {body}")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode("utf-8", errors="replace")
+        try:
+            return error.code, json.loads(raw)
+        except json.JSONDecodeError:
+            return error.code, {"ok": False, "description": raw}
+
+
+def _send_telegram_payload(bot_token, payload):
+    status, body = _telegram_api(bot_token, "sendMessage", payload)
+    if status != 200 or not body.get("ok"):
+        fail(f"Telegram sendMessage failed ({status}): {body}")
+    return body
+
+
+def edit_or_replace_live_posts(bot_token, app_id, spec, api_call=_telegram_api):
+    event = {
+        "kind": "approved_live",
+        "version": spec.get("version") or "",
+        "build": spec.get("build") or "",
+    }
+    targets = spec.get("targets") or {}
+    if not targets:
+        fail("edit_live spec contains no targets.")
+    for chat_id, target in targets.items():
+        old_id = int(target["message_id"])
+        reply_to = target.get("reply_to")
+        reply_to = int(reply_to) if reply_to is not None else None
+        edit_payload = build_edit_live_payload(chat_id, old_id, event, app_id, link_message_id=reply_to)
+        status, body = api_call(bot_token, "editMessageText", edit_payload)
+        if status == 200 and body.get("ok"):
+            print(f"Edited message {old_id} in {chat_id} in place", flush=True)
+            continue
+        if status == 400:
+            desc = body.get("description") or body
+            print(f"editMessageText rejected for {chat_id}/{old_id} ({desc}); replacing silently.", flush=True)
+            send_payload = build_live_announcement_payload(chat_id, event, app_id, reply_message_id=reply_to)
+            send_payload["disable_notification"] = True
+            send_status, send_body = api_call(bot_token, "sendMessage", send_payload)
+            if send_status != 200 or not send_body.get("ok"):
+                fail(f"Replacement sendMessage failed for {chat_id} ({send_status}): {send_body}")
+            new_id = (send_body.get("result") or {}).get("message_id")
+            del_status, del_body = api_call(bot_token, "deleteMessage", {"chat_id": chat_id, "message_id": old_id})
+            if del_status != 200 or not del_body.get("ok"):
+                fail(f"Replaced {chat_id}/{old_id} with {new_id}, but deleteMessage failed ({del_status}): {del_body}")
+            print(f"Replaced message {old_id} in {chat_id} with silent reply {new_id} -> {reply_to}", flush=True)
+            continue
+        fail(f"editMessageText failed for {chat_id}/{old_id} ({status}): {body}")
 
 
 def send_telegram_alert(bot_token, chat_id, text, app_id):
@@ -614,7 +668,19 @@ def main():
     parser.add_argument("--stuck-hours", type=float, default=72.0)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--summary-file", default="")
+    parser.add_argument("--edit-live", default="")
     args = parser.parse_args()
+
+    if args.edit_live:
+        bot_token = os.environ.get("NAGRAM_CHANNEL_BOT_TOKEN") or ""
+        if not bot_token:
+            fail("NAGRAM_CHANNEL_BOT_TOKEN is required for --edit-live.")
+        try:
+            spec = json.loads(args.edit_live)
+        except json.JSONDecodeError as error:
+            fail(f"Invalid --edit-live JSON: {error}")
+        edit_or_replace_live_posts(bot_token, args.app_id, spec)
+        return
 
     now = datetime.now(timezone.utc)
     prev_state = {}
