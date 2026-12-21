@@ -518,7 +518,7 @@ public final class TabBarComponent: Component {
     public let outerInsets: UIEdgeInsets
     public typealias Axis = TabBarAxis
     public let axis: Axis
-    /// Icons without labels, on either axis.
+    // MARK: NAGRAM — compact widths also apply to the iPad row with labels.
     public let isCompact: Bool
     /// A horizontal regular bar takes iOS 27's portrait tab bar layout (`tabBarSystemItemsLayout`); without it, its
     /// items share the available width (`tabBarItemsLayout`), as where iOS would switch to its wide bar.
@@ -531,6 +531,11 @@ public final class TabBarComponent: Component {
     public let centerItemsInAvailableWidth: Bool // MARK: NAGRAM
     public let showItemTitles: Bool
     public let buttonWidthFillRatio: CGFloat?
+
+    // MARK: NAGRAM — a standalone search or external button has no title row.
+    private var hasTitleRow: Bool {
+        return !self.items.isEmpty && nagramTabBarShowsTitles(axis: self.axis, isCompact: self.isCompact, isPad: UIDevice.current.userInterfaceIdiom == .pad, showLabels: self.showItemTitles)
+    }
 
     // MARK: NAGRAM — gestures need to address both bottom items and the standalone item.
     fileprivate var interactiveItems: [Item] {
@@ -973,10 +978,14 @@ public final class TabBarComponent: Component {
             let availableSize = CGSize(width: isSystemLayout ? availableSize.width : min(500.0, availableSize.width), height: availableSize.height)
 
             let previousComponent = self.component
+            let showsTitles = component.hasTitleRow // MARK: NAGRAM
             // A new axis or mode is applied without animation, so the capsule does not morph through
             // intermediate shapes.
             var transition = transition
             if let previousComponent, previousComponent.axis != component.axis || previousComponent.isCompact != component.isCompact || previousComponent.usesSystemLayout != component.usesSystemLayout {
+                transition = .immediate
+            } else if let previousComponent, component.isCompact, previousComponent.hasTitleRow != showsTitles {
+                // MARK: NAGRAM — move the icons and labels together when the iPad bar changes height.
                 transition = .immediate
             }
             // Search is laid out on the horizontal axis only.
@@ -1003,12 +1012,12 @@ public final class TabBarComponent: Component {
             
             self.overrideUserInterfaceStyle = component.theme.overallDarkAppearance ? .dark : .light
 
-            // The search button is as tall as the bar.
+            // MARK: NAGRAM — the preview and the live bar share label visibility and slot height.
             let barHeight: CGFloat
             if isSystemLayout {
                 barHeight = tabBarSystemBarThickness
             } else if component.isCompact {
-                barHeight = tabBarCompactBarThickness
+                barHeight = nagramTabBarCompactHeight(showsTitles: showsTitles)
             } else {
                 barHeight = 56.0 + innerInset * 2.0
             }
@@ -1041,7 +1050,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: false,
-                        showsTitle: component.showItemTitles, // MARK: NAGRAM
+                        showsTitle: showsTitles, // MARK: NAGRAM
                         isSelected: false,
                         tintSelectedItem: true,
                         isSystemLayout: isSystemLayout,
@@ -1060,7 +1069,7 @@ public final class TabBarComponent: Component {
             }
             // MARK: NAGRAM — the bottom-bar settings lay out item widths with the title padding included,
             // and a fixed slot for icon-only items.
-            let unboundItemWidths: [CGFloat] = titleWidths.map { component.showItemTitles ? $0 + 10.0 * 2.0 : $0 }
+            let unboundItemWidths: [CGFloat] = titleWidths.map { showsTitles ? $0 + 10.0 * 2.0 : $0 }
             let itemsLayout: TabBarItemsLayout
             // MARK: NAGRAM — the horizontal labeled bar keeps the bottom-bar slot and width controls;
             // vertical and compact bars use the shared layout.
@@ -1128,9 +1137,9 @@ public final class TabBarComponent: Component {
                 } else {
                     itemsLayout = tabBarSystemItemsLayout(fittedItemWidths: titleWidths, availableLength: availableLength, hasAccessory: hasStandaloneSlot)
                 }
-            } else if component.axis == .horizontal && component.isCompact, let buttonWidthFillRatio = component.buttonWidthFillRatio {
-                // MARK: NAGRAM — apply the bottom-bar width ratio to horizontal compact bars (iPad).
-                itemsLayout = nagramTabBarCompactItemsLayout(itemCount: component.items.count, availableLength: availableLength, fillRatio: buttonWidthFillRatio)
+            } else if component.axis == .horizontal && component.isCompact {
+                // MARK: NAGRAM — reserve room for the longest labels on a narrow iPad.
+                itemsLayout = nagramTabBarCompactItemsLayout(itemCount: component.items.count, availableLength: availableLength, fillRatio: component.buttonWidthFillRatio ?? 0.0, showsTitles: showsTitles, titleWidths: titleWidths)
             } else {
                 itemsLayout = tabBarItemsLayout(axis: component.axis, isCompact: component.isCompact, unboundItemWidths: unboundItemWidths, availableLength: availableLength)
             }
@@ -1206,7 +1215,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true,
-                        showsTitle: !component.isCompact && component.showItemTitles, // MARK: NAGRAM
+                        showsTitle: showsTitles, // MARK: NAGRAM
                         isSelected: false,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
@@ -1221,7 +1230,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true,
-                        showsTitle: !component.isCompact && component.showItemTitles, // MARK: NAGRAM
+                        showsTitle: showsTitles, // MARK: NAGRAM
                         isSelected: true,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
@@ -1406,7 +1415,8 @@ public final class TabBarComponent: Component {
                 axis: component.axis,
                 barSize: tabsSize,
                 selectedItemFrame: selectedItemFrame,
-                drag: self.selectionGestureState.map { (origin: $0.current, itemLength: $0.itemLength) }
+                drag: self.selectionGestureState.map { (origin: $0.current, itemLength: $0.itemLength) },
+                widenNarrowItems: !(component.isCompact && showsTitles) // MARK: NAGRAM — keep the lens within tight iPad slots.
             )
             var isLensCollapsed = false
             if let search, search.isActive {
@@ -1678,7 +1688,7 @@ private final class ItemComponent: Component {
             let title: String
             let badgeValue: String?
 
-            // Compact items have no title, so the icon is centered; the badge moves with it.
+            // MARK: NAGRAM — centre the icon and its badge only when the title is hidden.
             var badgeOffsetY: CGFloat = 0.0
             func iconY(regular: CGFloat, height: CGFloat) -> CGFloat {
                 if component.showsTitle {

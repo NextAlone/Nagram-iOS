@@ -974,11 +974,10 @@ private final class NagramBottomBarPreviewItemNode: ListViewItemNode, ItemListIt
         } else {
             self.emptyBottomLabel.isHidden = true
         }
-        // Match the real bar (TabBarControllerNode): a regular-width window (iPad) lays it out compact, without titles,
-        // and a landscape window at least 568pt wide keeps the custom layout instead of the system one.
+        // Match the live bar's window metrics. TabBarComponent applies the label setting to the iPad row.
         let window = item.appWindow()
-        let isCompact = window?.traitCollection.horizontalSizeClass == .regular
         let windowSize = window?.bounds.size ?? .zero
+        let isCompact = layoutMetricsForWindowSize(size: windowSize, orientation: nil).widthClass == .regular
         let isWide = windowSize.width > windowSize.height && windowSize.width >= 568.0
         let tabBarSize = self.tabBarComponentView.update(
             transition: .immediate,

@@ -52,13 +52,30 @@ public func nagramTabBarSystemItemsLayout(fittedItemWidths: [CGFloat], available
     return tabBarSystemItemsLayout(fittedItemWidths: fittedItemWidths, availableLength: max(compactLength, length), hasAccessory: true, scale: scale)
 }
 
+// MARK: NAGRAM — iPad keeps the compact row's widths even when it shows labels.
+public func nagramTabBarShowsTitles(axis: TabBarAxis, isCompact: Bool, isPad: Bool, showLabels: Bool) -> Bool {
+    return showLabels && axis == .horizontal && (!isCompact || isPad)
+}
+
+public func nagramTabBarCompactHeight(showsTitles: Bool) -> CGFloat {
+    return showsTitles ? tabBarItemLength + tabBarInnerInset * 2.0 : tabBarCompactBarThickness
+}
+
+// MARK: NAGRAM — the selected “Contacts” label at 10pt needs 46pt. On a narrow iPad
+// use the spare side margins before allowing the five slots to truncate it.
+public func nagramTabBarLabeledSideInset(paneWidth: CGFloat, itemCount: Int, hasStandaloneSlot: Bool, preferredInset: CGFloat) -> CGFloat {
+    let slotWidth = hasStandaloneSlot ? nagramTabBarCompactHeight(showsTitles: true) + nagramTabBarSlotSpacing : 0.0
+    let rowWidth = CGFloat(itemCount) * 46.0 + tabBarInnerInset * 2.0 + slotWidth
+    return min(preferredInset, max(tabBarInnerInset, floor((paneWidth - rowWidth) * 0.5)))
+}
+
 /// The horizontal compact bar (iPad / regular width) under the width setting. `fillRatio` 0 gives each item the
 /// compact `tabBarItemLength` (clamped to `equalWidth` when tight); 1 fills `availableLength` equally.
-public func nagramTabBarCompactItemsLayout(itemCount: Int, availableLength: CGFloat, fillRatio: CGFloat, scale: CGFloat = UIScreenScale) -> TabBarItemsLayout {
-    let barHeight = tabBarCompactItemThickness + tabBarInnerInset * 2.0
+public func nagramTabBarCompactItemsLayout(itemCount: Int, availableLength: CGFloat, fillRatio: CGFloat, showsTitles: Bool = false, titleWidths: [CGFloat] = [], scale: CGFloat = UIScreenScale) -> TabBarItemsLayout {
     if itemCount <= 0 {
-        return TabBarItemsLayout(size: CGSize(width: min(max(0.0, availableLength), tabBarInnerInset * 2.0), height: barHeight), itemFrames: [])
+        return TabBarItemsLayout(size: CGSize(width: min(max(0.0, availableLength), tabBarInnerInset * 2.0), height: tabBarCompactBarThickness), itemFrames: [])
     }
+    let barHeight = nagramTabBarCompactHeight(showsTitles: showsTitles)
     let ratio = max(0.0, min(1.0, fillRatio))
     let availableItemsWidth = max(0.0, availableLength - tabBarInnerInset * 2.0)
     let floorToScale: (CGFloat) -> CGFloat = { value in
@@ -67,10 +84,22 @@ public func nagramTabBarCompactItemsLayout(itemCount: Int, availableLength: CGFl
     let equalWidth = floorToScale(availableItemsWidth / CGFloat(itemCount))
     let compactWidth = min(tabBarItemLength, equalWidth)
     let itemWidth = floorToScale(compactWidth + (equalWidth - compactWidth) * ratio)
+    // MARK: NAGRAM — the rounded selection clips the ends of a label that fills its slot.
+    // Borrow space from short labels only if every button can still be at least 44pt wide.
+    var widths = Array(repeating: itemWidth, count: itemCount)
+    if showsTitles, titleWidths.count == itemCount, let longest = titleWidths.max(), longest + 5.0 > itemWidth {
+        let fitted = titleWidths.map { max(44.0, ceil($0) + 5.0) }
+        let spare = itemWidth * CGFloat(itemCount) - fitted.reduce(0.0, +)
+        if spare >= 0.0 {
+            let extra = floorToScale(spare / CGFloat(itemCount))
+            widths = fitted.map { $0 + extra }
+            widths[itemCount - 1] += spare - extra * CGFloat(itemCount)
+        }
+    }
     var itemFrames: [CGRect] = []
     var position = tabBarInnerInset
-    for _ in 0 ..< itemCount {
-        itemFrames.append(CGRect(x: position, y: tabBarInnerInset, width: itemWidth, height: tabBarCompactItemThickness))
+    for itemWidth in widths {
+        itemFrames.append(CGRect(x: position, y: tabBarInnerInset, width: itemWidth, height: barHeight - tabBarInnerInset * 2.0))
         position += itemWidth
     }
     let barWidth = min(availableLength, position + tabBarInnerInset)

@@ -130,6 +130,8 @@ final class NavigationSplitContainer: ASDisplayNode {
         self.masterContainer.update(layout: ContainerViewLayout(size: CGSize(width: masterWidth, height: layout.size.height), metrics: layout.metrics, deviceMetrics: layout.deviceMetrics, intrinsicInsets: layout.intrinsicInsets, safeInsets: masterSafeInsets, reservedCorners: masterReserved.corners, division: masterReserved.division, additionalInsets: UIEdgeInsets(), statusBarHeight: layout.statusBarHeight, inputHeight: layout.inputHeight, inputHeightIsInteractivellyChanging: layout.inputHeightIsInteractivellyChanging, inVoiceOver: layout.inVoiceOver, presentedInFormSheet: layout.presentedInFormSheet), canBeClosed: false, controllers: masterControllers, transition: transition)
         let detailSize = CGSize(width: detailWidth, height: layout.size.height)
         let isBesideBottomTabBar = masterControllers.last?.showsBottomTabBar ?? false
+        // MARK: NAGRAM — the master has just measured the visible items for this layout.
+        let bottomTabBarHeight = isBesideBottomTabBar ? masterControllers.last?.nagramBottomTabBarHeight : nil
         var detailTransition = transition
         // A master stack change applied without animation (a swipe back in the master pane, as it commits) would move
         // what in the detail lines up with the master's tab bar in one frame; with nothing else changed (the detail's
@@ -138,7 +140,7 @@ final class NavigationSplitContainer: ASDisplayNode {
             detailTransition = .animated(duration: 0.3, curve: .easeInOut)
         }
         self.detailLayoutState = (detailSize, isBesideBottomTabBar)
-        self.detailContainer.update(layout: ContainerViewLayout(size: detailSize, metrics: layout.metrics, deviceMetrics: layout.deviceMetrics, intrinsicInsets: layout.intrinsicInsets, safeInsets: detailSafeInsets, reservedCorners: detailReserved.corners, division: detailReserved.division, additionalInsets: layout.additionalInsets, statusBarHeight: layout.statusBarHeight, inputHeight: layout.inputHeight, inputHeightIsInteractivellyChanging: layout.inputHeightIsInteractivellyChanging, inVoiceOver: layout.inVoiceOver, presentedInFormSheet: layout.presentedInFormSheet, isBesideBottomTabBar: isBesideBottomTabBar), canBeClosed: true, controllers: detailControllers, transition: detailTransition)
+        self.detailContainer.update(layout: ContainerViewLayout(size: detailSize, metrics: layout.metrics, deviceMetrics: layout.deviceMetrics, intrinsicInsets: layout.intrinsicInsets, safeInsets: detailSafeInsets, reservedCorners: detailReserved.corners, division: detailReserved.division, additionalInsets: layout.additionalInsets, statusBarHeight: layout.statusBarHeight, inputHeight: layout.inputHeight, inputHeightIsInteractivellyChanging: layout.inputHeightIsInteractivellyChanging, inVoiceOver: layout.inVoiceOver, presentedInFormSheet: layout.presentedInFormSheet, isBesideBottomTabBar: isBesideBottomTabBar, nagramBottomTabBarHeight: bottomTabBarHeight), canBeClosed: true, controllers: detailControllers, transition: detailTransition)
         
         var controllersUpdated = false
         if self.detailControllers.last !== detailControllers.last {

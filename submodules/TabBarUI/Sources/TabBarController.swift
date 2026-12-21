@@ -302,7 +302,10 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                 if let validLayout = strongSelf.validLayout {
                     var updatedLayout = validLayout
                     
-                    if strongSelf.tabBarControllerNode.sidePlacement(for: validLayout) == nil {
+                    // MARK: NAGRAM — tapping an iPad tab must preserve the measured inset with or without labels.
+                    if validLayout.metrics.widthClass == .regular && UIDevice.current.userInterfaceIdiom == .pad {
+                        updatedLayout = strongSelf.layoutForNeighbouringTab(validLayout)
+                    } else if strongSelf.tabBarControllerNode.sidePlacement(for: validLayout) == nil {
                         var tabBarHeight: CGFloat
                         var options: ContainerViewLayoutInsetOptions = []
                         if validLayout.metrics.widthClass == .regular {
@@ -1001,6 +1004,10 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             }
             self.applyTabSwipeFrames(tabSwipe, layout: layout)
         }
+        // MARK: NAGRAM — publish after the node has cached its layout, even if the tab set changed in place.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            self.nagramBottomTabBarHeight = layout.metrics.widthClass == .regular ? self.tabBarControllerNode.nagramBottomTabBarHeight : nil
+        }
     }
     
     // MARK: NAGRAM - The bottom bar (or edit toolbar) the in-app picture-in-picture keeps clear of: the inset the tab
@@ -1040,7 +1047,12 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                 tabBarHeight = 49.0 + bottomInset
             }
             if !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {
-                updatedLayout.intrinsicInsets.bottom = tabBarHeight
+                // MARK: NAGRAM — use the actual iPad bar height when preparing a tab for display.
+                if layout.metrics.widthClass == .regular && UIDevice.current.userInterfaceIdiom == .pad {
+                    updatedLayout.intrinsicInsets.bottom = self.tabBarControllerNode.currentBottomInset ?? tabBarHeight
+                } else {
+                    updatedLayout.intrinsicInsets.bottom = tabBarHeight
+                }
             }
             
             currentController.containerLayoutUpdated(updatedLayout, transition: .immediate)

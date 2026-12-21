@@ -94,6 +94,89 @@ final class NagramTabBarLayoutTests: XCTestCase {
         }
     }
 
+    // MARK: NAGRAM — iPad bottom labels and the independent search slot.
+    func test_iPadHorizontalTitlesFollowSettingWithoutChangingPhoneOrSideBar() {
+        for enabled in [true, false] {
+            XCTAssertEqual(nagramTabBarShowsTitles(axis: .horizontal, isCompact: true, isPad: true, showLabels: enabled), enabled)
+            XCTAssertFalse(nagramTabBarShowsTitles(axis: .vertical, isCompact: true, isPad: true, showLabels: enabled))
+            XCTAssertFalse(nagramTabBarShowsTitles(axis: .horizontal, isCompact: true, isPad: false, showLabels: enabled))
+            for isPad in [true, false] {
+                XCTAssertEqual(nagramTabBarShowsTitles(axis: .horizontal, isCompact: false, isPad: isPad, showLabels: enabled), enabled)
+            }
+        }
+    }
+
+    func test_iPadTitlesReserveHeightAndKeepTheSearchSlotClear() {
+        // The 1194 × 834 iPad has a 398pt master pane in landscape and a 320pt one in portrait.
+        for paneWidth: CGFloat in [320.0, 398.0] {
+            for count in [4, 5] {
+                for showsTitles in [false, true] {
+                    let height = nagramTabBarCompactHeight(showsTitles: showsTitles)
+                    let inset = showsTitles ? nagramTabBarLabeledSideInset(paneWidth: paneWidth, itemCount: count, hasStandaloneSlot: true, preferredInset: 20.0) : 20.0
+                    let rowWidth = paneWidth - 2.0 * inset
+                    let available = rowWidth - height - nagramTabBarSlotSpacing
+                    for ratio: CGFloat in [0.0, 0.5, 1.0] {
+                        let layout = nagramTabBarCompactItemsLayout(itemCount: count, availableLength: available, fillRatio: ratio, showsTitles: showsTitles, scale: 2.0)
+                        XCTAssertEqual(layout.size.height, showsTitles ? 64.0 : 48.0)
+                        XCTAssertEqual(layout.size.height, height)
+                        XCTAssertLessThanOrEqual(layout.size.width, available)
+                        for frame in layout.itemFrames {
+                            XCTAssertEqual(frame.height, showsTitles ? 56.0 : 40.0)
+                            XCTAssertEqual(frame.maxY + tabBarInnerInset, height)
+                            XCTAssertLessThanOrEqual(frame.maxX + tabBarInnerInset, layout.size.width)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: NAGRAM — 40pt truncated Contacts and Settings on the 320pt master.
+    func test_portraitFiveLabelsFitBesideSearchWithoutShrinkingOtherMargins() {
+        let inset = nagramTabBarLabeledSideInset(paneWidth: 320.0, itemCount: 5, hasStandaloneSlot: true, preferredInset: 20.0)
+        let rowWidth = 320.0 - inset * 2.0
+        let layout = nagramTabBarCompactItemsLayout(itemCount: 5, availableLength: rowWidth - 64.0 - 8.0, fillRatio: 0.0, showsTitles: true, scale: 2.0)
+        XCTAssertEqual(layout.itemFrames.map { $0.width }, Array(repeating: CGFloat(46.0), count: 5))
+        let origins = nagramTabBarRowOrigins(tabsLength: layout.size.width, slotLength: 64.0, availableLength: rowWidth, alignment: .leading)
+        XCTAssertEqual(origins.slot, layout.size.width + 8.0)
+        XCTAssertEqual(nagramTabBarLabeledSideInset(paneWidth: 320.0, itemCount: 4, hasStandaloneSlot: true, preferredInset: 20.0), 20.0)
+        XCTAssertEqual(nagramTabBarLabeledSideInset(paneWidth: 320.0, itemCount: 5, hasStandaloneSlot: false, preferredInset: 20.0), 20.0)
+        XCTAssertEqual(nagramTabBarLabeledSideInset(paneWidth: 398.0, itemCount: 5, hasStandaloneSlot: true, preferredInset: 20.0), 20.0)
+    }
+
+    func test_narrowLabeledItemsKeepSelectionInsideTheirSlot() {
+        let layout = nagramTabBarCompactItemsLayout(itemCount: 5, availableLength: 208.0, fillRatio: 1.0, showsTitles: true, scale: 2.0)
+        for item in layout.itemFrames {
+            let lens = tabBarLensSelectionFrame(axis: .horizontal, barSize: layout.size, selectedItemFrame: item, drag: nil, widenNarrowItems: false)
+            XCTAssertEqual(lens, item.insetBy(dx: -tabBarInnerInset, dy: -tabBarInnerInset))
+        }
+    }
+
+    // MARK: NAGRAM — measured unselected titles in a five-tab iPad master pane.
+    func test_compactTitlesShareSpaceWithoutMovingTheSearchSlot() {
+        let titles: [CGFloat] = [45, 24.5, 29, 27.5, 41.5]
+        for scale: CGFloat in [2, 3] {
+            for ratio: CGFloat in [0, 0.5, 1] {
+                let layout = nagramTabBarCompactItemsLayout(itemCount: 5, availableLength: 238, fillRatio: ratio, showsTitles: true, titleWidths: titles, scale: scale)
+                XCTAssertEqual(layout.size.width, 238)
+                XCTAssertEqual(layout.itemFrames.map { $0.width }, [50, 44, 44, 44, 48])
+                XCTAssertEqual(layout.itemFrames.last?.maxX, layout.size.width - tabBarInnerInset)
+                let tight = nagramTabBarCompactItemsLayout(itemCount: 5, availableLength: 208, fillRatio: ratio, showsTitles: true, titleWidths: titles, scale: scale)
+                XCTAssertEqual(tight.itemFrames.map { $0.width }, [40, 40, 40, 40, 40])
+            }
+        }
+    }
+
+    func test_chatInputFollowsTheRenderedRowWhenAvailableTabsChange() {
+        let empty = nagramTabBarCompactItemsLayout(itemCount: 0, availableLength: 208.0, fillRatio: 1.0, showsTitles: true, scale: 2.0)
+        let news = nagramTabBarCompactItemsLayout(itemCount: 2, availableLength: 208.0, fillRatio: 1.0, showsTitles: true, scale: 2.0)
+        let icons = nagramTabBarCompactItemsLayout(itemCount: 2, availableLength: 208.0, fillRatio: 1.0, showsTitles: false, scale: 2.0)
+        let offsets = [empty, news, icons, empty].map { layout in
+            tabBarAlignedRowBottomInsetOffset(bottomInset: 20.0, rowSpacing: 8.0, rowHeight: 40.0, barHeight: layout.size.height)
+        }
+        XCTAssertEqual(offsets, [-4.0, 4.0, -4.0, -4.0])
+    }
+
     func test_compactWidth_zeroUsesCompactItemLength() {
         let result = nagramTabBarCompactItemsLayout(itemCount: 4, availableLength: 400.0, fillRatio: 0.0, scale: 2.0)
         XCTAssertEqual(result.size, CGSize(width: 4.0 * tabBarItemLength + tabBarInnerInset * 2.0, height: tabBarCompactItemThickness + tabBarInnerInset * 2.0))

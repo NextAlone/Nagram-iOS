@@ -99,6 +99,7 @@ final class TabBarControllerNode: ASDisplayNode {
     // MARK: NAGRAM — recreate native glass after restoring empty bottom-bar content.
     private var tabBarView = ComponentView<Empty>()
     private var tabBarContentState: (hasItems: Bool, hasContent: Bool)?
+    private(set) var nagramBottomTabBarHeight: CGFloat?
     private var needsTabBarRecreation = false
     // MARK: NAGRAM — native glass that enters the window while the bar is hidden below the screen stays blank when
     // the bar is shown again (the settings search hides it, and a pushed search result removes the tab controller from
@@ -377,7 +378,7 @@ final class TabBarControllerNode: ASDisplayNode {
 
 
         let tabBarBottomInset: CGFloat
-        let tabBarSideInset: CGFloat
+        var tabBarSideInset: CGFloat // MARK: NAGRAM
         if isSystemLayout {
             // iOS 27 floats the bar at least 21pt above the bottom edge and from the sides (`minimumPlatterInsets`),
             // and higher by as much as the safe area reaches past the home affordance's 21pt allowance in a 34pt
@@ -449,6 +450,10 @@ final class TabBarControllerNode: ASDisplayNode {
         let hasTabBarItems = !visibleComponentItems.isEmpty
         let searchMode = bottomBarSettings.effectiveSearchMode(hasVisibleBottomItems: hasTabBarItems) // MARK: NAGRAM
         let hasVisibleTabBarContent = hasTabBarItems || externalComponentItem != nil || hasVisibleSearch
+        // MARK: NAGRAM — preserve the default margins unless labeled iPad buttons need the space.
+        if isCompact, sidePlacement == nil, UIDevice.current.userInterfaceIdiom == .pad, bottomBarSettings.showLabels {
+            tabBarSideInset = nagramTabBarLabeledSideInset(paneWidth: params.layout.size.width, itemCount: visibleComponentItems.count, hasStandaloneSlot: hasVisibleSearch || externalComponentItem != nil, preferredInset: tabBarSideInset)
+        }
         if let previousState = self.tabBarContentState {
             if (!previousState.hasItems && hasTabBarItems) || (!previousState.hasContent && hasVisibleTabBarContent) {
                 self.needsTabBarRecreation = true
@@ -516,6 +521,9 @@ final class TabBarControllerNode: ASDisplayNode {
             environment: {},
             containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - tabBarSideInset * 2.0, height: 100.0)
         )
+        // MARK: NAGRAM — use the rendered row, excluding the safe area and temporary toolbar.
+        let hasBottomBar = sidePlacement == nil && bottomBarSettings.isBottomBarVisible && hasVisibleTabBarContent
+        self.nagramBottomTabBarHeight = hasBottomBar ? tabBarSize.height : nil
         let tabBarFrame: CGRect
         if let sidePlacement {
             tabBarFrame = params.isTabBarHidden ? sidePlacement.hiddenFrame(containerWidth: params.layout.size.width) : sidePlacement.frame

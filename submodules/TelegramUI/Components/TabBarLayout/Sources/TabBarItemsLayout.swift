@@ -184,7 +184,8 @@ public func tabBarSystemItemsLayout(fittedItemWidths: [CGFloat], availableLength
 /// by the inner inset along the axis, else the first item's place; always the bar's full thickness across
 /// it, and clamped to the bar along it. A horizontal item narrower than its height is widened to 1.2 times
 /// its height first.
-public func tabBarLensSelectionFrame(axis: TabBarAxis, barSize: CGSize, selectedItemFrame: CGRect?, drag: (origin: CGFloat, itemLength: CGFloat)?) -> CGRect {
+// MARK: NAGRAM — a labelled iPad row can fit five narrow items beside search.
+public func tabBarLensSelectionFrame(axis: TabBarAxis, barSize: CGSize, selectedItemFrame: CGRect?, drag: (origin: CGFloat, itemLength: CGFloat)?, widenNarrowItems: Bool = true) -> CGRect {
     var origin: CGFloat
     let length: CGFloat
     if let drag {
@@ -193,7 +194,7 @@ public func tabBarLensSelectionFrame(axis: TabBarAxis, barSize: CGSize, selected
     } else if var itemFrame = selectedItemFrame {
         switch axis {
         case .horizontal:
-            if itemFrame.width < itemFrame.height {
+            if widenNarrowItems && itemFrame.width < itemFrame.height {
                 itemFrame = itemFrame.insetBy(dx: floor((itemFrame.height * 1.2 - itemFrame.width) * -0.5), dy: 0.0)
             }
             origin = itemFrame.minX - tabBarInnerInset

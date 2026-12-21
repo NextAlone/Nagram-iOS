@@ -168,6 +168,14 @@ public protocol CustomViewControllerNavigationDataSummary: AnyObject {
     open var showsBottomTabBar: Bool {
         return false
     }
+    // MARK: NAGRAM — the master can change its tab bar without a window layout change.
+    public var nagramBottomTabBarHeight: CGFloat? {
+        didSet {
+            if oldValue != self.nagramBottomTabBarHeight {
+                (self.navigationController as? NavigationController)?.updateContainersNonReentrant(transition: .immediate)
+            }
+        }
+    }
     open var _presentedInModal: Bool = false
     open var _hasGlassStyle: Bool = false
     open var flatReceivesModalTransition: Bool = false

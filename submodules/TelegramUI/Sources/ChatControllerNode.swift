@@ -2442,8 +2442,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         var restingBottomInset = cleanInsets.bottom
         // iPad: the bottom panels' row (a panel's default height, 40pt) rests centred on the tab bar in the master
         // pane beside the chat, while there is one (not beside a pushed master screen, such as a forum's topics).
-        if case .tablet = layout.deviceMetrics.type, case .regular = layout.metrics.widthClass, layout.isBesideBottomTabBar, case .standard(.default) = self.chatPresentationInterfaceState.mode {
-            restingBottomInset += tabBarAlignedRowBottomInsetOffset(bottomInset: restingBottomInset, rowSpacing: inputPanelsInset, rowHeight: 40.0)
+        // MARK: NAGRAM — the adjacent iPad bar supplies its height after filtering unavailable tabs.
+        if layout.isBesideBottomTabBar, let barHeight = layout.nagramBottomTabBarHeight, case .standard(.default) = self.chatPresentationInterfaceState.mode {
+            restingBottomInset += tabBarAlignedRowBottomInsetOffset(bottomInset: restingBottomInset, rowSpacing: inputPanelsInset, rowHeight: 40.0, barHeight: barHeight)
         }
         var insets: UIEdgeInsets
         var inputPanelBottomInsetTerm: CGFloat = 0.0

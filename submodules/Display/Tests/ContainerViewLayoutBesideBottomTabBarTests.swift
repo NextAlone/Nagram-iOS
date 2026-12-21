@@ -33,4 +33,22 @@ final class ContainerViewLayoutBesideBottomTabBarTests: XCTestCase {
     func testItTakesPartInEquality() {
         XCTAssertNotEqual(self.layout(isBesideBottomTabBar: true), self.layout(isBesideBottomTabBar: false))
     }
+
+    // MARK: NAGRAM — the measured iPad bar height follows the detail pane through layout changes.
+    func testBottomTabBarHeightSurvivesLayoutChanges() {
+        var layout = self.layout(isBesideBottomTabBar: true)
+        XCTAssertNil(layout.nagramBottomTabBarHeight)
+        layout.nagramBottomTabBarHeight = 64.0
+        XCTAssertEqual(layout.withUpdatedInputHeight(300.0).withUpdatedInputHeight(nil).nagramBottomTabBarHeight, 64.0)
+        XCTAssertEqual(layout.withUpdatedSize(CGSize(width: 500.0, height: 1194.0)).nagramBottomTabBarHeight, 64.0)
+        XCTAssertEqual(layout.withUpdatedIntrinsicInsets(UIEdgeInsets()).nagramBottomTabBarHeight, 64.0)
+        XCTAssertEqual(layout.withUpdatedSafeInsets(UIEdgeInsets(top: 0.0, left: 0.0, bottom: 20.0, right: 0.0)).nagramBottomTabBarHeight, 64.0)
+        XCTAssertEqual(layout.withUpdatedAdditionalInsets(UIEdgeInsets(top: 0.0, left: 0.0, bottom: 10.0, right: 0.0)).nagramBottomTabBarHeight, 64.0)
+        XCTAssertEqual(layout.withUpdatedMetrics(LayoutMetrics()).nagramBottomTabBarHeight, 64.0)
+        XCTAssertEqual(layout.addedInsets(insets: UIEdgeInsets(top: 10.0, left: 0.0, bottom: 0.0, right: 0.0)).nagramBottomTabBarHeight, 64.0)
+
+        var iconOnly = layout
+        iconOnly.nagramBottomTabBarHeight = 48.0
+        XCTAssertNotEqual(layout, iconOnly)
+    }
 }
