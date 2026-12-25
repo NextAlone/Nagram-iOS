@@ -873,8 +873,9 @@ final class ChatListV2ScreenComponent: Component {
             }
             let order = component.shared.folders?.order ?? [.all]
             let previousId = component.shared.selectedFolder
-            let previousIndex = order.firstIndex(of: previousId) ?? 0
-            let index = order.firstIndex(of: id) ?? previousIndex
+            // MARK: NAGRAM — place hidden All Chats to the left of visible folders for slide direction.
+            let previousIndex = order.firstIndex(of: previousId) ?? (previousId == .all ? -1 : 0)
+            let index = order.firstIndex(of: id) ?? (id == .all ? -1 : previousIndex)
             let wasLoaded = self.pages[id] != nil
             guard let page = self.ensurePage(id) else {
                 return

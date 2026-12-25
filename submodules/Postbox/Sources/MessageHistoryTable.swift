@@ -1878,6 +1878,10 @@ final class MessageHistoryTable: Table {
             
             var updatedAttributes = message.attributes
             self.seedConfiguration.mergeMessageAttributes(previousAttributes, &updatedAttributes)
+            // MARK: NAGRAM — preserve attributes tied to unchanged message text on existing server message re-inserts.
+            if keepLocalTags && previousMessage.text == message.text {
+                self.seedConfiguration.mergeUnchangedTextMessageAttributes(previousAttributes, &updatedAttributes)
+            }
             
             self.valueBox.remove(self.table, key: self.key(index), secure: true)
             

@@ -4071,7 +4071,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
             
             var selectedEntryId = !strongSelf.initializedFilters ? firstItemEntryId : strongSelf.chatListDisplayNode.mainContainerNode.currentItemFilter
-            if !resolvedItems.contains(where: { $0.id == selectedEntryId }) {
+            // MARK: NAGRAM — preserve an explicit hidden All Chats selection across folder updates.
+            let preserveHiddenAllChats = strongSelf.initializedFilters && selectedEntryId == .all && hideAllChats && (strongSelf.tabContainerData?.0.contains(where: { $0.id == .all }) == false)
+            if !preserveHiddenAllChats && !resolvedItems.contains(where: { $0.id == selectedEntryId }) {
                 if let tabContainerData = strongSelf.tabContainerData {
                     var found = false
                     if let index = tabContainerData.0.firstIndex(where: { $0.id == selectedEntryId }) {

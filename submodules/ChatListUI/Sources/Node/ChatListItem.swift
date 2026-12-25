@@ -5068,7 +5068,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     } else {
                         if let inlineNavigationMarkLayer = strongSelf.inlineNavigationMarkLayer {
                             strongSelf.inlineNavigationMarkLayer = nil
-                            transition.updatePosition(layer: inlineNavigationMarkLayer, position: CGPoint(x: -inlineNavigationMarkLayer.bounds.width * 0.5, y: avatarFrame.midY))
+                            // MARK: NAGRAM — remove the inline navigation mark layer so it does not linger off-edge.
+                            if transition.isAnimated {
+                                transition.updatePosition(layer: inlineNavigationMarkLayer, position: CGPoint(x: -inlineNavigationMarkLayer.bounds.width * 0.5, y: avatarFrame.midY), completion: { [weak inlineNavigationMarkLayer] _ in
+                                    inlineNavigationMarkLayer?.removeFromSuperlayer()
+                                })
+                            } else {
+                                inlineNavigationMarkLayer.removeFromSuperlayer()
+                            }
                         }
                     }
                     

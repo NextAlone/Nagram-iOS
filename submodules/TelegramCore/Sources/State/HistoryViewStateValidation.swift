@@ -977,11 +977,8 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
                                     
                                     transaction.updateMessage(id, update: { currentMessage in
                                         if updatedTimestamp != timestamp {
-                                            var updatedLocalTags = message.localTags
-                                            if currentMessage.localTags.contains(.OutgoingLiveLocation) {
-                                                updatedLocalTags.insert(.OutgoingLiveLocation)
-                                            }
-                                            return .update(message.withUpdatedLocalTags(updatedLocalTags))
+                                            // MARK: NAGRAM — preserve unchanged-text translation and server-omitted state.
+                                            return .update(mergedServerMessageUpdate(previous: currentMessage, updated: message))
                                         } else {
                                             var storeForwardInfo: StoreMessageForwardInfo?
                                             if let forwardInfo = currentMessage.forwardInfo {
@@ -1212,11 +1209,8 @@ private func validateReplyThreadBatch(postbox: Postbox, network: Network, transa
                                 
                                 transaction.updateMessage(id, update: { currentMessage in
                                     if updatedTimestamp != timestamp {
-                                        var updatedLocalTags = message.localTags
-                                        if currentMessage.localTags.contains(.OutgoingLiveLocation) {
-                                            updatedLocalTags.insert(.OutgoingLiveLocation)
-                                        }
-                                        return .update(message.withUpdatedLocalTags(updatedLocalTags))
+                                        // MARK: NAGRAM — preserve unchanged-text translation and server-omitted state.
+                                        return .update(mergedServerMessageUpdate(previous: currentMessage, updated: message))
                                     } else {
                                         var storeForwardInfo: StoreMessageForwardInfo?
                                         if let forwardInfo = currentMessage.forwardInfo {

@@ -46,6 +46,7 @@ import Postbox
 import NagramSettings // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 import NagramTranscription // MARK: NAGRAM
+import NagramTranslate // MARK: NAGRAM
 
 struct ChatTopVisibleMessageRange: Equatable {
     var lowerBound: MessageIndex
@@ -3476,6 +3477,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                 }
                 
                 let nagramIgnoredLanguages = self.nagramIgnoredTranslationLanguages.with { $0 } // MARK: NAGRAM
+                let normalizedTranslateToLanguage = NagramMessageLanguage.normalizedTranslationLanguage(translateToLanguage) // MARK: NAGRAM
                 if wideIndexRange.0 <= wideIndexRange.1 {
                     for i in (wideIndexRange.0 ... wideIndexRange.1) {
                         switch historyView.filteredEntries[i] {
@@ -3486,7 +3488,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                             guard message.author?.id != self.context.account.peerId else {
                                 continue
                             }
-                            if shouldReuseExistingTranslations, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == translateToLanguage { // MARK: NAGRAM
+                            if shouldReuseExistingTranslations, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, NagramMessageLanguage.normalizedTranslationLanguage(translation.toLang) == normalizedTranslateToLanguage { // MARK: NAGRAM
                                 continue
                             }
                             if !message.text.isEmpty {
@@ -3509,7 +3511,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                                 guard message.author?.id != self.context.account.peerId else {
                                     continue
                                 }
-                                if shouldReuseExistingTranslations, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == translateToLanguage { // MARK: NAGRAM
+                                if shouldReuseExistingTranslations, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, NagramMessageLanguage.normalizedTranslationLanguage(translation.toLang) == normalizedTranslateToLanguage { // MARK: NAGRAM
                                     continue
                                 }
                                 if !message.text.isEmpty {

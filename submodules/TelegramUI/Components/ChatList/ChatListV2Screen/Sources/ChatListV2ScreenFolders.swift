@@ -114,7 +114,9 @@ extension ChatListV2Screen {
                     }
                 }
             }
-            let selected = chatListV2ResolvedFolderSelection(selected: wasInitialized ? self.shared.selectedFolder : nil, previousOrder: previousOrder, order: order, first: first)
+            // MARK: NAGRAM — preserve an explicit hidden All Chats selection across folder updates.
+            let preserveHiddenAllChats = wasInitialized && self.shared.selectedFolder == .all && !previousOrder.contains(.all) && !order.contains(.all)
+            let selected = preserveHiddenAllChats ? .all : chatListV2ResolvedFolderSelection(selected: wasInitialized ? self.shared.selectedFolder : nil, previousOrder: previousOrder, order: order, first: first)
             let selectionChanged = selected != self.shared.selectedFolder
 
             if selectionChanged && wasInitialized {
@@ -382,8 +384,6 @@ extension ChatListV2Screen {
         var folderId = ChatListV2FolderId(id)
         if let filterId = folderId.filterId, self.shared.folders?.filters[filterId] == nil {
             folderId = self.shared.folders?.order.first ?? .all // MARK: NAGRAM
-        } else if folderId == .all, let order = self.shared.folders?.order, !order.contains(.all) {
-            folderId = order.first ?? .all
         }
         self.shared.switchToFolder?(folderId, nil)
     }

@@ -1073,7 +1073,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 self.pendingItemNode?.2.dispose()
                 self.pendingItemNode = nil
             }
-            if !availableFilters.contains(where: { $0.id == self.selectedId }) {
+            // MARK: NAGRAM — preserve an explicit hidden All Chats selection across folder updates.
+            let preserveHiddenAllChats = self.selectedId == .all && !self.availableFilters.contains(where: { $0.id == .all }) && !availableFilters.contains(where: { $0.id == .all })
+            if !preserveHiddenAllChats && !availableFilters.contains(where: { $0.id == self.selectedId }) {
                 // MARK: NAGRAM — Apply the controller's resolved fallback and cancel stale pending switches.
                 let resolvedFallbackId = fallbackId.flatMap { id in
                     return availableFilters.contains(where: { $0.id == id }) ? id : nil
@@ -1145,7 +1147,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             pendingItemNode.2.dispose()
             self.pendingItemNode = nil
         }
-        if id != self.selectedId, let index = self.availableFilters.firstIndex(where: { $0.id == id }) {
+        // MARK: NAGRAM — allow switching to All Chats even when hidden from the folder strip.
+        let matchedIndex = self.availableFilters.firstIndex(where: { $0.id == id })
+        if id != self.selectedId, matchedIndex != nil || id == .all {
             if let itemNode = self.itemNodes[id] {
                 guard let (layout, navigationBarHeight, visualNavigationHeight, originalNavigationHeight, cleanNavigationBarHeight, insets, isReorderingFilters, isEditing, inlineNavigationLocation, inlineNavigationTransitionFraction, storiesInset) = self.validLayout else {
                     return
@@ -1162,7 +1166,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 itemNode.emptyNode?.restartAnimation()
                 completion?()
             } else if self.pendingItemNode == nil {
-                let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: self.availableFilters[index].filter, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
+                let itemNode = ChatListContainerItemNode(context: self.context, controller: self.controller, location: self.location, filter: matchedIndex.flatMap { self.availableFilters[$0].filter }, chatListMode: self.chatListMode, previewing: self.previewing, isInlineMode: self.isInlineMode, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, becameEmpty: { [weak self] filter in
                     self?.filterBecameEmpty(filter)
                 }, emptyAction: { [weak self] filter in
                     self?.filterEmptyAction(filter)
@@ -1170,7 +1174,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     self?.secondaryEmptyAction()
                 }, openArchiveSettings: { [weak self] in
                     self?.openArchiveSettings()
-                }, autoSetReady: !animated, isMainTab: index == 0)
+                }, autoSetReady: !animated, isMainTab: matchedIndex == 0 || id == .all)
                 itemNode.listNode.scrollHeightTopInset = self.currentScrollHeightTopInset() // MARK: NAGRAM
                 itemNode.listNode.navigationScrollHeightTopInset = self.currentNavigationScrollHeight()
                 self.applyUnreadOnly(itemNode: itemNode)
@@ -1213,14 +1217,21 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     }
                     
                     let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.35, curve: .spring) : .immediate
-                    if let previousIndex = strongSelf.availableFilters.firstIndex(where: { $0.id == strongSelf.selectedId }), let index = strongSelf.availableFilters.firstIndex(where: { $0.id == id }) {
+                    // MARK: NAGRAM — support transitioning to/from hidden All Chats.
+                    let previousIndex = strongSelf.availableFilters.firstIndex(where: { $0.id == strongSelf.selectedId }) ?? (strongSelf.selectedId == .all ? -1 : nil)
+                    let index = strongSelf.availableFilters.firstIndex(where: { $0.id == id }) ?? (id == .all ? -1 : nil)
+                    if let previousIndex, let index {
                         let previousId = strongSelf.selectedId
                         let offsetDirection: CGFloat = index < previousIndex ? 1.0 : -1.0
                         let offset = offsetDirection * layout.size.width
                         
                         var validNodeIds: [ChatListFilterTabEntryId] = []
-                        for i in max(0, index - 1) ... min(strongSelf.availableFilters.count - 1, index + 1) {
-                            validNodeIds.append(strongSelf.availableFilters[i].id)
+                        if index >= 0 {
+                            for i in max(0, index - 1) ... min(strongSelf.availableFilters.count - 1, index + 1) {
+                                validNodeIds.append(strongSelf.availableFilters[i].id)
+                            }
+                        } else {
+                            validNodeIds.append(id)
                         }
                         
                         var removeIds: [ChatListFilterTabEntryId] = []
@@ -1386,6 +1397,31 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                 for id in removeIds {
                     if let itemNode = self.itemNodes.removeValue(forKey: id) {
                         itemNode.removeFromSupernode()
+                    }
+                }
+            }
+        } else if self.selectedId == .all, let itemNode = self.itemNodes[.all] { // MARK: NAGRAM — lay out hidden All Chats when explicitly selected.
+            let wasAdded = itemNode.supernode == nil
+            var nodeTransition = transition
+            if wasAdded {
+                self.addSubnode(itemNode)
+                nodeTransition = .immediate
+            }
+            let itemFrame = CGRect(origin: CGPoint(), size: layout.size)
+            nodeTransition.updateFrame(node: itemNode, frame: itemFrame, completion: { _ in
+            })
+            itemNode.listNode.isMainTab.set(true)
+            itemNode.listNode.scrollHeightTopInset = self.currentScrollHeightTopInset()
+            itemNode.listNode.navigationScrollHeightTopInset = self.currentNavigationScrollHeight()
+            itemNode.updateLayout(size: layout.size, insets: insets, visualNavigationHeight: visualNavigationHeight, originalNavigationHeight: originalNavigationHeight, inlineNavigationLocation: inlineNavigationLocation, inlineNavigationTransitionFraction: inlineNavigationTransitionFraction, storiesInset: storiesInset, transition: nodeTransition)
+            if let scrollingOffset = self.scrollingOffset {
+                itemNode.updateScrollingOffset(navigationHeight: scrollingOffset.navigationHeight, offset: scrollingOffset.offset, transition: nodeTransition)
+            }
+            if !self.disableItemNodeOperationsWhileAnimating {
+                let removeIds = self.itemNodes.keys.filter { $0 != .all }
+                for id in removeIds {
+                    if let otherNode = self.itemNodes.removeValue(forKey: id) {
+                        otherNode.removeFromSupernode()
                     }
                 }
             }

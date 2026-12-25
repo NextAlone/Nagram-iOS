@@ -1516,8 +1516,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             guard let strongSelf = self else {
                 return
             }
-            // MARK: NAGRAM — the account's own avatar has no send-as menu.
-            if let interfaceState = strongSelf.presentationInterfaceState, strongSelf.nagramDisplaysAccountAvatar(interfaceState) {
+            // MARK: NAGRAM — the account's own avatar has no send-as menu; skip if already shown.
+            if let interfaceState = strongSelf.presentationInterfaceState, strongSelf.nagramDisplaysAccountAvatar(interfaceState) || interfaceState.showSendAsPeers {
                 gesture.cancel()
                 return
             }
@@ -7905,10 +7905,15 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
 
     
     @objc func sendAsAvatarButtonPressed() {
-        // MARK: NAGRAM — the account's own avatar opens the account's profile.
-        if let interfaceState = self.presentationInterfaceState, self.nagramDisplaysAccountAvatar(interfaceState) {
-            self.nagramOpenAccountProfile()
-            return
+        // MARK: NAGRAM — the account's own avatar opens the account's profile; skip if send-as menu is already shown.
+        if let interfaceState = self.presentationInterfaceState {
+            if self.nagramDisplaysAccountAvatar(interfaceState) {
+                self.nagramOpenAccountProfile()
+                return
+            }
+            if interfaceState.showSendAsPeers {
+                return
+            }
         }
         self.interfaceInteraction?.openSendAsPeer(self.sendAsAvatarReferenceNode, nil)
     }

@@ -299,6 +299,7 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
     |> mapToSignal { sharedData -> Signal<Never, NoError> in
         let translationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.translationSettings]?.get(TranslationSettings.self) ?? TranslationSettings.defaultSettings
         let ignoredLanguages = Set(effectiveIgnoredTranslationLanguages(context: context, ignoredLanguages: translationSettings.ignoredLanguages).map(NagramMessageLanguage.normalizedTranslationLanguage))
+        let normalizedEffectiveToLang = NagramMessageLanguage.normalizedTranslationLanguage(effectiveToLang) // MARK: NAGRAM
         return context.account.postbox.transaction { transaction -> Signal<Never, NoError> in
             var messageIdsToTranslate: [EngineMessage.Id] = []
             var messageIdsSet = Set<EngineMessage.Id>()
@@ -306,7 +307,7 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
                 if let message = transaction.getMessage(messageId) {
                     if let replyAttribute = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, let replyMessage = message.associatedMessages[replyAttribute.messageId] {
                         if !replyMessage.text.isEmpty, !nagramShouldSkipAutoTranslatingText(stableId: replyMessage.stableId, text: replyMessage.text, toLang: effectiveToLang, ignoredLanguages: ignoredLanguages) {
-                            if !forceRefresh, let translation = replyMessage.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == effectiveToLang {
+                            if !forceRefresh, let translation = replyMessage.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, NagramMessageLanguage.normalizedTranslationLanguage(translation.toLang) == normalizedEffectiveToLang { // MARK: NAGRAM
                             } else {
                                 if !messageIdsSet.contains(replyMessage.id) {
                                     messageIdsToTranslate.append(replyMessage.id)
@@ -318,7 +319,7 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
                     guard message.author?.id != context.account.peerId else {
                         continue
                     }
-                    if !forceRefresh, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, translation.toLang == effectiveToLang {
+                    if !forceRefresh, let translation = message.attributes.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute, NagramMessageLanguage.normalizedTranslationLanguage(translation.toLang) == normalizedEffectiveToLang { // MARK: NAGRAM
                         continue
                     }
                     

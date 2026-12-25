@@ -193,6 +193,19 @@ public let telegramPostboxSeedConfiguration: SeedConfiguration = {
                 updated.append(previousEphemeralReplacement)
             }
         },
+        mergeUnchangedTextMessageAttributes: { previous, updated in // MARK: NAGRAM
+            guard !previous.isEmpty, !updated.contains(where: { $0 is TranslationMessageAttribute }) else {
+                return
+            }
+            guard let previousTranslation = previous.first(where: { $0 is TranslationMessageAttribute }) as? TranslationMessageAttribute else {
+                return
+            }
+            let previousEntities = (previous.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
+            let updatedEntities = (updated.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
+            if previousEntities == updatedEntities {
+                updated.append(previousTranslation)
+            }
+        },
         decodeMessageThreadInfo: { entry in
             guard let data = entry.get(MessageHistoryThreadData.self) else {
                 return nil

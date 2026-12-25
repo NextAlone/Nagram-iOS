@@ -4216,6 +4216,12 @@ extension ChatControllerImpl {
             }
         }, openSendAsPeer: { [weak self] node, gesture in
             guard let strongSelf = self, let peerId = strongSelf.chatLocation.peerId, let node = node as? ContextReferenceContentNode, let peers = strongSelf.presentationInterfaceState.sendAsPeers, let layout = strongSelf.validLayout else {
+                gesture?.cancel() // MARK: NAGRAM
+                return
+            }
+            // MARK: NAGRAM — prevent duplicate/stacked send-as popups.
+            if strongSelf.sendAsContextController != nil || strongSelf.presentationInterfaceState.showSendAsPeers {
+                gesture?.cancel()
                 return
             }
             
@@ -4265,8 +4271,13 @@ extension ChatControllerImpl {
             strongSelf.chatDisplayNode.messageTransitionNode.dismissMessageReactionContexts()
             
             let contextController = makeContextController(presentationData: strongSelf.presentationData, source: .reference(ChatControllerContextReferenceContentSource(controller: strongSelf, sourceView: node.view, insets: UIEdgeInsets(top: 0.0, left: 0.0, bottom: bottomInset, right: 0.0), contentInsets: UIEdgeInsets(top: 0.0, left: 0.0, bottom: 0.0, right: 0.0))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture, workaroundUseLegacyImplementation: true)
-            contextController.dismissed = { [weak self] in
+            // MARK: NAGRAM
+            strongSelf.sendAsContextController = contextController
+            contextController.dismissed = { [weak self, weak contextController] in
                 if let strongSelf = self {
+                    if strongSelf.sendAsContextController == nil || strongSelf.sendAsContextController === contextController {
+                        strongSelf.sendAsContextController = nil
+                    }
                     strongSelf.updateChatPresentationInterfaceState(interactive: true, {
                         return $0.updatedShowSendAsPeers(false)
                     })

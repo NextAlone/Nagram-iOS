@@ -323,6 +323,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     weak var expansionProfileToPush: ViewController?
     /// The profile an expansion opened: its pop expands back.
     private weak var expandedProfile: ViewController?
+    // MARK: NAGRAM — track active send-as menu to prevent duplicate popups.
+    weak var sendAsContextController: ContextController?
     var leftNavigationButton: ChatNavigationButton?
     var rightNavigationButton: ChatNavigationButton?
     var secondaryRightNavigationButton: ChatNavigationButton?
