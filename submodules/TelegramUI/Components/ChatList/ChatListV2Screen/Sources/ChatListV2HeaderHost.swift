@@ -208,12 +208,20 @@ final class ChatListV2HeaderHost {
                         return ChatListV2HeaderMetrics.kinks(allowsAvatarsExpansion: self.currentAllowsAvatarsExpansion)
                     },
                     excludedSubtrees: { [weak self] in
-                        // Without the stories expansion the title row's component is the same at every offset, so
-                        // nothing inside it moves: only its own frame is recorded.
-                        guard let self, !self.currentAllowsAvatarsExpansion, let headerContentView = self.headerView?.headerContent.view else {
+                        guard let self else {
                             return []
                         }
-                        return [headerContentView.layer]
+                        var layers: [CALayer] = []
+                        // Without the stories expansion the title row's component is the same at every offset, so
+                        // nothing inside it moves: only its own frame is recorded.
+                        if !self.currentAllowsAvatarsExpansion, let headerContentView = self.headerView?.headerContent.view {
+                            layers.append(headerContentView.layer)
+                        }
+                        // MARK: NAGRAM
+                        if let headerPanels = self.headerView?.headerPanels {
+                            layers.append(headerPanels.layer)
+                        }
+                        return layers
                     },
                     pass: { [weak self] offset, mode in
                         return self?.bakePass(offset: offset, mode: mode) ?? false
