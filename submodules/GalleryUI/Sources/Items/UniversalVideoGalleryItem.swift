@@ -779,6 +779,7 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
     private let expand: (@escaping () -> Void) -> Void
     private var pictureInPictureTimer: SwiftSignalKit.Timer?
     private var didExpand: Bool = false
+    private var suppressRestore: Bool = false // MARK: NAGRAM
     private var isCentral = false
     private var pictureInPicturePossibleObservation: NSKeyValueObservation?
 
@@ -842,9 +843,7 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
                 if let hadMessage, hadMessage {
                     if value {
                     } else {
-                        if let pictureInPictureController = self.pictureInPictureController {
-                            pictureInPictureController.stopPictureInPicture()
-                        }
+                        self.stop() // MARK: NAGRAM
                     }
                     
                     return
@@ -859,6 +858,9 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
         self.pictureInPicturePossibleObservation?.invalidate()
         self.pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = false
         self.pictureInPictureController?.delegate = nil
+        if self.pictureInPictureController?.isPictureInPictureActive == true {
+            self.pictureInPictureController?.stopPictureInPicture()
+        }
         self.pictureInPictureController?.contentSource = nil
         self.contentDelegate?.pictureInPictureController = nil
         self.pictureInPictureController = nil
@@ -904,6 +906,8 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
     }
 
     public func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        self.suppressRestore = false // MARK: NAGRAM
+        self.didExpand = false // MARK: NAGRAM
         self.node.setCanPlaybackWithoutHierarchy(true)
         
         if let hiddenMedia = self.hiddenMedia, let mediaManager = self.mediaManager, !"".isEmpty {
@@ -922,6 +926,11 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
     }
 
     public func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        // MARK: NAGRAM — Dismiss immediately if a new video already stopped this PiP while it was starting.
+        if self.suppressRestore {
+            pictureInPictureController.stopPictureInPicture()
+            return
+        }
         self.didBegin(self)
     }
 
@@ -933,6 +942,7 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
     }
 
     public func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        self.suppressRestore = false // MARK: NAGRAM
         self.node.setCanPlaybackWithoutHierarchy(false)
         if let hiddenMediaManagerIndex = self.hiddenMediaManagerIndex, let mediaManager = self.mediaManager {
             mediaManager.galleryHiddenMediaManager.removeSource(hiddenMediaManagerIndex)
@@ -942,6 +952,11 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
     }
 
     public func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        // MARK: NAGRAM — Programmatic stop (e.g. viewing a new video) dismisses PiP without restoring the old gallery.
+        if self.suppressRestore {
+            completionHandler(false)
+            return
+        }
         self.expand { [weak self] in
             guard let strongSelf = self else {
                 return
@@ -954,10 +969,17 @@ private final class NativePictureInPictureContentImpl: NSObject, AVPictureInPict
     }
     
     public func requestExpand() {
+        self.suppressRestore = false // MARK: NAGRAM
         self.pictureInPictureController?.stopPictureInPicture()
     }
     
     public func stop() {
+        // MARK: NAGRAM — Suppress UI restoration and pause playback so stopping PiP does not re-open the old gallery.
+        self.suppressRestore = true
+        self.pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = false
+        if self.node.ownsContentNode {
+            self.node.pause()
+        }
         self.pictureInPictureController?.stopPictureInPicture()
     }
 }
@@ -1465,6 +1487,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             if #available(iOS 15.0, *) {
                 (self.nativePictureInPictureContent as? NativePictureInPictureContentImpl)?.stop()
             }
+            if self.context.sharedContext.mediaManager.currentPictureInPictureNode === self { // MARK: NAGRAM
+                self.context.sharedContext.mediaManager.currentPictureInPictureNode = nil
+                self.activePictureInPictureController = nil
+                self.activePictureInPictureNavigationController = nil
+            }
             self.nativePictureInPictureContent = nil
             if videoNode.ownsContentNode { videoNode.pause() }
             videoNode.canAttachContent = false
@@ -1674,6 +1701,14 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
 
                     // MARK: NAGRAM — A transferred video layer must not keep its previous PiP controller.
                     if !value {
+                        if #available(iOS 15.0, *) {
+                            (strongSelf.nativePictureInPictureContent as? NativePictureInPictureContentImpl)?.stop()
+                        }
+                        if strongSelf.context.sharedContext.mediaManager.currentPictureInPictureNode === strongSelf {
+                            strongSelf.context.sharedContext.mediaManager.currentPictureInPictureNode = nil
+                            strongSelf.activePictureInPictureController = nil
+                            strongSelf.activePictureInPictureNavigationController = nil
+                        }
                         strongSelf.nativePictureInPictureContent = nil
                     }
                     
@@ -2408,6 +2443,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                         isAnimated = content.fileReference.media.isAnimated
                     }
                     
+                    // MARK: NAGRAM — Dismiss another video's active PiP when viewing a new video.
+                    if !isAnimated {
+                        self.stopOtherPictureInPictureIfNeeded(dismissOverlayVideo: false)
+                    }
+                    
                     self.hideStatusNodeUntilCentrality = false
                     self.statusButtonNode.isHidden = self.hideStatusNodeUntilCentrality || self.statusNodeShouldBeHidden
 
@@ -2550,6 +2590,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 videoNode.seek(0.0)
                 videoNode.play()
             } else {
+                // MARK: NAGRAM — Dismiss any active PiP or overlay video when starting a new video.
+                self.stopOtherPictureInPictureIfNeeded(dismissOverlayVideo: true)
                 self.hideStatusNodeUntilCentrality = false
                 self.statusButtonNode.isHidden = self.hideStatusNodeUntilCentrality || self.statusNodeShouldBeHidden
                 if self.playLivePhotoAutoplayIfNeeded(videoNode: videoNode) {
@@ -3438,6 +3480,28 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             if let nativePictureInPictureContent = self.nativePictureInPictureContent as? NativePictureInPictureContentImpl {
                 nativePictureInPictureContent.requestExpand()
             }
+        }
+    }
+
+    // MARK: NAGRAM — Stop this node's active PiP without restoring its gallery.
+    func stopPIP() {
+        if self.context.sharedContext.mediaManager.currentPictureInPictureNode === self {
+            self.context.sharedContext.mediaManager.currentPictureInPictureNode = nil
+        }
+        if #available(iOS 15.0, *) {
+            if let nativePictureInPictureContent = self.nativePictureInPictureContent as? NativePictureInPictureContentImpl {
+                nativePictureInPictureContent.stop()
+            }
+        }
+    }
+
+    // MARK: NAGRAM — Dismiss any other video's active PiP when this video becomes active.
+    private func stopOtherPictureInPictureIfNeeded(dismissOverlayVideo: Bool) {
+        if let currentPictureInPictureNode = self.context.sharedContext.mediaManager.currentPictureInPictureNode as? UniversalVideoGalleryItemNode, currentPictureInPictureNode !== self {
+            currentPictureInPictureNode.stopPIP()
+        }
+        if dismissOverlayVideo {
+            self.context.sharedContext.mediaManager.setOverlayVideoNode(nil)
         }
     }
 
