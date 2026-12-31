@@ -424,6 +424,44 @@ public final class NagramSettings {
     /// 取消消息置顶前确认，含消息菜单的取消置顶和取消所有置顶（默认关 = 保持原生行为）
     @NagramDefault("nagram.confirmUnpin", false)
     public var confirmUnpin: Bool
+
+    public static let notifyPinnedMessagesKey = "nagram.notifyPinnedMessages"
+
+    private static let notifyPinnedMessagesSharedDefaults: UserDefaults? = {
+        guard !NagramDemoMode.isEnabled, let bundleIdentifier = Bundle.main.bundleIdentifier else {
+            return nil
+        }
+        let extensionSuffix = ".NotificationService"
+        let baseBundleIdentifier = bundleIdentifier.hasSuffix(extensionSuffix)
+            ? String(bundleIdentifier.dropLast(extensionSuffix.count))
+            : bundleIdentifier
+        return UserDefaults(suiteName: "group.\(baseBundleIdentifier)")
+    }()
+
+    /// 置顶消息通知（默认开 = 保持原生行为；关闭后静音群组的置顶不再强制通知）
+    public var notifyPinnedMessages: Bool {
+        get {
+            let isExtension = Bundle.main.bundleIdentifier?.hasSuffix(".NotificationService") == true
+            if isExtension, let sharedDefaults = Self.notifyPinnedMessagesSharedDefaults {
+                guard sharedDefaults.object(forKey: Self.notifyPinnedMessagesKey) != nil else {
+                    return true
+                }
+                return sharedDefaults.bool(forKey: Self.notifyPinnedMessagesKey)
+            }
+            let defaults = NagramDemoMode.userDefaults
+            let value = defaults.object(forKey: Self.notifyPinnedMessagesKey) != nil
+                ? defaults.bool(forKey: Self.notifyPinnedMessagesKey)
+                : true
+            if !isExtension, let sharedDefaults = Self.notifyPinnedMessagesSharedDefaults, sharedDefaults.object(forKey: Self.notifyPinnedMessagesKey) as? Bool != value {
+                sharedDefaults.set(value, forKey: Self.notifyPinnedMessagesKey)
+            }
+            return value
+        }
+        set {
+            NagramSettingsCloudSync.shared.set(newValue, forKey: Self.notifyPinnedMessagesKey)
+            Self.notifyPinnedMessagesSharedDefaults?.set(newValue, forKey: Self.notifyPinnedMessagesKey)
+        }
+    }
     /// 点击隐藏真实地址的链接（文字链接等）时跳过“打开链接？”确认（默认关 = 保持原生确认）。
     /// 带登录信息、会伪装真实主机的链接仍然确认。
     @NagramDefault("nagram.skipOpenLinkConfirmation", false)

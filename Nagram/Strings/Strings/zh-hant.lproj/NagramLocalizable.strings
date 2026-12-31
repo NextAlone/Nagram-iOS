@@ -713,6 +713,9 @@
 "Nagram.MutualContact.Description" = "此聯絡人是雙向聯絡人。";
 "Nagram.UnpinAllMessagesAlert" = "要取消所有訊息的置頂嗎？";
 "Nagram.ConfirmUnpin" = "取消置頂前確認";
+"Nagram.Section.Notifications" = "通知";
+"Nagram.NotifyPinnedMessages" = "置頂訊息通知";
+"Nagram.NotifyPinnedMessages.Footer" = "關閉後，靜音群組內的置頂訊息不再強制觸發通知。";
 "Nagram.SkipOpenLinkConfirmation" = "跳過打開連結確認";
 "Nagram.SkipOpenLinkConfirmation.Footer" = "打開隱藏真實位址的連結時不再詢問「打開連結？」。帶登入資訊、可能偽裝真實網站的連結仍會確認。";
 "Nagram.Section.MemberAdminActions" = "群成員管理";

@@ -572,6 +572,9 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.HidePrivateChatActivities", get: { NagramSettings.shared.hidePrivateChatActivities }, set: { NagramSettings.shared.hidePrivateChatActivities = $0 }),
             .choice(titleKey: "Nagram.ChineseScriptMode", prefix: "Nagram.ChineseScriptMode", options: NagramChineseScriptMode.allCases.map { $0.rawValue }, current: { NagramSettings.shared.chineseScriptModeValue.rawValue }, set: { NagramSettings.shared.chineseScriptMode = $0 }),
         ]),
+        NagramGroup(tab: .messages, headerKey: "Nagram.Section.Notifications", footerKeys: ["Nagram.NotifyPinnedMessages.Footer"], rows: [
+            .toggle(titleKey: "Nagram.NotifyPinnedMessages", get: { NagramSettings.shared.notifyPinnedMessages }, set: { NagramSettings.shared.notifyPinnedMessages = $0 }),
+        ]),
         NagramGroup(tab: .messages, headerKey: "Nagram.Section.Channels", footerKeys: ["Nagram.HideChannelForwardButton.Footer", "Nagram.StarsReaction.PremiumRequired.Footer"], rows: [
             .toggle(titleKey: "Nagram.HideChannelBottomButton", get: { NagramSettings.shared.hideChannelBottomButton }, set: { NagramSettings.shared.hideChannelBottomButton = $0 }),
             .toggle(titleKey: "Nagram.HideChannelForwardButton", get: { NagramSettings.shared.wideChannelPosts }, set: { NagramSettings.shared.wideChannelPosts = $0 }),

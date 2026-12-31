@@ -713,6 +713,9 @@ iCloud キーチェーン同期を有効にすると、バックアップは他�
 "Nagram.MutualContact.Description" = "この連絡先は相互連絡先です。";
 "Nagram.UnpinAllMessagesAlert" = "すべてのメッセージのピン留めを解除しますか？";
 "Nagram.ConfirmUnpin" = "ピン留め解除前に確認";
+"Nagram.Section.Notifications" = "通知";
+"Nagram.NotifyPinnedMessages" = "ピン留めメッセージの通知";
+"Nagram.NotifyPinnedMessages.Footer" = "オフにすると、ミュート中のグループでメッセージがピン留めされても通知されなくなります。";
 "Nagram.SkipOpenLinkConfirmation" = "リンクを開く確認をスキップ";
 "Nagram.SkipOpenLinkConfirmation.Footer" = "実際のアドレスを隠したリンクを「リンクを開きますか？」と確認せずに開きます。ログイン情報で実際のサイトを偽装できるリンクは引き続き確認します。";
 "Nagram.Section.MemberAdminActions" = "メンバー管理";

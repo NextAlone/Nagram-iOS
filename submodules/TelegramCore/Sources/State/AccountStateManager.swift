@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettings // MARK: NAGRAM
 import Postbox
 import SwiftSignalKit
 internal import TelegramApi
@@ -2170,7 +2171,10 @@ public func messagesForNotification(transaction: Transaction, id: MessageId, alw
     if let peer, peer is TelegramSecretChat, let associatedPeerId = peer.associatedPeerId {
         notificationPeerId = associatedPeerId
     }
-    if message.personal, let author = message.author {
+    // MARK: NAGRAM
+    let isPinnedMessage = message.media.contains(where: { ($0 as? TelegramMediaAction)?.action == .pinnedMessageUpdated })
+    let bypassMuteForMention = message.personal && (!isPinnedMessage || NagramSettings.shared.notifyPinnedMessages)
+    if bypassMuteForMention, let author = message.author {
         notificationPeerId = author.id
     }
     

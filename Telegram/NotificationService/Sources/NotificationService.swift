@@ -2253,6 +2253,53 @@ private final class NotificationServiceHandler {
                                                     content.dismissAfterDelivery = true
                                                 }
                                             }
+                                            // MARK: NAGRAM — 关闭置顶消息通知时，静音群组/话题内的置顶推送走空通知过滤路径。
+                                            if !content.dismissAfterDelivery && !NagramSettings.shared.notifyPinnedMessages {
+                                                if let message = storedMessage {
+                                                    let isPinnedMessage = message.media.contains(where: { ($0 as? TelegramMediaAction)?.action == .pinnedMessageUpdated })
+                                                    if isPinnedMessage && messagesForNotification(transaction: transaction, id: message.id, alwaysReturnMessage: false).messages.isEmpty {
+                                                        content = NotificationContent(isLockedMessage: nil)
+                                                        content.dismissAfterDelivery = true
+                                                    }
+                                                } else if let locKey = payloadJson["loc-key"] as? String, (locKey.hasPrefix("PINNED_") || locKey.hasPrefix("PUSH_PINNED_")) {
+                                                    let peer = transaction.getPeer(peerId)
+                                                    let globalSettings = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self) ?? GlobalNotificationSettings.defaultSettings
+                                                    var settingsStack: [TelegramPeerNotificationSettings] = []
+                                                    if let threadIdValue = content.userInfo["threadId"] as? Int32, let threadData = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: Int64(threadIdValue))?.data.get(MessageHistoryThreadData.self) {
+                                                        settingsStack.append(threadData.notificationSettings)
+                                                    }
+                                                    if let peerSettings = transaction.getPeerNotificationSettings(id: peerId) as? TelegramPeerNotificationSettings {
+                                                        settingsStack.append(peerSettings)
+                                                    }
+                                                    let defaultSettings: MessageNotificationSettings
+                                                    if peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.SecretChat {
+                                                        defaultSettings = globalSettings.effective.privateChats
+                                                    } else if peerId.namespace == Namespaces.Peer.CloudChannel, let channel = peer as? TelegramChannel, case .broadcast = channel.info {
+                                                        defaultSettings = globalSettings.effective.channels
+                                                    } else {
+                                                        defaultSettings = globalSettings.effective.groupChats
+                                                    }
+                                                    let timestamp = Int32(Date().timeIntervalSince1970)
+                                                    var resolvedNotify: Bool?
+                                                    for settings in settingsStack {
+                                                        switch settings.muteState {
+                                                        case .default:
+                                                            break
+                                                        case .unmuted:
+                                                            resolvedNotify = true
+                                                        case let .muted(until):
+                                                            resolvedNotify = until < timestamp
+                                                        }
+                                                        if resolvedNotify != nil {
+                                                            break
+                                                        }
+                                                    }
+                                                    if !(resolvedNotify ?? defaultSettings.enabled) {
+                                                        content = NotificationContent(isLockedMessage: nil)
+                                                        content.dismissAfterDelivery = true
+                                                    }
+                                                }
+                                            }
                                             if let message = storedMessage, !content.dismissAfterDelivery, !message.containsSecretMedia, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                                                 if enableInlineEmoji, let author = message.author {
                                                     let authorTitle = author.debugDisplayTitle
