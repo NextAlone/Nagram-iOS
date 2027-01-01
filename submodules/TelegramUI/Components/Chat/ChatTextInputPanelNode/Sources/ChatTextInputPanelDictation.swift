@@ -668,7 +668,7 @@ final class ChatTextInputPanelDictation {
         guard let recorder, canDictate, self.current == nil else {
             self.recordingTap = nil
             if recorder == nil, let live = self.live, !live.isRecordingOver, !live.awaitsTextForField {
-                if self.panel?.presentationInterfaceState?.voiceMessagesAvailable == false {
+                if let panel = self.panel, let interfaceState = panel.presentationInterfaceState, !panel.nagramVoiceMessagesAvailable(interfaceState) { // MARK: NAGRAM
                     // A chat that doesn't accept voice: the chat ended the recording without a voice draft (the app went
                     // to the background, a call took the audio, VoiceOver's send): its text goes into the field.
                     self.forbiddenVoiceRecordingEnded(.stop)
