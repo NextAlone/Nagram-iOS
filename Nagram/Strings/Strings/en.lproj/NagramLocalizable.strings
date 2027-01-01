@@ -802,3 +802,23 @@ With iCloud Keychain sync on, backups follow your other devices and appear on th
 "Nagram.StarsReaction.PremiumRequired.Footer" = "Requires Telegram Premium";
 "Nagram.ConfirmStarsReaction.Alert.One" = "Send 1 Star reaction?";
 "Nagram.ConfirmStarsReaction.Alert.Many" = "Send %lld Stars reaction?";
+
+"Nagram.ForwardPickerSettings" = "Forward & Share Picker";
+"Nagram.ForwardPickerSettings.Section.Default" = "Default Picker Style";
+"Nagram.ForwardPickerSettings.Section.Scenes" = "Per-Scene Style";
+"Nagram.ForwardPickerSettings.Section.Scenes.Footer" = "Choose between the bottom avatar grid sheet and the full-screen chat list for each entry point. \"Follow Default\" uses the global style above.";
+"Nagram.ForwardPickerSettings.Section.Display" = "Display & Behavior";
+"Nagram.ForwardPickerSettings.Section.Display.Footer" = "With \"Direct Send on Single Tap\", tapping a single chat in list mode forwards immediately without opening that chat.";
+"Nagram.ForwardPickerSettings.DefaultStyle" = "Default Style";
+"Nagram.ForwardPickerSettings.Style.inherit" = "Follow Default";
+"Nagram.ForwardPickerSettings.Style.default" = "Native Default";
+"Nagram.ForwardPickerSettings.Style.gridSheet" = "Avatar Grid Sheet";
+"Nagram.ForwardPickerSettings.Style.listModal" = "Full-Screen Chat List";
+"Nagram.ForwardPickerSettings.Scene.chatForward" = "Chat Message Forward";
+"Nagram.ForwardPickerSettings.Scene.quickForward" = "Quick Forward Button";
+"Nagram.ForwardPickerSettings.Scene.galleryForward" = "Media Gallery & Audio";
+"Nagram.ForwardPickerSettings.Scene.linkAndOther" = "Links & Other Shares";
+"Nagram.ForwardPickerSettings.ShowFolders" = "Show Folder Tabs";
+"Nagram.ForwardPickerSettings.ShowContacts" = "Show Contacts";
+"Nagram.ForwardPickerSettings.ShowExternalShare" = "Show External Share";
+"Nagram.ForwardPickerSettings.DirectSendOnSingleTap" = "Direct Send on Single Tap";

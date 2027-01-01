@@ -1,4 +1,5 @@
 import Foundation
+import NagramSettings // MARK: NAGRAM
 import NagramSettingsSignal // MARK: NAGRAM
 import UIKit
 import SwiftSignalKit
@@ -116,7 +117,8 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
         self.createNewGroup = params.createNewGroup
         self.pretendPresentedInModal = params.pretendPresentedInModal
         self.forwardedMessageIds = params.forwardedMessageIds
-        self.forwardOptionsState = params.forwardOptionsState
+        // MARK: NAGRAM — 任何带 forwardedMessageIds 的转发列表页自动遵循默认隐藏发送者设置
+        self.forwardOptionsState = params.forwardOptionsState ?? (!params.forwardedMessageIds.isEmpty && NagramSettings.shared.forwardHideSenderNamesByDefault ? ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false) : nil)
         self.hasTypeHeaders = params.hasTypeHeaders
         self.selectForumThreads = params.selectForumThreads
         self.requestPeerType = params.requestPeerType

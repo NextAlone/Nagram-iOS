@@ -25,6 +25,7 @@ import UndoUI
 import Pasteboard
 import TranslateUI
 import Speak
+import NagramSettings // MARK: NAGRAM
 
 /// What a post row's context menu offers (the design of 2026-11-27): For you's votes and Share, over a preview of
 /// the post.
@@ -695,6 +696,62 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         guard let controller = self.controller else {
             return
         }
+        // MARK: NAGRAM — 频道流转发按用户配置支持切换为全屏聊天列表
+        if NagramSettings.shared.resolvedForwardPickerStyle(for: .quickForward) == .listModal {
+            let messageIds = messages.map { $0.id }
+            let peerSelectionController = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(
+                context: self.context,
+                filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows],
+                hasFilters: NagramSettings.shared.showFoldersInShareSheet,
+                hasContactSelector: NagramSettings.shared.forwardPickerShowContacts,
+                multipleSelection: true,
+                forwardedMessageIds: messageIds,
+                selectForumThreads: true
+            ))
+            let sendToPeers: ([EnginePeer], Int64?, String, Bool, Bool) -> Void = { [weak self, weak peerSelectionController] peers, threadId, commentText, hideNames, hideCaptions in
+                guard let self, let controller = self.controller else { return }
+                peerSelectionController?.dismiss()
+                var result: [EnqueueMessage] = []
+                let trimmed = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    result.append(.message(text: trimmed, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                }
+                let attributes: [EngineMessage.Attribute] = [ForwardOptionsMessageAttribute(hideNames: hideNames, hideCaptions: hideCaptions)]
+                result.append(contentsOf: messageIds.map { .forward(source: $0, threadId: threadId, grouping: .auto, attributes: attributes, correlationId: nil) })
+                for peer in peers {
+                    let _ = enqueueMessages(account: self.context.account, peerId: peer.id, messages: result).startStandalone()
+                }
+                let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+                let text: String
+                let savedMessages = peers.count == 1 && peers.first?.id == self.context.account.peerId
+                if savedMessages {
+                    text = messageIds.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_SavedMessages_One : presentationData.strings.Conversation_ForwardTooltip_SavedMessages_Many
+                } else if let peer = peers.first {
+                    let peerName = (peer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)).replacingOccurrences(of: "**", with: "")
+                    if peers.count == 1 {
+                        text = messageIds.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string : presentationData.strings.Conversation_ForwardTooltip_Chat_Many(peerName).string
+                    } else {
+                        text = messageIds.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string : presentationData.strings.Conversation_ForwardTooltip_ManyChats_Many(peerName, "\(peers.count - 1)").string
+                    }
+                } else {
+                    text = ""
+                }
+                if !text.isEmpty {
+                    controller.present(UndoOverlayController(presentationData: presentationData, content: .forward(savedMessages: savedMessages, text: text), elevatedLayout: false, animateInAsReplacement: true, action: { _ in return false }), in: .current)
+                }
+            }
+            peerSelectionController.multiplePeersSelected = { peers, _, messageText, _, forwardOptions, _ in
+                let hideNames = forwardOptions?.hideNames ?? NagramSettings.shared.forwardHideSenderNamesByDefault
+                let hideCaptions = forwardOptions?.hideCaptions ?? false
+                sendToPeers(peers, nil, messageText.string, hideNames, hideCaptions)
+            }
+            peerSelectionController.peerSelected = { peer, threadId in
+                sendToPeers([peer], threadId, "", NagramSettings.shared.forwardHideSenderNamesByDefault, false)
+            }
+            (controller.navigationController as? NavigationController)?.pushViewController(peerSelectionController)
+            return
+        }
+
         let shareScreen = self.context.sharedContext.makeShareScreen(context: self.context, params: ShareControllerParams(subject: .messages(messages.map { $0._asMessage() }), showInChat: nil, externalShare: true, onMediaTimestampLinkCopied: { _ in
             shared(.copyLink)
         }, externalShareStarted: {

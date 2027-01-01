@@ -9,6 +9,7 @@ import UndoUI
 import AttachmentFileController
 import LegacyMediaPickerUI
 import ICloudResources
+import NagramSettings // MARK: NAGRAM
 
 final class OverlayAudioPlayerControllerImpl: ViewController, OverlayAudioPlayerController {
     private let context: AccountContext
@@ -76,6 +77,58 @@ final class OverlayAudioPlayerControllerImpl: ViewController, OverlayAudioPlayer
             },
             requestShare: { [weak self] subject in
                 if let strongSelf = self {
+                    // MARK: NAGRAM — 音频播放器转发按用户配置支持切换为全屏聊天列表
+                    if NagramSettings.shared.resolvedForwardPickerStyle(for: .galleryForward) == .listModal, case let .messages(messages) = subject, !messages.isEmpty {
+                        let messageIds = messages.map { $0.id }
+                        let peerSelectionController = strongSelf.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(
+                            context: strongSelf.context,
+                            filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows],
+                            hasFilters: NagramSettings.shared.showFoldersInShareSheet,
+                            hasContactSelector: NagramSettings.shared.forwardPickerShowContacts,
+                            multipleSelection: true,
+                            forwardedMessageIds: messageIds,
+                            selectForumThreads: true
+                        ))
+                        let sendToPeers: ([EnginePeer], Int64?, String, Bool, Bool) -> Void = { [weak self, weak peerSelectionController] peers, threadId, commentText, hideNames, hideCaptions in
+                            guard let strongSelf = self else { return }
+                            peerSelectionController?.dismiss()
+                            var result: [EnqueueMessage] = []
+                            let trimmed = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !trimmed.isEmpty {
+                                result.append(.message(text: trimmed, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                            }
+                            let attributes: [EngineMessage.Attribute] = [ForwardOptionsMessageAttribute(hideNames: hideNames, hideCaptions: hideCaptions)]
+                            result.append(contentsOf: messageIds.map { .forward(source: $0, threadId: threadId, grouping: .auto, attributes: attributes, correlationId: nil) })
+                            for peer in peers {
+                                let _ = enqueueMessages(account: strongSelf.context.account, peerId: peer.id, messages: result).startStandalone()
+                            }
+                            let presentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
+                            let savedMessages = peers.count == 1 && peers.first?.id == strongSelf.context.account.peerId
+                            let text: String
+                            if savedMessages {
+                                text = presentationData.strings.Conversation_ForwardTooltip_SavedMessages_One
+                            } else if let peer = peers.first {
+                                let peerName = (peer.id == strongSelf.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)).replacingOccurrences(of: "**", with: "")
+                                text = peers.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string : presentationData.strings.Conversation_ForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string
+                            } else {
+                                text = ""
+                            }
+                            if !text.isEmpty {
+                                strongSelf.present(UndoOverlayController(presentationData: presentationData, content: .forward(savedMessages: savedMessages, text: text), elevatedLayout: false, animateInAsReplacement: true, action: { _ in return false }), in: .current)
+                            }
+                        }
+                        peerSelectionController.multiplePeersSelected = { peers, _, messageText, _, forwardOptions, _ in
+                            let hideNames = forwardOptions?.hideNames ?? NagramSettings.shared.forwardHideSenderNamesByDefault
+                            let hideCaptions = forwardOptions?.hideCaptions ?? false
+                            sendToPeers(peers, nil, messageText.string, hideNames, hideCaptions)
+                        }
+                        peerSelectionController.peerSelected = { peer, threadId in
+                            sendToPeers([peer], threadId, "", NagramSettings.shared.forwardHideSenderNamesByDefault, false)
+                        }
+                        strongSelf.parentNavigationController?.pushViewController(peerSelectionController)
+                        return
+                    }
+
                     var canShowInChat = false
                     if case .messages = subject {
                         canShowInChat = true

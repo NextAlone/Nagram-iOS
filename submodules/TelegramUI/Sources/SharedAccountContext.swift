@@ -5271,7 +5271,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         let screen = ShareScreen(
             context: context,
             subject: subject,
-            externalShare: params.externalShare,
+            externalShare: params.externalShare && NagramSettings.shared.forwardPickerShowExternalShare, // MARK: NAGRAM — 统一遵循外部分享显示开关
             presetText: params.presetText,
             shareStory: params.shareStory,
             preferredAction: params.preferredAction,

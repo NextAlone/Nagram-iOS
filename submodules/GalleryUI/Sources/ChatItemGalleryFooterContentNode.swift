@@ -1838,6 +1838,67 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
         }))
     }
     
+    // MARK: NAGRAM — 画廊列表模式转发辅助方法
+    private func presentGalleryListForward(messages: [EngineRawMessage], presentationData: PresentationData) {
+        let messageIds = messages.map { $0.id }
+        let peerSelectionController = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(
+            context: self.context,
+            updatedPresentationData: (presentationData, .single(presentationData)),
+            filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows],
+            hasFilters: NagramSettings.shared.showFoldersInShareSheet,
+            hasContactSelector: NagramSettings.shared.forwardPickerShowContacts,
+            multipleSelection: true,
+            forwardedMessageIds: messageIds,
+            selectForumThreads: true
+        ))
+        let navigationController = NavigationController(mode: .single, theme: NavigationControllerTheme(presentationTheme: presentationData.theme))
+        navigationController.setViewControllers([peerSelectionController], animated: false)
+        peerSelectionController.customDismiss = { [weak self, weak navigationController] in
+            navigationController?.dismiss(animated: true)
+            self?.interacting?(false)
+        }
+        let sendToPeers: ([EnginePeer], Int64?, String, Bool, Bool) -> Void = { [weak self, weak navigationController] peers, threadId, commentText, hideNames, hideCaptions in
+            guard let strongSelf = self else { return }
+            navigationController?.dismiss(animated: true)
+            strongSelf.interacting?(false)
+            var result: [EnqueueMessage] = []
+            let trimmed = commentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                result.append(.message(text: trimmed, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+            }
+            let attributes: [EngineMessage.Attribute] = [ForwardOptionsMessageAttribute(hideNames: hideNames, hideCaptions: hideCaptions)]
+            result.append(contentsOf: messageIds.map { .forward(source: $0, threadId: threadId, grouping: .auto, attributes: attributes, correlationId: nil) })
+            for peer in peers {
+                let _ = enqueueMessages(account: strongSelf.context.account, peerId: peer.id, messages: result).startStandalone()
+            }
+            let currentPresentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
+            let savedMessages = peers.count == 1 && peers.first?.id == strongSelf.context.account.peerId
+            let text: String
+            if savedMessages {
+                text = messageIds.count == 1 ? currentPresentationData.strings.Conversation_ForwardTooltip_SavedMessages_One : currentPresentationData.strings.Conversation_ForwardTooltip_SavedMessages_Many
+            } else if let peer = peers.first {
+                let peerName = (peer.id == strongSelf.context.account.peerId ? currentPresentationData.strings.DialogList_SavedMessages : peer.displayTitle(strings: currentPresentationData.strings, displayOrder: currentPresentationData.nameDisplayOrder)).replacingOccurrences(of: "**", with: "")
+                text = peers.count == 1
+                    ? (messageIds.count == 1 ? currentPresentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string : currentPresentationData.strings.Conversation_ForwardTooltip_Chat_Many(peerName).string)
+                    : (messageIds.count == 1 ? currentPresentationData.strings.Conversation_ForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string : currentPresentationData.strings.Conversation_ForwardTooltip_ManyChats_Many(peerName, "\(peers.count - 1)").string)
+            } else {
+                text = ""
+            }
+            if !text.isEmpty {
+                strongSelf.controllerInteraction?.presentController(UndoOverlayController(presentationData: currentPresentationData, content: .forward(savedMessages: savedMessages, text: text), elevatedLayout: true, animateInAsReplacement: true, action: { _ in return false }), nil)
+            }
+        }
+        peerSelectionController.multiplePeersSelected = { peers, _, messageText, _, forwardOptions, _ in
+            let hideNames = forwardOptions?.hideNames ?? NagramSettings.shared.forwardHideSenderNamesByDefault
+            let hideCaptions = forwardOptions?.hideCaptions ?? false
+            sendToPeers(peers, nil, messageText.string, hideNames, hideCaptions)
+        }
+        peerSelectionController.peerSelected = { peer, threadId in
+            sendToPeers([peer], threadId, "", NagramSettings.shared.forwardHideSenderNamesByDefault, false)
+        }
+        self.context.sharedContext.mainWindow?.present(navigationController, on: .root, blockInteraction: true)
+    }
+
     @objc func actionButtonPressed() {
         self.interacting?(true)
         
@@ -1850,6 +1911,11 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
                     if !presentationData.theme.overallDarkAppearance {
                         forceTheme = defaultDarkColorPresentationTheme
                         presentationData = presentationData.withUpdated(theme: defaultDarkColorPresentationTheme)
+                    }
+                    // MARK: NAGRAM — 画廊转发按用户配置支持切换为全屏聊天列表
+                    if NagramSettings.shared.resolvedForwardPickerStyle(for: .galleryForward) == .listModal {
+                        strongSelf.presentGalleryListForward(messages: messages.map { $0._asMessage() }, presentationData: presentationData)
+                        return
                     }
                     var generalMessageContentKind: MessageContentKind?
                     var beganContentKindScanning = false

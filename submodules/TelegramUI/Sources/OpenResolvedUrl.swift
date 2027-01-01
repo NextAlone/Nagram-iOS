@@ -45,6 +45,7 @@ import AuthConfirmationScreen
 import OpenInExternalAppUI
 import CreateBotScreen
 import WalletSendScreen
+import NagramSettings // MARK: NAGRAM
 import NagramSettingsUI // MARK: NAGRAM — open Nagram settings from nasettings deep links
 import NagramStrings // MARK: NAGRAM — localize Nagram deep-link errors
 
@@ -365,7 +366,8 @@ func openResolvedUrlImpl(
             dismissInput()
             navigationController?.pushViewController(controller)
         case let .gameStart(botPeerId, game):
-            let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages], hasContactSelector: false, title: presentationData.strings.ShareMenu_SelectChats, selectForumThreads: true))
+            // MARK: NAGRAM — 统一列表行样式、文件夹与联系人配置
+            let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: NagramSettings.shared.showFoldersInShareSheet, hasContactSelector: NagramSettings.shared.forwardPickerShowContacts, title: presentationData.strings.ShareMenu_SelectChats, selectForumThreads: true))
             controller.peerSelected = { [weak controller] peer, threadId in
                 let presentationData = context.sharedContext.currentPresentationData.with { $0 }
                 let text: String
@@ -781,14 +783,20 @@ func openResolvedUrlImpl(
                     })*/
                 }
             } else {
-                if let url = url, !url.isEmpty {
+                // MARK: NAGRAM — 链接与杂项分享按用户配置选择底部宫格或全屏聊天列表
+                let linkStyle = NagramSettings.shared.resolvedForwardPickerStyle(for: .linkAndOther)
+                if let url = url, !url.isEmpty, linkStyle != .listModal {
                     let shareController = context.sharedContext.makeShareScreen(context: context, params: ShareControllerParams(subject: .url(url), presetText: text, externalShare: false, actionCompleted: {
                         present(UndoOverlayController(presentationData: presentationData, content: .linkCopied(title: nil, text: presentationData.strings.Conversation_LinkCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), nil)
                     }))
                     present(shareController, nil)
                     context.sharedContext.applicationBindings.dismissNativeController()
+                } else if (url == nil || url?.isEmpty == true), let text = text, !text.isEmpty, linkStyle == .gridSheet {
+                    let shareController = context.sharedContext.makeShareScreen(context: context, params: ShareControllerParams(subject: .text(text), externalShare: false))
+                    present(shareController, nil)
+                    context.sharedContext.applicationBindings.dismissNativeController()
                 } else {
-                    let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled], hasFilters: true, selectForumThreads: true))
+                    let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: NagramSettings.shared.showFoldersInShareSheet, hasContactSelector: NagramSettings.shared.forwardPickerShowContacts, selectForumThreads: true))
                     controller.peerSelected = { peer, threadId in
                         continueWithPeer(peer.id, threadId)
                     }
@@ -1834,7 +1842,8 @@ func openResolvedUrlImpl(
                             shareLink: { link in
                                 let messages: [EnqueueMessage] = [.message(text: link, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])]
                                 
-                                let peerSelectionController = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled], multipleSelection: false, selectForumThreads: true))
+                                // MARK: NAGRAM — 统一列表行样式、文件夹与联系人配置
+                                let peerSelectionController = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: NagramSettings.shared.showFoldersInShareSheet, hasContactSelector: NagramSettings.shared.forwardPickerShowContacts, multipleSelection: false, selectForumThreads: true))
                                 peerSelectionController.peerSelected = { [weak peerSelectionController] peer, threadId in
                                     if let _ = peerSelectionController {
                                         Queue.mainQueue().after(0.88) {

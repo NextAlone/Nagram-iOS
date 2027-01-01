@@ -20,6 +20,7 @@ import ChatMessageWebpageBubbleContentNode
 import PremiumUI
 import UndoUI
 import WebsiteType
+import NagramSettings // MARK: NAGRAM
 
 private enum OptionsId: Hashable {
     case reply
@@ -640,7 +641,7 @@ func moveReplyMessageToAnotherChat(selfController: ChatControllerImpl, replySubj
             guard let selfController else {
                 return
             }
-            let filter: ChatListNodePeersFilter = [.onlyWriteable, .excludeDisabled, .doNotSearchMessages]
+            let filter: ChatListNodePeersFilter = [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows] // MARK: NAGRAM — 统一列表行样式
             var attemptSelectionImpl: ((EnginePeer, ChatListDisabledPeerReason) -> Void)?
             
             var suggestedPeers: [EnginePeer] = []
@@ -663,11 +664,13 @@ func moveReplyMessageToAnotherChat(selfController: ChatControllerImpl, replySubj
                 }
             }
             
+            // MARK: NAGRAM — 统一遵循文件夹与联系人显示配置
             let controller = selfController.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(
                 context: selfController.context,
                 updatedPresentationData: selfController.updatedPresentationData,
                 filter: filter,
-                hasFilters: true,
+                hasFilters: NagramSettings.shared.showFoldersInShareSheet,
+                hasContactSelector: NagramSettings.shared.forwardPickerShowContacts,
                 title: selfController.presentationData.strings.Conversation_MoveReplyToAnotherChatTitle,
                 attemptSelection: { peer, _, reason in
                     attemptSelectionImpl?(peer, reason)

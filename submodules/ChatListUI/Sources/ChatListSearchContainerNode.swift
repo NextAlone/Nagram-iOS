@@ -1609,9 +1609,28 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
         if let messageIds = messageIds, !messageIds.isEmpty {
             let messages = self.paneContainerNode.allCurrentMessages()
             
-            self.context.engine.messages.ensureMessagesAreLocallyAvailable(messages: messages.values.filter { messageIds.contains($0.id) })
-            
-            let peerSelectionController = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: self.context, filter: [.onlyWriteable, .excludeDisabled, .displaySearchPeerDetails, .displayChatListRows], multipleSelection: true, selectForumThreads: true))
+            let selectedMessages = messages.values.filter { messageIds.contains($0.id) }.sorted(by: { $0.index < $1.index })
+            self.context.engine.messages.ensureMessagesAreLocallyAvailable(messages: selectedMessages)
+
+            // MARK: NAGRAM — 全局搜索转发按用户配置支持切换为底部头像宫格，并在列表模式下补齐文件夹/联系人/转发预览
+            if NagramSettings.shared.resolvedForwardPickerStyle(for: .chatForward) == .gridSheet, !selectedMessages.isEmpty {
+                let shareController = self.context.sharedContext.makeShareScreen(context: self.context, params: ShareControllerParams(
+                    subject: .messages(selectedMessages.map { $0._asMessage() }),
+                    completed: { [weak self] _ in
+                        guard let strongSelf = self else { return }
+                        strongSelf.updateState { $0.withUpdatedSelectedMessageIds(nil) }
+                        if let (layout, navigationBarHeight) = strongSelf.validLayout {
+                            strongSelf.containerLayoutUpdated(layout, navigationBarHeight: navigationBarHeight, transition: .immediate)
+                        }
+                    }
+                ))
+                self.present?(shareController, nil)
+                return
+            }
+
+            let sortedMessageIds = selectedMessages.isEmpty ? Array(messageIds) : selectedMessages.map { $0.id }
+            let defaultForwardOptions: ChatInterfaceForwardOptionsState? = NagramSettings.shared.forwardHideSenderNamesByDefault ? ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false) : nil
+            let peerSelectionController = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: self.context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: NagramSettings.shared.showFoldersInShareSheet, hasContactSelector: NagramSettings.shared.forwardPickerShowContacts, multipleSelection: true, forwardedMessageIds: sortedMessageIds, forwardOptionsState: defaultForwardOptions, selectForumThreads: true))
             peerSelectionController.multiplePeersSelected = { [weak self, weak peerSelectionController] peers, peerMap, messageText, mode, forwardOptions, _ in
                 guard let strongSelf = self, let strongController = peerSelectionController else {
                     return
@@ -1782,9 +1801,29 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                         if let (layout, navigationBarHeight) = strongSelf.validLayout {
                             strongSelf.containerLayoutUpdated(layout, navigationBarHeight: navigationBarHeight, transition: .immediate)
                         }
+                    } else if NagramSettings.shared.forwardPickerDirectSendOnSingleTap {
+                        // MARK: NAGRAM — 列表单选直接发送
+                        var attributes: [EngineMessage.Attribute] = []
+                        if let defaultForwardOptions {
+                            attributes.append(ForwardOptionsMessageAttribute(hideNames: defaultForwardOptions.hideNames, hideCaptions: defaultForwardOptions.hideCaptions))
+                        }
+                        let result = sortedMessageIds.map { messageId -> EnqueueMessage in
+                            return .forward(source: messageId, threadId: threadId, grouping: .auto, attributes: attributes, correlationId: nil)
+                        }
+                        let _ = (enqueueMessages(account: strongSelf.context.account, peerId: peerId, messages: result)
+                        |> deliverOnMainQueue).startStandalone()
+                        let presentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
+                        let peerName = (peer.nagramPeerRemark(in: strongSelf.peerRemarks) ?? peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)).replacingOccurrences(of: "**", with: "")
+                        let text = sortedMessageIds.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string : presentationData.strings.Conversation_ForwardTooltip_Chat_Many(peerName).string
+                        strongSelf.present?(UndoOverlayController(presentationData: presentationData, content: .forward(savedMessages: false, text: text), elevatedLayout: false, animateInAsReplacement: true, action: { _ in return false }), nil)
+                        peerSelectionController?.dismiss()
+                        strongSelf.updateState { $0.withUpdatedSelectedMessageIds(nil) }
+                        if let (layout, navigationBarHeight) = strongSelf.validLayout {
+                            strongSelf.containerLayoutUpdated(layout, navigationBarHeight: navigationBarHeight, transition: .immediate)
+                        }
                     } else {
                         let _ = (ChatInterfaceState.update(engine: strongSelf.context.engine, peerId: peerId, threadId: threadId, { currentState in
-                            return currentState.withUpdatedForwardMessageIds(Array(messageIds))
+                            return currentState.withUpdatedForwardMessageIds(sortedMessageIds).withUpdatedForwardOptionsState(defaultForwardOptions)
                         })
                         |> deliverOnMainQueue).startStandalone(completed: { [weak self] in
                             if let strongSelf = self {

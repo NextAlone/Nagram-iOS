@@ -17,6 +17,7 @@ import AnimatedTextComponent
 import UndoUI
 import SaveToCameraRoll
 import NagramMediaActions // MARK: NAGRAM
+import NagramSettings // MARK: NAGRAM
 import NagramStrings // MARK: NAGRAM
 import AsyncDisplayKit
 import AuthConfirmationScreen
@@ -302,8 +303,9 @@ public final class ShareScreen: ViewControllerComponentContainer {
     private let forcedActionTitle: String?
     fileprivate private(set) var startAtTimestampEnabled = false
     private let peerDisposable = MetaDisposable()
-    private let showSenderNames = ValuePromise<Bool>(true)
-    private var showsSenderNames = true {
+    // MARK: NAGRAM — 转发默认隐藏发送者接入 ShareScreen
+    private let showSenderNames = ValuePromise<Bool>(!NagramSettings.shared.forwardHideSenderNamesByDefault)
+    private var showsSenderNames = !NagramSettings.shared.forwardHideSenderNamesByDefault {
         didSet { self.showSenderNames.set(self.showsSenderNames) }
     }
     fileprivate let contentReady = Promise<Bool>(false)

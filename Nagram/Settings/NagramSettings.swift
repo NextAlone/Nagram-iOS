@@ -379,6 +379,78 @@ public final class NagramSettings {
     @NagramDefault("nagram.forwardHideSenderNamesByDefault", false)
     public var forwardHideSenderNamesByDefault: Bool
 
+    /// 转发与分享弹窗：全局默认样式（"default" / "gridSheet" / "listModal"）
+    @NagramDefault(NagramForwardPickerPreference.defaultStyleKey, NagramForwardPickerStyle.default.rawValue)
+    public var forwardPickerDefaultStyle: String
+    /// 转发与分享弹窗：聊天消息转发样式覆盖（"inherit" / "gridSheet" / "listModal"）
+    @NagramDefault(NagramForwardPickerPreference.chatStyleKey, NagramForwardPickerPreference.inheritDefault)
+    public var forwardPickerChatStyle: String
+    /// 转发与分享弹窗：快捷转发按钮样式覆盖（"inherit" / "gridSheet" / "listModal"）
+    @NagramDefault(NagramForwardPickerPreference.quickStyleKey, NagramForwardPickerPreference.inheritDefault)
+    public var forwardPickerQuickStyle: String
+    /// 转发与分享弹窗：媒体画廊与音频转发样式覆盖（"inherit" / "gridSheet" / "listModal"）
+    @NagramDefault(NagramForwardPickerPreference.galleryStyleKey, NagramForwardPickerPreference.inheritDefault)
+    public var forwardPickerGalleryStyle: String
+    /// 转发与分享弹窗：链接与杂项分享样式覆盖（"inherit" / "gridSheet" / "listModal"）
+    @NagramDefault(NagramForwardPickerPreference.linkStyleKey, NagramForwardPickerPreference.inheritDefault)
+    public var forwardPickerLinkStyle: String
+    /// 转发列表弹窗是否显示联系人切换器（默认开 = 原生）
+    @NagramDefault(NagramForwardPickerPreference.showContactsKey, true)
+    public var forwardPickerShowContacts: Bool
+    /// 转发/分享弹窗是否显示外部分享（默认开 = 原生）
+    @NagramDefault(NagramForwardPickerPreference.showExternalShareKey, true)
+    public var forwardPickerShowExternalShare: Bool
+    /// 列表转发弹窗单选聊天时直接发送，而非跳进目标聊天挂起转发条（默认关 = 原生）
+    @NagramDefault(NagramForwardPickerPreference.directSendOnSingleTapKey, false)
+    public var forwardPickerDirectSendOnSingleTap: Bool
+
+    public var forwardPickerDefaultStyleValue: NagramForwardPickerStyle {
+        return NagramForwardPickerStyle(rawValue: self.forwardPickerDefaultStyle) ?? .default
+    }
+
+    public func forwardPickerSceneStyleRawValue(for scene: NagramForwardPickerScene) -> String {
+        let value: String
+        switch scene {
+        case .chatForward:
+            value = self.forwardPickerChatStyle
+        case .quickForward:
+            value = self.forwardPickerQuickStyle
+        case .galleryForward:
+            value = self.forwardPickerGalleryStyle
+        case .linkAndOther:
+            value = self.forwardPickerLinkStyle
+        }
+        if value == NagramForwardPickerPreference.inheritDefault || NagramForwardPickerStyle(rawValue: value) != nil {
+            return value
+        }
+        return NagramForwardPickerPreference.inheritDefault
+    }
+
+    public func setForwardPickerSceneStyleRawValue(_ value: String, for scene: NagramForwardPickerScene) {
+        switch scene {
+        case .chatForward:
+            self.forwardPickerChatStyle = value
+        case .quickForward:
+            self.forwardPickerQuickStyle = value
+        case .galleryForward:
+            self.forwardPickerGalleryStyle = value
+        case .linkAndOther:
+            self.forwardPickerLinkStyle = value
+        }
+    }
+
+    public func resolvedForwardPickerStyle(for scene: NagramForwardPickerScene) -> NagramForwardPickerStyle {
+        let sceneRaw = self.forwardPickerSceneStyleRawValue(for: scene)
+        if sceneRaw != NagramForwardPickerPreference.inheritDefault, let style = NagramForwardPickerStyle(rawValue: sceneRaw), style != .default {
+            return style
+        }
+        let defaultStyle = self.forwardPickerDefaultStyleValue
+        if defaultStyle != .default {
+            return defaultStyle
+        }
+        return scene.nativeStyle
+    }
+
     /// 群简介里的外部网址可点击（默认关 = 原生只识别 Telegram 内部链接）
     @NagramDefault("nagram.groupDescriptionExternalLinks", false)
     public var groupDescriptionExternalLinks: Bool

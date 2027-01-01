@@ -802,3 +802,23 @@ iCloud キーチェーン同期を有効にすると、バックアップは他�
 "Nagram.StarsReaction.PremiumRequired.Footer" = "Telegram Premium が必要です";
 "Nagram.ConfirmStarsReaction.Alert.One" = "1 Star リアクションを送信しますか？";
 "Nagram.ConfirmStarsReaction.Alert.Many" = "%lld Star リアクションを送信しますか？";
+
+"Nagram.ForwardPickerSettings" = "転送・共有ピッカー";
+"Nagram.ForwardPickerSettings.Section.Default" = "デフォルトのスタイル";
+"Nagram.ForwardPickerSettings.Section.Scenes" = "シーン別スタイル";
+"Nagram.ForwardPickerSettings.Section.Scenes.Footer" = "各入口ごとに下部アバターグリッドまたは全画面チャットリストを選択できます。「デフォルトに従う」は上の設定を使用します。";
+"Nagram.ForwardPickerSettings.Section.Display" = "表示と動作";
+"Nagram.ForwardPickerSettings.Section.Display.Footer" = "「リスト単一選択で即送信」を有効にすると、チャットを開かずにそのまま転送します。";
+"Nagram.ForwardPickerSettings.DefaultStyle" = "デフォルトスタイル";
+"Nagram.ForwardPickerSettings.Style.inherit" = "デフォルトに従う";
+"Nagram.ForwardPickerSettings.Style.default" = "標準（ネイティブ）";
+"Nagram.ForwardPickerSettings.Style.gridSheet" = "下部アバターグリッド";
+"Nagram.ForwardPickerSettings.Style.listModal" = "全画面チャットリスト";
+"Nagram.ForwardPickerSettings.Scene.chatForward" = "チャットメッセージ転送";
+"Nagram.ForwardPickerSettings.Scene.quickForward" = "クイック転送ボタン";
+"Nagram.ForwardPickerSettings.Scene.galleryForward" = "ギャラリー・音声";
+"Nagram.ForwardPickerSettings.Scene.linkAndOther" = "リンク・その他共有";
+"Nagram.ForwardPickerSettings.ShowFolders" = "フォルダタブを表示";
+"Nagram.ForwardPickerSettings.ShowContacts" = "連絡先を表示";
+"Nagram.ForwardPickerSettings.ShowExternalShare" = "外部共有を表示";
+"Nagram.ForwardPickerSettings.DirectSendOnSingleTap" = "リスト単一選択で即送信";

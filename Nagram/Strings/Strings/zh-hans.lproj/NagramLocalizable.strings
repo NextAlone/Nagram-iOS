@@ -802,3 +802,23 @@
 "Nagram.StarsReaction.PremiumRequired.Footer" = "需要 Telegram Premium";
 "Nagram.ConfirmStarsReaction.Alert.One" = "确定发送 1 个 Star 表情回应吗？";
 "Nagram.ConfirmStarsReaction.Alert.Many" = "确定发送 %lld 个 Star 表情回应吗？";
+
+"Nagram.ForwardPickerSettings" = "转发与分享弹窗";
+"Nagram.ForwardPickerSettings.Section.Default" = "默认弹窗样式";
+"Nagram.ForwardPickerSettings.Section.Scenes" = "按场景自定义";
+"Nagram.ForwardPickerSettings.Section.Scenes.Footer" = "可分别为不同入口指定底部头像宫格或全屏聊天列表样式；设为“跟随默认”时沿用上方全局样式。";
+"Nagram.ForwardPickerSettings.Section.Display" = "显示与交互";
+"Nagram.ForwardPickerSettings.Section.Display.Footer" = "开启“列表单选直接发送”后，在全屏聊天列表中点选单个聊天会立即转发而不跳转进入对话。";
+"Nagram.ForwardPickerSettings.DefaultStyle" = "全局默认样式";
+"Nagram.ForwardPickerSettings.Style.inherit" = "跟随默认";
+"Nagram.ForwardPickerSettings.Style.default" = "跟随原版";
+"Nagram.ForwardPickerSettings.Style.gridSheet" = "底部头像宫格";
+"Nagram.ForwardPickerSettings.Style.listModal" = "全屏聊天列表";
+"Nagram.ForwardPickerSettings.Scene.chatForward" = "聊天消息转发";
+"Nagram.ForwardPickerSettings.Scene.quickForward" = "快捷转发按钮";
+"Nagram.ForwardPickerSettings.Scene.galleryForward" = "媒体画廊与音频";
+"Nagram.ForwardPickerSettings.Scene.linkAndOther" = "链接与其它分享";
+"Nagram.ForwardPickerSettings.ShowFolders" = "显示文件夹分组";
+"Nagram.ForwardPickerSettings.ShowContacts" = "显示联系人";
+"Nagram.ForwardPickerSettings.ShowExternalShare" = "显示外部分享";
+"Nagram.ForwardPickerSettings.DirectSendOnSingleTap" = "列表单选直接发送";

@@ -8,6 +8,7 @@ import TextFormat
 import UndoUI
 import ChatInterfaceState
 import AlertComponent
+import NagramSettings // MARK: NAGRAM
 
 extension PeerInfoScreenNode {
     func deleteMessages(messageIds: Set<EngineMessage.Id>?) {
@@ -127,7 +128,30 @@ extension PeerInfoScreenNode {
 
     func forwardMessages(messageIds: Set<EngineMessage.Id>?) {
         if let messageIds = messageIds ?? self.state.selectedMessageIds, !messageIds.isEmpty {
-            let peerSelectionController = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: self.context, updatedPresentationData: self.controller?.updatedPresentationData, filter: [.onlyWriteable, .excludeDisabled, .displaySearchPeerDetails, .displayChatListRows], hasFilters: true, multipleSelection: true, selectForumThreads: true))
+            let sortedMessageIds = messageIds.sorted()
+            // MARK: NAGRAM — 资料页转发按用户配置支持切换为底部头像宫格，并在列表模式下补齐文件夹/联系人/转发预览
+            if NagramSettings.shared.resolvedForwardPickerStyle(for: .chatForward) == .gridSheet {
+                let _ = (self.context.engine.data.get(
+                    EngineDataList(sortedMessageIds.map(TelegramEngine.EngineData.Item.Messages.Message.init))
+                )
+                |> deliverOnMainQueue).startStandalone(next: { [weak self] fetched in
+                    guard let strongSelf = self else { return }
+                    let rawMessages = fetched.compactMap { $0?._asMessage() }
+                    guard !rawMessages.isEmpty else { return }
+                    let shareController = strongSelf.context.sharedContext.makeShareScreen(context: strongSelf.context, params: ShareControllerParams(
+                        subject: .messages(rawMessages),
+                        updatedPresentationData: strongSelf.controller?.updatedPresentationData,
+                        completed: { [weak self] _ in
+                            self?.performNavigationButtonAction?(.selectionDone, nil, nil)
+                        }
+                    ))
+                    strongSelf.controller?.present(shareController, in: .window(.root))
+                })
+                return
+            }
+
+            let defaultForwardOptions: ChatInterfaceForwardOptionsState? = NagramSettings.shared.forwardHideSenderNamesByDefault ? ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false) : nil
+            let peerSelectionController = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: self.context, updatedPresentationData: self.controller?.updatedPresentationData, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: NagramSettings.shared.showFoldersInShareSheet, hasContactSelector: NagramSettings.shared.forwardPickerShowContacts, multipleSelection: true, forwardedMessageIds: sortedMessageIds, forwardOptionsState: defaultForwardOptions, selectForumThreads: true))
             peerSelectionController.multiplePeersSelected = { [weak self, weak peerSelectionController] peers, peerMap, messageText, mode, forwardOptions, _ in
                 guard let strongSelf = self, let strongController = peerSelectionController else {
                     return
@@ -244,9 +268,26 @@ extension PeerInfoScreenNode {
                         if let peerSelectionController = peerSelectionController {
                             peerSelectionController.dismiss()
                         }
+                    } else if NagramSettings.shared.forwardPickerDirectSendOnSingleTap {
+                        // MARK: NAGRAM — 列表单选直接发送
+                        var attributes: [EngineMessage.Attribute] = []
+                        if let defaultForwardOptions {
+                            attributes.append(ForwardOptionsMessageAttribute(hideNames: defaultForwardOptions.hideNames, hideCaptions: defaultForwardOptions.hideCaptions))
+                        }
+                        let result = sortedMessageIds.map { messageId -> EnqueueMessage in
+                            return .forward(source: messageId, threadId: threadId, grouping: .auto, attributes: attributes, correlationId: nil)
+                        }
+                        let _ = (enqueueMessages(account: strongSelf.context.account, peerId: peerId, messages: result)
+                        |> deliverOnMainQueue).startStandalone()
+                        let presentationData = strongSelf.context.sharedContext.currentPresentationData.with { $0 }
+                        let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder).replacingOccurrences(of: "**", with: "")
+                        let text = sortedMessageIds.count == 1 ? presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string : presentationData.strings.Conversation_ForwardTooltip_Chat_Many(peerName).string
+                        strongSelf.controller?.present(UndoOverlayController(presentationData: presentationData, content: .forward(savedMessages: false, text: text), elevatedLayout: false, animateInAsReplacement: true, action: { _ in return false }), in: .current)
+                        strongSelf.performNavigationButtonAction?(.selectionDone, nil, nil)
+                        peerSelectionController?.dismiss()
                     } else {
                         let _ = (ChatInterfaceState.update(engine: strongSelf.context.engine, peerId: peerId, threadId: threadId, { currentState in
-                            return currentState.withUpdatedForwardMessageIds(Array(messageIds))
+                            return currentState.withUpdatedForwardMessageIds(sortedMessageIds).withUpdatedForwardOptionsState(defaultForwardOptions)
                         })
                         |> deliverOnMainQueue).startStandalone(completed: {
                             if let strongSelf = self {

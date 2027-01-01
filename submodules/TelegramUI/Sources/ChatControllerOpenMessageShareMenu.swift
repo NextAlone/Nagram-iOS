@@ -97,6 +97,12 @@ extension ChatControllerImpl {
             return
         }
 
+        // MARK: NAGRAM — 快捷转发按钮按用户配置支持切换为全屏聊天列表 (PeerSelectionController)
+        if NagramSettings.shared.resolvedForwardPickerStyle(for: .quickForward) == .listModal {
+            self.forwardMessages(messages: messages, options: nil, resetCurrent: false, forcedStyle: .listModal)
+            return
+        }
+
         let chatPresentationInterfaceState = self.presentationInterfaceState
         var warnAboutPrivate = false
         var canShareToStory = false

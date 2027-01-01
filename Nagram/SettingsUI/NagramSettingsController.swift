@@ -463,6 +463,7 @@ private func nagramGroups(
     chatToolsAction: @escaping () -> Void,
     textStyleToolbarAction: @escaping () -> Void,
     textStyleMenuAction: @escaping () -> Void,
+    forwardPickerSettingsAction: @escaping () -> Void,
     regexFiltersAction: @escaping () -> Void,
     inlineBotRulesAction: @escaping () -> Void,
     llmTranslationSettingsAction: @escaping () -> Void,
@@ -586,6 +587,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.ShowAccountAvatarInInput", get: { NagramSettings.shared.showAccountAvatarInInput }, set: { NagramSettings.shared.showAccountAvatarInInput = $0 }),
             .toggle(titleKey: "Nagram.ShowAccountAvatarInInputOnlyWithMultipleAccounts", get: { NagramSettings.shared.showAccountAvatarInInputOnlyWithMultipleAccounts }, set: { NagramSettings.shared.showAccountAvatarInInputOnlyWithMultipleAccounts = $0 }, isVisible: { NagramSettings.shared.showAccountAvatarInInput }),
             .toggle(titleKey: "Nagram.ForwardHideSenderNamesByDefault", get: { NagramSettings.shared.forwardHideSenderNamesByDefault }, set: { NagramSettings.shared.forwardHideSenderNamesByDefault = $0 }),
+            .navigation(titleKey: "Nagram.ForwardPickerSettings", action: forwardPickerSettingsAction),
             .toggle(titleKey: "Nagram.SendWithReturnKey", get: { NagramSettings.shared.sendWithReturnKey }, set: { NagramSettings.shared.sendWithReturnKey = $0 }),
             .navigation(titleKey: "Nagram.TextStyleToolbar", action: textStyleToolbarAction),
             .navigation(titleKey: "Nagram.TextStyleMenu", action: textStyleMenuAction),
@@ -801,6 +803,7 @@ public func nagramSettingsSearchEntries(lang: String) -> [NagramSettingsSearchEn
         chatToolsAction: {},
         textStyleToolbarAction: {},
         textStyleMenuAction: {},
+        forwardPickerSettingsAction: {},
         regexFiltersAction: {},
         inlineBotRulesAction: {},
         llmTranslationSettingsAction: {},
@@ -1085,6 +1088,8 @@ public func nagramSettingsController(context: AccountContext, deepLinkPath: Stri
         pushControllerImpl?(nagramTextStyleToolbarSettingsController(context: context))
     }, textStyleMenuAction: {
         pushControllerImpl?(nagramTextStyleMenuSettingsController(context: context))
+    }, forwardPickerSettingsAction: {
+        pushControllerImpl?(nagramForwardPickerSettingsController(context: context))
     }, regexFiltersAction: {
         pushControllerImpl?(nagramRegexFilterSettingsController(context: context))
     }, inlineBotRulesAction: {
