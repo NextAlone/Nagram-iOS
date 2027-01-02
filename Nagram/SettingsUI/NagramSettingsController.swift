@@ -589,6 +589,7 @@ private func nagramGroups(
             .toggle(titleKey: "Nagram.ForwardHideSenderNamesByDefault", get: { NagramSettings.shared.forwardHideSenderNamesByDefault }, set: { NagramSettings.shared.forwardHideSenderNamesByDefault = $0 }),
             .navigation(titleKey: "Nagram.ForwardPickerSettings", action: forwardPickerSettingsAction),
             .toggle(titleKey: "Nagram.SendWithReturnKey", get: { NagramSettings.shared.sendWithReturnKey }, set: { NagramSettings.shared.sendWithReturnKey = $0 }),
+            .toggle(titleKey: "Nagram.SortMentionsByRecentActivity", get: { NagramSettings.shared.sortMentionsByRecentActivity }, set: { NagramSettings.shared.sortMentionsByRecentActivity = $0 }),
             .navigation(titleKey: "Nagram.TextStyleToolbar", action: textStyleToolbarAction),
             .navigation(titleKey: "Nagram.TextStyleMenu", action: textStyleMenuAction),
             .toggle(titleKey: "Nagram.HideRecordingButton", get: { NagramSettings.shared.hideRecordingButton }, set: { NagramSettings.shared.hideRecordingButton = $0 }),

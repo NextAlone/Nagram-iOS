@@ -64,4 +64,44 @@ public extension TelegramEngine.Messages {
             }
         }
     }
+
+    func nagramRecentMessageAuthors(peerId: EnginePeer.Id, threadId: Int64?, count: Int = 200) -> Signal<[EnginePeer], NoError> {
+        return self.account.postbox.aroundMessageHistoryViewForLocation(
+            .peer(peerId: peerId, threadId: threadId),
+            anchor: .upperBound,
+            ignoreMessagesInTimestampRange: nil,
+            ignoreMessageIds: Set(),
+            count: count,
+            trackHoles: false,
+            clipHoles: true,
+            ignoreRelatedChats: true,
+            fixedCombinedReadStates: nil,
+            topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud],
+            tag: nil,
+            appendMessagesFromTheSameGroup: false,
+            namespaces: .not(Namespaces.Message.allNonRegular),
+            orderStatistics: []
+        )
+        |> take(1)
+        |> map { view, _, _ -> [EnginePeer] in
+            var seen = Set<EnginePeer.Id>()
+            var authors: [EnginePeer] = []
+            for entry in view.entries.reversed() {
+                let message = entry.message
+                if message.media.contains(where: { $0 is TelegramMediaAction }) {
+                    continue
+                }
+                guard let author = message.author else {
+                    continue
+                }
+                if author.isDeleted || author.id == peerId {
+                    continue
+                }
+                if seen.insert(author.id).inserted {
+                    authors.append(EnginePeer(author))
+                }
+            }
+            return authors
+        }
+    }
 }

@@ -44,6 +44,7 @@ swift_library(
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
         "//submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode",
         "//submodules/TelegramUI/Components/Stories/LiveChat/StoryLiveChatMessageComponent",
+        "//Nagram/Settings:NagramSettings",
     ],
     visibility = [
         "//visibility:public",

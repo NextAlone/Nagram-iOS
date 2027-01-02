@@ -822,3 +822,4 @@ iCloud キーチェーン同期を有効にすると、バックアップは他�
 "Nagram.ForwardPickerSettings.ShowContacts" = "連絡先を表示";
 "Nagram.ForwardPickerSettings.ShowExternalShare" = "外部共有を表示";
 "Nagram.ForwardPickerSettings.DirectSendOnSingleTap" = "リスト単一選択で即送信";
+"Nagram.SortMentionsByRecentActivity" = "最近のアクティビティ順にメンションを並び替え";

@@ -157,11 +157,29 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
         
             let participants: Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, ChatContextQueryError>
             if let peer {
+                // MARK: NAGRAM
+                let sortByRecentActivity = NagramSettings.shared.sortMentionsByRecentActivity
+                let recentAuthorsSignal: Signal<[EnginePeer], NoError>
+                if sortByRecentActivity {
+                    let threadId: Int64?
+                    switch chatLocation {
+                    case .peer:
+                        threadId = nil
+                    case let .replyThread(replyThreadMessage):
+                        threadId = replyThreadMessage.threadId
+                    case .customChatContents:
+                        threadId = nil
+                    }
+                    recentAuthorsSignal = context.engine.messages.nagramRecentMessageAuthors(peerId: peer.id, threadId: threadId)
+                } else {
+                    recentAuthorsSignal = .single([])
+                }
                 participants = combineLatest(
                     inlineBots,
-                    searchPeerMembers(context: context, peerId: peer.id, chatLocation: chatLocation, query: query, scope: .mention)
+                    searchPeerMembers(context: context, peerId: peer.id, chatLocation: chatLocation, query: query, scope: .mention),
+                    recentAuthorsSignal
                 )
-                |> map { inlineBots, peers -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
+                |> map { inlineBots, peers, recentAuthors -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
                     let filteredInlineBots = inlineBots.sorted(by: { $0.1 > $1.1 }).filter { peer, rating in
                         if rating < 0.14 {
                             return false
@@ -177,7 +195,7 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
                     
                     let inlineBotPeerIds = Set(filteredInlineBots.map { $0.id })
                     
-                    let filteredPeers = peers.filter { peer in
+                    var filteredPeers = peers.filter { peer in
                         if inlineBotPeerIds.contains(peer.id) {
                             return false
                         }
@@ -186,8 +204,36 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, pee
                         }
                         return true
                     }
+                    var recentOrder: [EnginePeer.Id: Int] = [:]
+                    if sortByRecentActivity && !recentAuthors.isEmpty {
+                        var existingIds = Set(filteredPeers.map { $0.id })
+                        for (index, author) in recentAuthors.enumerated() {
+                            recentOrder[author.id] = index
+                            if inlineBotPeerIds.contains(author.id) || existingIds.contains(author.id) {
+                                continue
+                            }
+                            if !types.contains(.accountPeer) && author.id == context.account.peerId {
+                                continue
+                            }
+                            if normalizedQuery.isEmpty || author.indexName.matchesByTokens(normalizedQuery) || (author.addressName?.lowercased().hasPrefix(normalizedQuery) ?? false) {
+                                filteredPeers.append(author)
+                                existingIds.insert(author.id)
+                            }
+                        }
+                    }
                     var sortedPeers = filteredInlineBots
                     sortedPeers.append(contentsOf: filteredPeers.sorted(by: { lhs, rhs in
+                        if sortByRecentActivity {
+                            let lhsRecent = recentOrder[lhs.id]
+                            let rhsRecent = recentOrder[rhs.id]
+                            if let lhsRecent, let rhsRecent {
+                                return lhsRecent < rhsRecent
+                            } else if lhsRecent != nil {
+                                return true
+                            } else if rhsRecent != nil {
+                                return false
+                            }
+                        }
                         let result = lhs.indexName.stringRepresentation(lastNameFirst: true).compare(rhs.indexName.stringRepresentation(lastNameFirst: true))
                         return result == .orderedAscending
                     }))

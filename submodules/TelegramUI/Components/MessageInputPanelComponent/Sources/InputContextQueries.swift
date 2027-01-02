@@ -6,6 +6,8 @@ import ChatContextQuery
 import AccountContext
 import TelegramUIPreferences
 import SearchPeerMembers
+// MARK: NAGRAM
+import NagramSettings
 
 func textInputStateContextQueryRangeAndType(inputState: TextFieldComponent.InputState) -> [(NSRange, PossibleContextQueryTypes, NSRange?)] {
     return textInputStateContextQueryRangeAndType(inputText: inputState.inputText, selectionRange: inputState.selectionRange)
@@ -165,8 +167,25 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, cha
         if let chatLocation, let peerId = chatLocation.peerId {
             let inlineBots: Signal<[(EnginePeer, Double)], NoError> = types.contains(.contextBots) ? context.engine.peers.recentlyUsedInlineBots() : .single([])
             let strings = context.sharedContext.currentPresentationData.with({ $0 }).strings
-            let participants = combineLatest(inlineBots, searchPeerMembers(context: context, peerId: peerId, chatLocation: chatLocation, query: query, scope: .mention))
-            |> map { inlineBots, peers -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
+            // MARK: NAGRAM
+            let sortByRecentActivity = NagramSettings.shared.sortMentionsByRecentActivity
+            let recentAuthorsSignal: Signal<[EnginePeer], NoError>
+            if sortByRecentActivity {
+                let threadId: Int64?
+                switch chatLocation {
+                case .peer:
+                    threadId = nil
+                case let .replyThread(replyThreadMessage):
+                    threadId = replyThreadMessage.threadId
+                case .customChatContents:
+                    threadId = nil
+                }
+                recentAuthorsSignal = context.engine.messages.nagramRecentMessageAuthors(peerId: peerId, threadId: threadId)
+            } else {
+                recentAuthorsSignal = .single([])
+            }
+            let participants = combineLatest(inlineBots, searchPeerMembers(context: context, peerId: peerId, chatLocation: chatLocation, query: query, scope: .mention), recentAuthorsSignal)
+            |> map { inlineBots, peers, recentAuthors -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
                 let filteredInlineBots = inlineBots.sorted(by: { $0.1 > $1.1 }).filter { peer, rating in
                     if rating < 0.14 {
                         return false
@@ -182,7 +201,7 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, cha
                 
                 let inlineBotPeerIds = Set(filteredInlineBots.map { $0.id })
                 
-                let filteredPeers = peers.filter { peer in
+                var filteredPeers = peers.filter { peer in
                     if inlineBotPeerIds.contains(peer.id) {
                         return false
                     }
@@ -191,8 +210,36 @@ private func updatedContextQueryResultStateForQuery(context: AccountContext, cha
                     }
                     return true
                 }
+                var recentOrder: [EnginePeer.Id: Int] = [:]
+                if sortByRecentActivity && !recentAuthors.isEmpty {
+                    var existingIds = Set(filteredPeers.map { $0.id })
+                    for (index, author) in recentAuthors.enumerated() {
+                        recentOrder[author.id] = index
+                        if inlineBotPeerIds.contains(author.id) || existingIds.contains(author.id) {
+                            continue
+                        }
+                        if !types.contains(.accountPeer) && author.id == context.account.peerId {
+                            continue
+                        }
+                        if normalizedQuery.isEmpty || author.indexName.matchesByTokens(normalizedQuery) || (author.addressName?.lowercased().hasPrefix(normalizedQuery) ?? false) {
+                            filteredPeers.append(author)
+                            existingIds.insert(author.id)
+                        }
+                    }
+                }
                 var sortedPeers = filteredInlineBots
                 sortedPeers.append(contentsOf: filteredPeers.sorted(by: { lhs, rhs in
+                    if sortByRecentActivity {
+                        let lhsRecent = recentOrder[lhs.id]
+                        let rhsRecent = recentOrder[rhs.id]
+                        if let lhsRecent, let rhsRecent {
+                            return lhsRecent < rhsRecent
+                        } else if lhsRecent != nil {
+                            return true
+                        } else if rhsRecent != nil {
+                            return false
+                        }
+                    }
                     let result = lhs.indexName.stringRepresentation(lastNameFirst: true).compare(rhs.indexName.stringRepresentation(lastNameFirst: true))
                     return result == .orderedAscending
                 }))

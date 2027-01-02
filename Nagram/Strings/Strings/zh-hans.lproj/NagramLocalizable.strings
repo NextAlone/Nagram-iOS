@@ -822,3 +822,4 @@
 "Nagram.ForwardPickerSettings.ShowContacts" = "显示联系人";
 "Nagram.ForwardPickerSettings.ShowExternalShare" = "显示外部分享";
 "Nagram.ForwardPickerSettings.DirectSendOnSingleTap" = "列表单选直接发送";
+"Nagram.SortMentionsByRecentActivity" = "按近期活跃排序提及";

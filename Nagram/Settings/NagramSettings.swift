@@ -882,6 +882,9 @@ public final class NagramSettings {
     /// 回车键发送消息
     @NagramDefault("nagram.sendWithReturnKey", false)
     public var sendWithReturnKey: Bool
+    /// 按近期活跃排序提及
+    @NagramDefault("nagram.sortMentionsByRecentActivity", false)
+    public var sortMentionsByRecentActivity: Bool
     /// 旧版文字样式工具栏开关，仅用于迁移到 textStyleToolbarMode（见 NagramTextStyleToolbarMode.swift）
     @NagramDefault("nagram.showTextStyleToolbar", true)
     public var showTextStyleToolbar: Bool

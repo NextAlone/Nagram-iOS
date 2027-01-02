@@ -169,7 +169,8 @@ enum NagramSettingsSyncKeys {
         "nagram.textStyleMenu.position",
         "nagram.regexFilters.rules",
         "nagram.regexFilters.disabledPeerIds",
-        "nagram.regexFilters.enabledPeerIds"
+        "nagram.regexFilters.enabledPeerIds",
+        "nagram.sortMentionsByRecentActivity"
     ]
 
     private static let syncedPrefixes: [String] = [
