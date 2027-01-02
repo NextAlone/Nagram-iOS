@@ -8427,7 +8427,7 @@ public extension ChatListController {
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
             var items: [ContextMenuItem] = []
 
-            for peerId in peerIds {
+            for peerId in peerIds.reversed() {
                 guard let maybePeer = peerMap[peerId], let peer = maybePeer else {
                     continue
                 }
