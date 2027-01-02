@@ -174,6 +174,8 @@ public protocol PeerSelectionController: ViewController {
     var multiplePeersSelected: (([EnginePeer], [EnginePeer.Id: EnginePeer], NSAttributedString, AttachmentTextInputPanelSendMode, ChatInterfaceForwardOptionsState?, ChatSendMessageActionSheetController.SendParameters?) -> Void)? { get set }
     var inProgress: Bool { get set }
     var customDismiss: (() -> Void)? { get set }
+    // MARK: NAGRAM — 让画廊在转发列表退场后移除临时导航容器
+    var didDisappear: (() -> Void)? { get set }
 }
 
 public enum SelectivePrivacySettingsKind {

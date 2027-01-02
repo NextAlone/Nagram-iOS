@@ -1851,10 +1851,17 @@ final class ChatItemGalleryFooterContentNode: GalleryFooterContentNode, ASScroll
             forwardedMessageIds: messageIds,
             selectForumThreads: true
         ))
-        let navigationController = NavigationController(mode: .single, theme: NavigationControllerTheme(presentationTheme: presentationData.theme))
+        // MARK: NAGRAM — 退场时透出画廊，等关闭按钮或下滑动画完成后再移除空容器。
+        let theme = NavigationControllerTheme(presentationTheme: presentationData.theme)
+        let navigationController = NavigationController(mode: .single, theme: NavigationControllerTheme(statusBar: theme.statusBar, navigationBar: theme.navigationBar, emptyAreaColor: .clear, separatorColor: theme.separatorColor, opaqueBackgroundColor: theme.opaqueBackgroundColor))
+        navigationController.isOpaqueWhenInOverlay = false
+        navigationController.keepsRootInPlaceUnderModals = true
         navigationController.setViewControllers([peerSelectionController], animated: false)
-        peerSelectionController.customDismiss = { [weak self, weak navigationController] in
-            navigationController?.dismiss(animated: true)
+        peerSelectionController.didDisappear = { [weak self, weak navigationController] in
+            guard let navigationController, navigationController.viewControllers.isEmpty else {
+                return
+            }
+            navigationController.dismiss(animated: false)
             self?.interacting?(false)
         }
         let sendToPeers: ([EnginePeer], Int64?, String, Bool, Bool) -> Void = { [weak self, weak navigationController] peers, threadId, commentText, hideNames, hideCaptions in
